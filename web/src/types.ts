@@ -2,6 +2,13 @@ export type Species = "cat" | "dog";
 
 export type Locale = "en" | "zh";
 
+export type PhotoFrameStyle = "rounded" | "circle";
+
+export interface BilingualText {
+  en: string;
+  zh: string;
+}
+
 export interface PersonalityTraits {
   goofy: number;   // 0..100
   shy: number;     // 0..100
@@ -28,11 +35,13 @@ export interface PhotoMetrics {
 export interface PetProfile {
   id: string;
   name: string;
+  nameZh?: string;
   species: Species;
   palette: CoatPalette;
   traits: PersonalityTraits;
   photoDataUrl: string | null;
   sourceLabel: string;
+  sourceLabelZh?: string;
   metrics: PhotoMetrics;
   tips: string[];
 }
@@ -54,6 +63,7 @@ export interface ShelterBuddy {
   coatNoteEn: string;
   coatNoteZh: string;
   shelterRegion: string;
+  shelterRegionZh: string;
   palette: CoatPalette;
   traits: PersonalityTraits;
   storyEn: string;
@@ -86,8 +96,11 @@ export interface SupportTier {
 export interface SandboxLedgerEntry {
   id: string;
   tierId: TierId;
-  tierLabel: string;
-  buddyName: string;
+  tierLabelEn: string;
+  tierLabelZh: string;
+  buddyId: string;
+  buddyNameEn: string;
+  buddyNameZh: string;
   grossUsd: number;
   railFeeUsd: number;
   infraUsd: number;
@@ -100,5 +113,5 @@ export interface AntiFraudState {
   duplicatesBlocked: number;
   mintsInWindow: number;
   maxMintsPerWindow: number;
-  lastAlert: string | null;
+  lastAlert: BilingualText | null;
 }

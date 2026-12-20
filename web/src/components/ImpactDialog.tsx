@@ -96,37 +96,39 @@ export function ImpactDialog({
 
         <div className="impact-grid">
           <section className="impact-block">
-            <h2>{locale === "zh" ? "每 1,000 MAU 月运营成本" : "Monthly cost per 1,000 MAU"}</h2>
-            <p className="impact-metric tabular-num">$0.05 – $0.35 / month</p>
+            <h2>{locale === "zh" ? "每 1,000 位月活用户运营成本" : "Monthly cost per 1,000 MAU"}</h2>
+            <p className="impact-metric tabular-num">
+              {locale === "zh" ? "$0.05 – $0.35 / 月" : "$0.05 – $0.35 / month"}
+            </p>
             <ul className="impact-list">
               <li>
                 {locale === "zh"
-                  ? "静态站点托管 + 全球 CDN：$0.00（Cloudflare / GitHub Pages 免费额度）"
+                  ? "静态站点托管 + 全球内容分发：$0.00（边缘免费额度）"
                   : "Static web hosting + global CDN: $0.00 (Cloudflare / GitHub Pages)"}
               </li>
               <li>
                 {locale === "zh"
-                  ? "照片取色、构图建议与匹配：100% 浏览器本地运行，零 GPU/服务器账单"
+                  ? "照片取色、构图建议与缘分匹配：100% 浏览器本地运行，零算力服务器账单"
                   : "Photo palette, tips & buddy matching: 100% in-browser ($0.00 compute)"}
               </li>
               <li>
                 {locale === "zh"
-                  ? "单份打包权重体积：< 4 KB 纯 JSON（当前为离线合成占位权重，待 Kaggle 正式数据训练后一键替换）"
+                  ? "轻量前端参考表体积：< 4 KB（当前为离线合成占位权重，待真实公开赛题训练后一键替换）"
                   : `Bundled lookup weights: < 4 KB JSON (source: ${weightsData.data_source})`}
               </li>
               <li>
                 {locale === "zh"
-                  ? "蒙特卡洛筹款基准（1,000 MAU）：约 $150.55 净额 vs 传统直捐按钮 $65.78（约 2.29 倍）"
+                  ? "模拟筹款基准（每 1,000 月活）：约 $150.55 净额，对比传统直捐按钮 $65.78（约 2.29 倍）"
                   : "Simulated base net at 1,000 MAU: $150.55 vs $65.78 plain donate button (2.29x lift)"}
               </li>
             </ul>
           </section>
 
           <section className="impact-block">
-            <h2>{locale === "zh" ? "本地防刷与感知哈希去重" : "Local duplicate guard & rate limits"}</h2>
+            <h2>{locale === "zh" ? "本地防刷与感知指纹去重" : "Local duplicate guard & rate limits"}</h2>
             <dl className="impact-kv">
               <div>
-                <dt>{locale === "zh" ? "当前照片 64-bit 指纹" : "Active photo 64-bit dHash"}</dt>
+                <dt>{locale === "zh" ? "当前照片 64 位感知指纹" : "Active photo 64-bit dHash"}</dt>
                 <dd className="tabular-num">{pet.metrics.dhashHex}</dd>
               </div>
               <div>
@@ -147,7 +149,7 @@ export function ImpactDialog({
             </button>
             {antiFraud.lastAlert && (
               <p className="impact-alert" role="status">
-                {antiFraud.lastAlert}
+                {antiFraud.lastAlert[locale]}
               </p>
             )}
           </section>
@@ -157,7 +159,7 @@ export function ImpactDialog({
           <h2>{locale === "zh" ? "零上传隐私与赛题合规声明" : "Privacy & dataset safety pledge"}</h2>
           <p>
             {locale === "zh"
-              ? "0 张用户照片离开你的设备；本公网体验站不包含任何竞赛原始照片或原始数据行，所有收容所伙伴均为原创演示档案。严禁抓取 PetFinder.my，全部支持均为纯数字体验。公开联系邮箱：hi@breakneo.cv。"
+              ? "0 张用户照片离开你的设备；本公网体验站不包含任何竞赛原始照片或原始数据行，所有收容所伙伴均为原创演示档案。严禁抓取外部站点，全部支持均为纯数字体验。公开联系邮箱：hi@breakneo.cv。"
               : "Zero user photos ever leave your browser. This public demo bundles zero competition photos or dataset rows; all shelter profiles are original illustrative companions. Pure digital fundraising with zero PetFinder.my scraping. Contact: hi@breakneo.cv."}
           </p>
         </section>
