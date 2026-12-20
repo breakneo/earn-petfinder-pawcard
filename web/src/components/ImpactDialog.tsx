@@ -87,8 +87,8 @@ export function ImpactDialog({
               ? "成本透明度、隐私承诺与防刷实测面板"
               : "Impact, Cost & Anti-Fraud Transparency"}
           </h1>
-          <form method="dialog">
-            <button type="submit" className="btn-secondary" autoFocus>
+          <form method="dialog" className="impact-dialog-close-form">
+            <button type="submit" className="btn-secondary impact-close-btn" autoFocus>
               {locale === "zh" ? "关闭" : "Close"}
             </button>
           </form>

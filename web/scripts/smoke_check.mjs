@@ -77,11 +77,13 @@ function encodePngRgba(width, height, rgbaPixels) {
 }
 
 /**
- * Create two original programmatic test fixtures:
+ * Create original programmatic test fixtures:
  * 1. Warm ginger-and-cream sunlit pet portrait (high brightness, rich ginger RGB, non-trivial dHash)
  * 2. Midnight dark charcoal contrast fixture (low brightness < 0.36, dark RGB, distinct dHash)
+ * 3. Transparent-background white-fur pup cutout (alpha=0 outside pet, white fur inside — tests BUG-03)
+ * 4. Non-image plain text file (tests BUG-03 invalid upload feedback)
  */
-function createSyntheticPngFixtures(tmpDir) {
+function createSyntheticFixtures(tmpDir) {
   const size = 240;
 
   // Fixture 1: Warm ginger-white cat-like portrait on sunlit cream backdrop
@@ -167,11 +169,58 @@ function createSyntheticPngFixtures(tmpDir) {
     }
   }
 
+  // Fixture 3: Transparent-background white-fur pup cutout (alpha = 0 outside pet)
+  const transparentWhiteBuf = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const dx = x - 120;
+      const dy = y - 122;
+      const inHead = Math.hypot(dx, dy / 0.92) < 62;
+      const inLeftEar = Math.hypot((x - 62) / 0.65, (y - 128) / 1.35) < 26;
+      const inRightEar = Math.hypot((x - 178) / 0.65, (y - 128) / 1.35) < 26;
+      if (inHead || inLeftEar || inRightEar) {
+        let r = 247;
+        let g = 244;
+        let b = 238;
+        if (inLeftEar || inRightEar) {
+          r = 236;
+          g = 228;
+          b = 216;
+        }
+        if (Math.hypot(x - 100, y - 116) < 6 || Math.hypot(x - 140, y - 116) < 6) {
+          r = 32;
+          g = 40;
+          b = 36;
+        }
+        if (Math.hypot(x - 120, y - 132) < 5) {
+          r = 68;
+          g = 56;
+          b = 50;
+        }
+        transparentWhiteBuf[idx] = r;
+        transparentWhiteBuf[idx + 1] = g;
+        transparentWhiteBuf[idx + 2] = b;
+        transparentWhiteBuf[idx + 3] = 255;
+      } else {
+        // Completely transparent surround
+        transparentWhiteBuf[idx] = 0;
+        transparentWhiteBuf[idx + 1] = 0;
+        transparentWhiteBuf[idx + 2] = 0;
+        transparentWhiteBuf[idx + 3] = 0;
+      }
+    }
+  }
+
   const warmPath = path.join(tmpDir, "Marmalade-Warm.png");
   const darkPath = path.join(tmpDir, "Midnight-Soot.png");
+  const transparentWhitePath = path.join(tmpDir, "Snowball-Cutout.png");
+  const invalidTxtPath = path.join(tmpDir, "not_an_image.txt");
   fs.writeFileSync(warmPath, encodePngRgba(size, size, warmBuf));
   fs.writeFileSync(darkPath, encodePngRgba(size, size, darkBuf));
-  return { warmPath, darkPath };
+  fs.writeFileSync(transparentWhitePath, encodePngRgba(size, size, transparentWhiteBuf));
+  fs.writeFileSync(invalidTxtPath, "This is plain text, not a pet image.\n", "utf-8");
+  return { warmPath, darkPath, transparentWhitePath, invalidTxtPath };
 }
 
 function findChromiumExecutable() {
@@ -233,7 +282,7 @@ function assertNoForbiddenTerms(text, contextLabel, allowJudgeModelName = false)
 async function run() {
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pawcard-smoke-"));
-  const { warmPath, darkPath } = createSyntheticPngFixtures(tmpDir);
+  const { warmPath, darkPath, transparentWhitePath, invalidTxtPath } = createSyntheticFixtures(tmpDir);
   const { server, url } = await startStaticServer();
   const executablePath = findChromiumExecutable();
 
@@ -244,9 +293,13 @@ async function run() {
   });
 
   const errors = [];
+  const nonGetRequests = [];
 
   try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      acceptDownloads: true,
+    });
     // Mandatory TTS silence patch
     await context.addInitScript(() => {
       if ("speechSynthesis" in window && window.speechSynthesis) {
@@ -259,6 +312,11 @@ async function run() {
     });
 
     const page = await context.newPage();
+    page.on("request", (req) => {
+      if (req.method() !== "GET") {
+        nonGetRequests.push(`${req.method()} ${req.url()}`);
+      }
+    });
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
     });
@@ -311,9 +369,17 @@ async function run() {
     await page.waitForTimeout(200);
     await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-uploaded-photo.png") });
 
-    // Verify PNG export works with uploaded photo (no page/console error)
-    await page.getByRole("button", { name: "Save PNG keepsake card" }).click();
-    await page.waitForTimeout(250);
+    // Capture actual exported PNG keepsake card with uploaded circular photo
+    const [circleCardDl] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Save PNG keepsake card" }).click(),
+    ]);
+    const circleCardPath = path.join(SHOTS_DIR, "export-card-circle-photo.png");
+    await circleCardDl.saveAs(circleCardPath);
+    if (fs.statSync(circleCardPath).size < 10_000) {
+      throw new Error("Exported circular-photo keepsake PNG was unexpectedly small.");
+    }
+    await page.waitForTimeout(200);
 
     // 4b. Re-upload the EXACT SAME warm PNG -> must trigger local dHash duplicate guard!
     await fileInput.setInputFiles(warmPath);
@@ -335,38 +401,109 @@ async function run() {
       throw new Error(`Expected low-light photo tip to activate after dark PNG upload, got: ${darkTipsText}`);
     }
 
-    // 4d. Test "Restore illustration" button returns cleanly to illustrated SVG
+    // 4d. [BUG-03] Upload transparent-background white-fur PNG -> dominant swatch must be bright warm off-white & NO low-light warning!
+    await fileInput.setInputFiles(transparentWhitePath);
+    await page.waitForTimeout(250);
+    const transpPrimaryColor = await page.locator(".swatch-dot").first().evaluate((el) => getComputedStyle(el).backgroundColor);
+    const rgbMatch = transpPrimaryColor.match(/rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)/i);
+    if (!rgbMatch) {
+      throw new Error(`Could not parse swatch RGB after transparent white PNG upload: ${transpPrimaryColor}`);
+    }
+    const [tr, tg, tb] = rgbMatch.slice(1).map(Number);
+    if (tr < 205 || tg < 200 || tb < 190) {
+      throw new Error(`Transparent white-fur PNG was misread as dark/gray (${transpPrimaryColor})!`);
+    }
+    const transpTipsText = await page.locator(".tips-list").innerText();
+    if (/bright window|light blanket|光线偏暗/i.test(transpTipsText)) {
+      throw new Error(`Transparent white-fur PNG falsely triggered low-light tip: ${transpTipsText}`);
+    }
+    const transpNotice = await page.locator(".upload-notice").innerText();
+    if (!/0 bytes uploaded/i.test(transpNotice)) {
+      throw new Error(`Expected local zero-upload notice after transparent PNG upload, got: ${transpNotice}`);
+    }
+
+    // 4e. [BUG-03] Upload invalid .txt file -> must clear old success notice and show friendly error alert!
+    await fileInput.setInputFiles(invalidTxtPath);
+    await page.waitForTimeout(250);
+    const invalidNoticeEl = page.locator(".upload-notice.is-error[role='alert']");
+    if ((await invalidNoticeEl.count()) !== 1) {
+      throw new Error("Uploading .txt non-image did not display an error alert (.upload-notice.is-error[role='alert']).");
+    }
+    const invalidNoticeText = await invalidNoticeEl.innerText();
+    if (/0 bytes uploaded/i.test(invalidNoticeText)) {
+      throw new Error(`Old success notice remained after invalid .txt upload: ${invalidNoticeText}`);
+    }
+    if (!/unsupported|PNG, JPG, or WebP/i.test(invalidNoticeText)) {
+      throw new Error(`Unexpected invalid-file error copy: ${invalidNoticeText}`);
+    }
+
+    // 4f. Test "Restore illustration" button returns cleanly to illustrated SVG
     await page.getByRole("button", { name: "Restore illustration" }).click();
     await page.waitForTimeout(150);
     if ((await page.locator(".pawcard-user-photo").count()) !== 0) {
       throw new Error("Restore illustration did not clear uploaded photo preview.");
     }
 
-    // 5. Interactive flow: switch preset to Soot (tests Soot vs Charcoal distinction in Cozy Room!), unlock $2 + $5 tiers
+    // 5. Interactive flow: switch preset to Soot, unlock ALL tiers ($2, $3, $5), test 0% trait bar + PNG card & room postcard exports!
     await page.getByRole("radio", { name: "Soot" }).click();
     await page.waitForTimeout(200);
 
+    // [BUG-05] Check Lookalike CTA button stays cleanly single-line on desktop (no orphan "keepsake" wrap)
+    const lookalikeCtaBox = await page.locator(".lookalike-actions .btn-primary").boundingBox();
+    if (!lookalikeCtaBox || lookalikeCtaBox.height > 54) {
+      throw new Error(`Lookalike CTA button wrapped onto multiple lines on desktop (height=${lookalikeCtaBox?.height}).`);
+    }
+
+    await page.locator("#support").scrollIntoViewIfNeeded();
+    await page.getByRole("button", { name: /Try \$2 upgrade/i }).click();
+    await page.getByRole("button", { name: /Try \$3 upgrade/i }).click();
+    await page.getByRole("button", { name: /Try \$5 upgrade/i }).click();
+    await page.waitForTimeout(300);
+
+    // Verify ledger populated with all 3 tiers & exact fee formula ($0.23, $0.25, $0.30)
+    const ledgerRows = await page.locator(".ledger-table tbody tr").count();
+    if (ledgerRows !== 3) {
+      throw new Error(`Expected 3 sandbox ledger rows after unlocking $2/$3/$5, got ${ledgerRows}`);
+    }
+    const ledgerText = await page.locator(".ledger-table").innerText();
+    for (const fee of ["$0.23", "$0.25", "$0.30"]) {
+      if (!ledgerText.includes(fee)) {
+        throw new Error(`Expected blended rail fee "${fee}" in ledger table.`);
+      }
+    }
+
+    // Set Goofy slider to 0% to verify 0% progress bar draws zero artifact in exported PNG, then capture exported keepsake card PNG
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator("#slider-goofy").fill("0");
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-studio-all-perks.png") });
+    const [allPerksCardDl] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Save PNG keepsake card" }).click(),
+    ]);
+    const allPerksCardPath = path.join(SHOTS_DIR, "export-card-all-perks.png");
+    await allPerksCardDl.saveAs(allPerksCardPath);
+    if (fs.statSync(allPerksCardPath).size < 10_000) {
+      throw new Error("Exported all-perks keepsake PNG was unexpectedly small.");
+    }
+
+    // Scroll to Cozy Room: interact + capture live view + capture real room postcard PNG ($3 dual-pet wall art, fixed plant, tufted cushion)
     await page.locator("#room").scrollIntoViewIfNeeded();
     await page.getByRole("button", { name: "Offer treat" }).click();
     await page.getByRole("button", { name: "Toss feather toy" }).click();
     await page.getByRole("button", { name: "Rainy evening lamp" }).click();
-    await page.waitForTimeout(450);
-
-    await page.locator("#support").scrollIntoViewIfNeeded();
-    await page.getByRole("button", { name: /Try \$2 upgrade/i }).click();
-    await page.getByRole("button", { name: /Try \$5 upgrade/i }).click();
-    await page.waitForTimeout(300);
-
-    // Verify ledger populated
-    const ledgerRows = await page.locator(".ledger-table tbody tr").count();
-    if (ledgerRows !== 2) {
-      throw new Error(`Expected 2 sandbox ledger rows after unlocking $2 and $5, got ${ledgerRows}`);
-    }
-
-    // Scroll back to Cozy Room to capture Soot vs Charcoal distinction + props + unlocked lantern
-    await page.locator("#room").scrollIntoViewIfNeeded();
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(550);
     await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-cozy-room.png") });
+
+    const [roomPostcardDl] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Snap room postcard" }).click(),
+    ]);
+    const roomPostcardPath = path.join(SHOTS_DIR, "export-room-postcard.png");
+    await roomPostcardDl.saveAs(roomPostcardPath);
+    if (fs.statSync(roomPostcardPath).size < 10_000) {
+      throw new Error("Exported room postcard PNG was unexpectedly small.");
+    }
 
     // Capture Support Sandbox + Ledger
     await page.locator("#support").scrollIntoViewIfNeeded();
@@ -453,7 +590,7 @@ async function run() {
     await page.getByRole("button", { name: "关闭" }).click();
     await page.waitForTimeout(150);
 
-    // 7. Mobile 390x844 check (Studio + Cozy Room)
+    // 7. Mobile 390x844 check (Studio + Cozy Room + Chinese ImpactDialog single-line close button)
     const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await mobileContext.addInitScript(() => {
       if ("speechSynthesis" in window && window.speechSynthesis) {
@@ -463,6 +600,11 @@ async function run() {
       }
     });
     const mPage = await mobileContext.newPage();
+    mPage.on("request", (req) => {
+      if (req.method() !== "GET") {
+        nonGetRequests.push(`mobile ${req.method()} ${req.url()}`);
+      }
+    });
     mPage.on("console", (msg) => {
       if (msg.type() === "error") errors.push(`mobile console.error: ${msg.text()}`);
     });
@@ -483,12 +625,41 @@ async function run() {
     await mPage.waitForTimeout(350);
     await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-cozy-room.png") });
 
+    // [BUG-05] Switch mobile to Chinese & open ImpactDialog -> assert "关闭" button is strictly single-line (height <= 44px, 1 line rect)
+    await mPage.evaluate(() => window.scrollTo(0, 0));
+    await mPage.getByRole("button", { name: /中文/ }).click();
+    await mPage.waitForTimeout(250);
+    const mobileZhOverflow = await mPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    if (mobileZhOverflow) {
+      throw new Error("Horizontal overflow detected in Chinese mode on 390x844 mobile viewport!");
+    }
+    await mPage.getByRole("button", { name: "成本与透明面板" }).click();
+    await mPage.waitForTimeout(250);
+    const closeBtnInfo = await mPage.locator("dialog.impact-dialog .impact-close-btn").evaluate((btn) => {
+      const rect = btn.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(btn);
+      const lineRects = range.getClientRects();
+      return { height: rect.height, width: rect.width, lineCount: lineRects.length, text: btn.textContent?.trim() };
+    });
+    if (closeBtnInfo.height > 44 || closeBtnInfo.lineCount > 1) {
+      throw new Error(
+        `Mobile ZH ImpactDialog close button wrapped vertically! height=${closeBtnInfo.height}, lineCount=${closeBtnInfo.lineCount}`
+      );
+    }
+    await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-zh-impact-dialog.png") });
+    await mPage.getByRole("button", { name: "关闭" }).click();
+    await mPage.waitForTimeout(150);
+
+    if (nonGetRequests.length > 0) {
+      throw new Error(`Zero-upload privacy violation — detected non-GET network requests:\n${nonGetRequests.join("\n")}`);
+    }
     if (errors.length > 0) {
       throw new Error(`Browser console/page errors:\n${errors.join("\n")}`);
     }
 
     console.log(
-      "[PawCard Smoke] PASS — 0 errors, 0 overflow (desktop EN/ZH + mobile), 0 To-C AI jargon, real PNG upload + dHash duplicate guard verified, 8 screenshots saved to docs/screenshots/"
+      "[PawCard Smoke] PASS — 0 errors, 0 non-GET requests (0 bytes uploaded), 0 overflow (desktop/mobile EN+ZH), 0 To-C AI jargon, transparent white PNG + invalid .txt error + dHash guard + $2/$3/$5 card/postcard PNG exports + mobile ZH single-line close button verified!"
     );
   } finally {
     await browser.close();

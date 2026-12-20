@@ -17,6 +17,7 @@ interface PawCardStudioProps {
   unlockedTiers: Set<TierId>;
   topMatch: MatchedShelterBuddy | null;
   uploadNotice: string | null;
+  uploadNoticeTone?: "info" | "error";
   photoFrameStyle: PhotoFrameStyle;
   onSelectPreset: (preset: PetProfile) => void;
   onUploadPhoto: (file: File) => void;
@@ -34,6 +35,7 @@ export function PawCardStudio({
   unlockedTiers,
   topMatch,
   uploadNotice,
+  uploadNoticeTone = "info",
   photoFrameStyle,
   onSelectPreset,
   onUploadPhoto,
@@ -49,9 +51,7 @@ export function PawCardStudio({
 
   const handleFileList = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const file = files[0];
-    if (!file.type.startsWith("image/")) return;
-    onUploadPhoto(file);
+    onUploadPhoto(files[0]);
   };
 
   return (
@@ -202,7 +202,10 @@ export function PawCardStudio({
               </span>
             </div>
             {uploadNotice && (
-              <p className="upload-notice" role="status">
+              <p
+                className={`upload-notice ${uploadNoticeTone === "error" ? "is-error" : ""}`}
+                role={uploadNoticeTone === "error" ? "alert" : "status"}
+              >
                 {uploadNotice}
               </p>
             )}

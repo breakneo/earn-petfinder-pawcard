@@ -4,7 +4,7 @@
 - **Linear**: NEO-164 (Parent: NEO-25)
 - **Orca Item**: #347
 - **Competition Deadline**: 2027-02-28 23:59 UTC (2027-03-01 07:59 BJT)
-- **Active Branch**: `breakneo/phase2-5-real-weights`
+- **Active Branch**: `breakneo/r2-oracle-fixes`
 
 ## Milestones
 - [x] Pre-dev prep pack, rules audit, Discussion #769579 check (2026-12-20)
@@ -97,6 +97,28 @@
 - `cd web && npm run build`: clean TypeScript + Vite production build (`exit 0`, `99.91 kB` gzip JS + `4.20 kB` gzip CSS).
 - `cd web && npm run smoke`: `PASS` (`exit 0`, `0` errors, `0` overflow EN/ZH desktop + mobile, `0` To-C AI jargon, EN/ZH ImpactDialog real Kaggle stats verified, real PNG upload + dHash guard verified, `8` screenshots refreshed).
 
+## R1 → R2 Oracle UX Gate Fixes (`breakneo/r2-oracle-fixes`, 2026-12-20)
+
+| Defect | Severity | Root Cause & Fix Applied | Files Touched |
+| :--- | :---: | :--- | :--- |
+| `BUG-01` | **P1** | Bounded footer text (`17px`/`22px` + `maxWidth=684`), enlarged Guardian Wax Seal (`r=60/50`) with `12.5px` EN / `14px` ZH text, skipped `t.value <= 0` bar fills & clamped rounded-rect radii, confined seasonal blossom petals to safe portrait-stage/bottom corners (0 overlap on title/swatches), and upgraded exported canvas pet illustration (tail, outlined paws, inner ears, forehead curve, whiskers, tongue). | `web/src/lib/cardExport.ts`, `web/src/components/LivePetCard.tsx`, `web/src/styles.css` |
+| `BUG-02` | **P1** | Replaced `$3` dual-pet wall art black dots with a warm-matted dual-pet bust portrait (coat colors, collars/bowties, ears, iris/highlights, elder brows, vector coral heart); split left potted monstera leaves (plus windowsill succulent & cloud) into independent non-self-intersecting paths with veins & rimmed pot; upgraded `$3` cushion with shadow, gradient, stitched piping, tuft creases & center button. | `web/src/components/CozyLivingRoom.tsx` |
+| `BUG-03` | **P1** | Composited uploaded images onto `#FBFBF7` warm cream paper before JPEG preview, dHash, luminance & edge calculations while alpha-weighting coat color sampling (transparent white-fur PNGs now yield bright warm off-white palette & zero false low-light tips); routed non-image / decode failures through `uploadNotice` with `is-error` (`role="alert"`) clearing old success notices immediately in EN/ZH. | `web/src/lib/photoAnalyzer.ts`, `web/src/App.tsx`, `web/src/components/PawCardStudio.tsx`, `web/src/styles.css` |
+| `BUG-04` | **P2** | Trimmed `docs/WRITEUP_DRAFT.md` to `1,291` words (`wc -w`) / `1,439` stripped-Markdown words (all `<= 1,460`, safely below `1,500`); accurately scoped frontend `composition_12flag` usage to `Blur < 0` with collinearity explanation for `Subject Focus` & `Eyes`; clarified Urgent-AUC raw ratio (`93.7%`) and lift-above-0.50 retention (`78.4%`); aligned PRD, Writeup & SupportSandbox rail fee formula (`2.4% + $0.18`: `$0.23 / $0.25 / $0.30`). | `docs/WRITEUP_DRAFT.md`, `docs/PRD.md`, `web/src/components/SupportSandbox.tsx` |
+| `BUG-05` | **P2** | Added `white-space: nowrap; flex-shrink: 0` to `ImpactDialog` close button (`390×844` ZH single-line verified), widened `.lookalike-actions` (`440px` + `text-wrap: balance`) to eliminate desktop `keepsake` orphan wrap, and added treat-to-pill clearance offsets & spacing in `CozyLivingRoom`. | `web/src/components/ImpactDialog.tsx`, `web/src/components/CozyLivingRoom.tsx`, `web/src/styles.css` |
+
+### R2 Verification Snapshot (All Exit Code `0`)
+- `python3 -m unittest discover -s ml/tests -v`: `8/8` passed (`exit 0`); `ml/artifacts/pawcard_weights.json` == `web/src/data/pawcard_weights.json` (`2,768 bytes`, untouched).
+- `cd web && npm run build`: clean TypeScript + Vite production build (`exit 0`, `102.41 kB` gzip JS + `4.30 kB` gzip CSS).
+- `cd web && npm run smoke`: `PASS` (`exit 0`, muted Playwright `--mute-audio` + silenced `speechSynthesis`):
+  - `0` console/page errors, `0` non-GET requests (`0` bytes uploaded), `0` horizontal overflow (desktop & mobile, EN & ZH), `0` To-C `AI`/ML jargon leaks;
+  - Transparent white-fur PNG upload → bright warm cream swatch + zero low-light false tip;
+  - `.txt` non-image upload → `.upload-notice.is-error[role="alert"]` shown, old success text cleared;
+  - Duplicate dHash guard (`distance 0 <= 6`) + `$2/$3/$5` sandbox ledger fees (`$0.23`, `$0.25`, `$0.30`);
+  - Real downloaded PNG exports saved & visually audited: `docs/screenshots/export-card-all-perks.png`, `docs/screenshots/export-card-circle-photo.png`, `docs/screenshots/export-room-postcard.png`, `docs/screenshots/desktop-studio-all-perks.png`, `docs/screenshots/mobile-zh-impact-dialog.png`;
+  - Mobile `390×844` ZH `ImpactDialog` close button verified single-line (`height <= 44px`, `lineCount === 1`).
+- `docs/WRITEUP_DRAFT.md` word count: `1,291` (`wc -w`) / `1,439` (Markdown-symbol stripped) / `1,278` (clean plain text) — all `<= 1,460`.
+
 ## Remaining Handoff Checklist (Phase 3–4)
-1. **UX Gate (`Phase 3`)**: Merge `breakneo/phase2-5-real-weights` and submit to `bot:Oracle` for strict UX review.
+1. **UX Gate R2 (`Phase 3`)**: Merge `breakneo/r2-oracle-fixes` and submit to `bot:Oracle` for R2 re-verification.
 2. **Final Deploy & Submission (`Phase 4`)**: Replace `[PENDING_PHASE4_DEPLOY]` links in `docs/WRITEUP_DRAFT.md` with public Cloudflare/GitHub Pages URL and `<= 3:00` YouTube walkthrough URL; publish MIT + CC BY 4.0 licenses.

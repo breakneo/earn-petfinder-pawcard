@@ -29,7 +29,10 @@ export default function App() {
   const [ledger, setLedger] = useState<SandboxLedgerEntry[]>([]);
   const [extraFundingByBuddy, setExtraFundingByBuddy] = useState<Record<string, number>>({});
   const [impactOpen, setImpactOpen] = useState(false);
-  const [uploadNotice, setUploadNotice] = useState<BilingualText | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<{
+    text: BilingualText;
+    tone: "info" | "error";
+  } | null>(null);
 
   const [antiFraud, setAntiFraud] = useState<AntiFraudState>({
     seenHashes: [PET_PRESETS[0].metrics.dhashHex],
@@ -59,12 +62,25 @@ export default function App() {
   };
 
   const handleUploadPhoto = async (file: File) => {
+    const hasImageMime = file.type.startsWith("image/");
+    const hasImageExt = /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
+    if (!hasImageMime && !(file.type === "" && hasImageExt)) {
+      setUploadNotice({
+        tone: "error",
+        text: {
+          en: "Unsupported file type. Please choose a PNG, JPG, or WebP pet photo (your current keepsake was kept safe).",
+          zh: "不支持的文件格式：请选择 PNG、JPG 或 WebP 宠物照片（当前藏卡未受影响）。",
+        },
+      });
+      return;
+    }
+
     if (antiFraud.mintsInWindow >= antiFraud.maxMintsPerWindow) {
       const msg: BilingualText = {
         en: "Local rate limit reached (6 photo mints per 10 min). You can still customize sliders or switch presets.",
         zh: "已触发本地 10 分钟防刷频控（最多 6 次新照片制卡），你仍可自由调节滑块与试玩预设。",
       };
-      setUploadNotice(msg);
+      setUploadNotice({ tone: "error", text: msg });
       setAntiFraud((prev) => ({ ...prev, lastAlert: msg }));
       return;
     }
@@ -76,7 +92,7 @@ export default function App() {
           en: `Local duplicate guard flagged this photo (distance ${analyzed.metrics.duplicateDistance} <= 6) and prevented duplicate minting.`,
           zh: `本地指纹去重已拦截重复照片（海明距离 ${analyzed.metrics.duplicateDistance} <= 6），不计入重复刷卡。`,
         };
-        setUploadNotice(dupMsg);
+        setUploadNotice({ tone: "error", text: dupMsg });
         setAntiFraud((prev) => ({
           ...prev,
           duplicatesBlocked: prev.duplicatesBlocked + 1,
@@ -104,8 +120,11 @@ export default function App() {
       }));
       setSelectedBuddyId("");
       setUploadNotice({
-        en: "Photo processed locally in your browser (0 bytes uploaded). Coat palette, photo tips, and lookalike match updated.",
-        zh: "照片已在浏览器本地解析完成（0 字节上传），毛色色板、出片贴士与同款小伙伴已实时更新。",
+        tone: "info",
+        text: {
+          en: "Photo processed locally in your browser (0 bytes uploaded). Coat palette, photo tips, and lookalike match updated.",
+          zh: "照片已在浏览器本地解析完成（0 字节上传），毛色色板、出片贴士与同款小伙伴已实时更新。",
+        },
       });
       setAntiFraud((prev) => ({
         ...prev,
@@ -115,8 +134,11 @@ export default function App() {
       }));
     } catch {
       setUploadNotice({
-        en: "Could not read that image file locally. Please try a standard PNG, JPG, or WebP photo.",
-        zh: "无法读取这张图片，请换一张常见的 PNG / JPG / WebP 照片试试。",
+        tone: "error",
+        text: {
+          en: "Could not decode that image file locally. Please try a standard PNG, JPG, or WebP photo.",
+          zh: "无法读取或解码该图片文件，请换一张标准的 PNG / JPG / WebP 照片试试。",
+        },
       });
     }
   };
@@ -129,8 +151,11 @@ export default function App() {
       sourceLabelZh: "工坊立绘 · 自定义毛色",
     }));
     setUploadNotice({
-      en: "Restored the living illustrated avatar while keeping your extracted coat palette and personality sliders.",
-      zh: "已恢复动态手绘立绘，同时保留刚才提取的毛色色板与性格滑块设置。",
+      tone: "info",
+      text: {
+        en: "Restored the living illustrated avatar while keeping your extracted coat palette and personality sliders.",
+        zh: "已恢复动态手绘立绘，同时保留刚才提取的毛色色板与性格滑块设置。",
+      },
     });
   };
 
@@ -276,7 +301,8 @@ export default function App() {
           locale={locale}
           unlockedTiers={unlockedTiers}
           topMatch={activeMatch ?? null}
-          uploadNotice={uploadNotice ? uploadNotice[locale] : null}
+          uploadNotice={uploadNotice ? uploadNotice.text[locale] : null}
+          uploadNoticeTone={uploadNotice?.tone ?? "info"}
           photoFrameStyle={photoFrameStyle}
           onSelectPreset={handleSelectPreset}
           onUploadPhoto={handleUploadPhoto}

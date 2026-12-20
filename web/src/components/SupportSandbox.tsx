@@ -85,8 +85,8 @@ export function SupportSandbox({
             </h3>
             <p className="ledger-sub">
               {locale === "zh"
-                ? `100% 纯数字藏品，零物流仓储成本；扣除支付通道费后净额全部定向计入 ${matchedBuddy.nameZh} 的照护目标。`
-                : `100% digital keepsakes with zero shipping overhead. Net proceeds after payment-rail fees route directly to ${matchedBuddy.name}'s care goals.`}
+                ? `100% 纯数字藏品，零物流仓储成本；按混合支付通道费（2.4% + $0.18，如 $2 扣 $0.23 / $3 扣 $0.25 / $5 扣 $0.30）扣除后，净额全部定向计入 ${matchedBuddy.nameZh} 的照护目标。`
+                : `100% digital keepsakes with zero shipping overhead. After blended local e-wallet/card rail fees (2.4% + $0.18: $0.23 on $2, $0.25 on $3, $0.30 on $5), net proceeds route directly to ${matchedBuddy.name}'s care goals.`}
             </p>
           </div>
           <div className="ledger-totals">

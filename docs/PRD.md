@@ -31,7 +31,7 @@ Traditional animal-shelter donation pages suffer from two chronic bottlenecks:
 | **Zero Scraping / Automation** | PawCard **never** scrapes, crawls, or issues automated requests to `PetFinder.my` web pages, mobile apps, or private APIs. |
 | **100% Digital-Only Fundraising** | Every paid add-on is a pure digital collectible/frame/stamp/wallpaper. Zero physical merchandise, zero warehousing, zero shipping overhead. |
 | **Zero "AI" or ML Jargon in To-C UI** | Consumer-facing screens must feel like a warm stationery/pet-journal product. Words like `AI`, `ONNX`, `LightGBM`, `model`, `machine learning`, or `inference` are strictly excluded from the consumer UI (replaced by natural language such as *Personality Radar*, *Photo Tips*, *Lookalike Match*). |
-| **Zero Paid API Dependencies** | No server-side LLM/vision APIs, no DashScope/Bailian, no API keys required to run or host. Everything executes in static browser JS/Canvas/SVG with compact exported JSON weights (`< 100 KB`). |
+| **Zero Paid API Dependencies** | No server-side LLM/vision APIs, no DashScope/Bailian, no API keys required to run or host. Everything executes in static browser JS/Canvas/SVG with compact exported JSON weights (`< 100 KB`); optional webfont stylesheets fall back gracefully to local system fonts offline. |
 | **Privacy-First Local Processing** | Uploaded pet photos are read via browser `FileReader` / `<canvas>` only and **never leave the user's device**. Zero server image uploads, zero PII storage. |
 
 ---
@@ -86,7 +86,7 @@ flowchart LR
   1. **`$2` Seasonal Animated Frame**: Unlocks *Golden Sunbeam* / *Rainy Sakura* live border and sparkle trail on both the PawCard and Room Postcard.
   2. **`$3` Multi-Pet Keepsake Pack**: Unlocks cozy room plush cushion decor + dual-pet portrait framing for you and your matched shelter buddy.
   3. **`$5` 30-Day Guardian Stamp Set**: Unlocks embossed Guardian Wax Seal on your PawCard, custom cozy floor lamp glow in the living room, and full supporter certificate view.
-- **Transparent Directed Ledger**: Every simulated checkout breaks down payment-processor fee (`~$0.30 + 2.9%` modeled for Stripe / `~2%` local Malaysian FPX/e-wallet), hosting reserve (`<$0.001/txn`), and **net directed care allocation** routed to the matched high-urgency pet's shelter fund.
+- **Transparent Directed Ledger**: Every simulated checkout breaks down the blended local Malaysian FPX/e-wallet & card payment-rail fee modeled at **`2.4% + $0.18`** (`$2 → $0.23`, `$3 → $0.25`, `$5 → $0.30`), amortized static hosting reserve (`$0.001/txn`), and **net directed care allocation** routed to the matched high-urgency pet's shelter fund.
 
 ---
 
