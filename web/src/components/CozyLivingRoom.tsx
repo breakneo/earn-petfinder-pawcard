@@ -251,6 +251,9 @@ export function CozyLivingRoom({
   const unlockedRef = useRef(unlockedTiers);
   unlockedRef.current = unlockedTiers;
 
+  const portraitMetaRef = useRef({ userPet, matchedBuddy });
+  portraitMetaRef.current = { userPet, matchedBuddy };
+
   const userPetNameEn = userPet.name || "Mochi";
   const userPetNameZh = userPet.name || "麻薯";
 
@@ -366,15 +369,22 @@ export function CozyLivingRoom({
 
   // Interactive visitor triggers
   const handleOfferTreat = () => {
-    const tx = 365 + Math.random() * 225;
-    const ty = 348 + Math.random() * 62;
+    const tx = 385 + Math.random() * 175;
+    const ty = 344 + Math.random() * 28;
     treatsRef.current.push({ x: tx, y: ty, ttl: 9 });
+    // Position pets beside or slightly below the treat so name pills (y + 24..44) never cover treats
+    const snackOffsets: Array<[number, number]> = [
+      [-92, 6],
+      [92, 6],
+      [-62, 32],
+      [62, 32],
+    ];
     petsRef.current.forEach((p, idx) => {
       if (p.state !== "nap" || p.traits.goofy > 40) {
         p.state = "snack";
-        const angle = (idx / Math.max(1, petsRef.current.length)) * Math.PI * 2;
-        p.targetX = Math.max(130, Math.min(820, tx + Math.cos(angle) * 82));
-        p.targetY = Math.max(308, Math.min(425, ty + Math.sin(angle) * 32));
+        const [ox, oy] = snackOffsets[idx % snackOffsets.length];
+        p.targetX = Math.max(130, Math.min(820, tx + ox));
+        p.targetY = Math.max(316, Math.min(426, ty + oy));
         p.stateTimer = 4.2;
         p.bubble = { en: "Yum!", zh: "小鱼干！" };
         p.bubbleTimer = 2.6;
@@ -1044,9 +1054,11 @@ export function CozyLivingRoom({
         ctx.beginPath();
         ctx.arc(760, 84, 27, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
         ctx.beginPath();
         ctx.ellipse(642, 92, 40, 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
         ctx.ellipse(674, 86, 26, 15, 0, 0, Math.PI * 2);
         ctx.fill();
       }
@@ -1075,7 +1087,7 @@ export function CozyLivingRoom({
       ctx.roundRect(546, 204, 280, 10, 4);
       ctx.fill();
 
-      // Windowsill small potted succulent plant
+      // Windowsill small potted succulent plant (independent non-overlapping leaf paths)
       ctx.save();
       ctx.fillStyle = "#D1825C";
       ctx.beginPath();
@@ -1085,10 +1097,15 @@ export function CozyLivingRoom({
       ctx.lineTo(580, 205);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = "#4E9469";
+      ctx.fillStyle = "#41865D";
       ctx.beginPath();
       ctx.ellipse(582, 181, 8, 5, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
       ctx.ellipse(594, 181, 8, 5, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#4E9469";
+      ctx.beginPath();
       ctx.ellipse(588, 176, 6, 9, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
@@ -1115,22 +1132,221 @@ export function CozyLivingRoom({
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = "#F1F5F0";
-      ctx.fillRect(240, 60, 144, 90);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(240, 60, 144, 90);
+      ctx.clip();
+
       if (hasDecor) {
-        ctx.fillStyle = userPet.palette.primary;
-        ctx.beginPath();
-        ctx.arc(284, 110, 21, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = matchedBuddy.palette.primary;
-        ctx.beginPath();
-        ctx.arc(340, 110, 21, 0, Math.PI * 2);
-        ctx.fill();
+        const { userPet: uPet, matchedBuddy: mBuddy } = portraitMetaRef.current;
+        const uApp = resolvePetAppearance(uPet.id, uPet.species, uPet.palette, true, false);
+        const mApp = resolvePetAppearance(mBuddy.id, mBuddy.species, mBuddy.palette, false, true);
+
+        // Warm stationery mat backdrop
+        ctx.fillStyle = "#FBF5EA";
+        ctx.fillRect(240, 60, 144, 90);
+        // Subtle inner passepartout border
+        ctx.strokeStyle = "rgba(217, 147, 38, 0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(243, 63, 138, 84);
+
+        const drawWallPortraitPet = (
+          px: number,
+          py: number,
+          species: Species,
+          palette: CoatPalette,
+          app: PetAppearance,
+          isPrimaryUser: boolean
+        ) => {
+          // Soft halo behind bust
+          ctx.fillStyle = palette.secondary;
+          ctx.globalAlpha = 0.42;
+          ctx.beginPath();
+          ctx.arc(px, py + 2, 23, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+
+          // Little shoulders peeking up from frame bottom
+          ctx.fillStyle = palette.primary;
+          ctx.beginPath();
+          ctx.ellipse(px, py + 27, 20, 16, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = palette.secondary;
+          ctx.beginPath();
+          ctx.ellipse(px, py + 28, 9, 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Tiny collar / bowtie accent
+          if (isPrimaryUser) {
+            ctx.strokeStyle = "#D95B38";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(px - 10, py + 16);
+            ctx.quadraticCurveTo(px, py + 21, px + 10, py + 16);
+            ctx.stroke();
+            ctx.fillStyle = "#F5C04F";
+            ctx.beginPath();
+            ctx.arc(px, py + 20, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = "#3E9669";
+            ctx.beginPath();
+            ctx.moveTo(px, py + 19);
+            ctx.lineTo(px - 6, py + 16);
+            ctx.lineTo(px - 6, py + 22);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(px, py + 19);
+            ctx.lineTo(px + 6, py + 16);
+            ctx.lineTo(px + 6, py + 22);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#E8F4EC";
+            ctx.beginPath();
+            ctx.arc(px, py + 19, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Ears (cat pointed/folded vs dog floppy)
+          if (species === "cat") {
+            ctx.fillStyle = palette.primary;
+            ctx.beginPath();
+            ctx.moveTo(px - 14, py - 5);
+            ctx.lineTo(px - 11, py - 24);
+            ctx.lineTo(px - 1, py - 12);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(px + 14, py - 5);
+            ctx.lineTo(px + 11, py - 24);
+            ctx.lineTo(px + 1, py - 12);
+            ctx.closePath();
+            ctx.fill();
+            // Inner ear blush
+            ctx.fillStyle = "#F0B6A8";
+            ctx.beginPath();
+            ctx.moveTo(px - 11, py - 8);
+            ctx.lineTo(px - 10, py - 18);
+            ctx.lineTo(px - 4, py - 11);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(px + 11, py - 8);
+            ctx.lineTo(px + 10, py - 18);
+            ctx.lineTo(px + 4, py - 11);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.fillStyle = palette.accent;
+            ctx.beginPath();
+            ctx.ellipse(px - 15, py + 1, 6, 13, 0.25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(px + 15, py + 1, 6, 13, -0.25, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Head
+          ctx.fillStyle = palette.primary;
+          ctx.beginPath();
+          ctx.ellipse(px, py, 16, 14.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Muzzle
+          ctx.fillStyle = palette.secondary;
+          ctx.beginPath();
+          ctx.ellipse(px, py + 5, 8.5, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Rosy cheeks
+          ctx.fillStyle = "rgba(217, 91, 56, 0.26)";
+          ctx.beginPath();
+          ctx.ellipse(px - 10, py + 2.5, 3.4, 2.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(px + 10, py + 2.5, 3.4, 2.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Senior silver eyebrows if applicable
+          if (app.marking === "elder_brows") {
+            ctx.strokeStyle = "#E6E9EC";
+            ctx.lineWidth = 1.6;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(px - 8.5, py - 7);
+            ctx.lineTo(px - 3.5, py - 6);
+            ctx.moveTo(px + 3.5, py - 6);
+            ctx.lineTo(px + 8.5, py - 7);
+            ctx.stroke();
+          }
+
+          // Expressive eyes (luminous iris for dark coats + crisp sparkle)
+          if (app.eyeIris) {
+            ctx.fillStyle = app.eyeIris;
+            ctx.beginPath();
+            ctx.arc(px - 6, py - 2.2, 3.1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(px + 6, py - 2.2, 3.1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#182A22";
+            ctx.beginPath();
+            ctx.arc(px - 6, py - 2.2, 1.7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(px + 6, py - 2.2, 1.7, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = "#182A22";
+            ctx.beginPath();
+            ctx.arc(px - 6, py - 2.2, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(px + 6, py - 2.2, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.arc(px - 5.2, py - 3, 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(px + 6.8, py - 3, 0.9, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Nose & smile
+          ctx.fillStyle = palette.accent;
+          ctx.beginPath();
+          ctx.ellipse(px, py + 2.8, 2.5, 1.8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = palette.accent;
+          ctx.lineWidth = 1.4;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(px - 3.6, py + 5.8);
+          ctx.quadraticCurveTo(px - 1.8, py + 8, px, py + 5.8);
+          ctx.quadraticCurveTo(px + 1.8, py + 8, px + 3.6, py + 5.8);
+          ctx.stroke();
+        };
+
+        drawWallPortraitPet(280, 114, uPet.species, uPet.palette, uApp, true);
+        drawWallPortraitPet(344, 114, mBuddy.species, mBuddy.palette, mApp, false);
+
+        // Crisp vector heart centered gently between both companions
+        const hx = 312;
+        const hy = 78;
         ctx.fillStyle = "#D95B38";
-        ctx.font = "700 18px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("♡", 312, 87);
+        ctx.beginPath();
+        ctx.moveTo(hx, hy + 7);
+        ctx.bezierCurveTo(hx - 10, hy - 1, hx - 9, hy - 9, hx - 4, hy - 9);
+        ctx.bezierCurveTo(hx - 1, hy - 9, hx, hy - 6, hx, hy - 5);
+        ctx.bezierCurveTo(hx, hy - 6, hx + 1, hy - 9, hx + 4, hy - 9);
+        ctx.bezierCurveTo(hx + 9, hy - 9, hx + 10, hy - 1, hx, hy + 7);
+        ctx.closePath();
+        ctx.fill();
       } else {
+        ctx.fillStyle = "#F1F5F0";
+        ctx.fillRect(240, 60, 144, 90);
         ctx.strokeStyle = "#2F7A54";
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -1140,12 +1356,66 @@ export function CozyLivingRoom({
         ctx.fillStyle = "#6CA681";
         ctx.beginPath();
         ctx.ellipse(299, 106, 15, 7.5, -0.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
         ctx.ellipse(326, 97, 15, 7.5, 0.4, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
+      ctx.restore();
 
-      // 6. Potted Monstera Plant (far left corner)
+      // 6. Potted Monstera Plant (far left corner — separate non-self-intersecting leaf paths)
+      ctx.save();
+      // Stems
+      ctx.strokeStyle = "#245E41";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(86, 240);
+      ctx.quadraticCurveTo(75, 222, 66, 208);
+      ctx.moveTo(88, 240);
+      ctx.quadraticCurveTo(100, 220, 110, 202);
+      ctx.moveTo(87, 240);
+      ctx.lineTo(88, 186);
+      ctx.stroke();
+
+      // Left leaf (independent path)
+      ctx.fillStyle = "#2A6E4C";
+      ctx.beginPath();
+      ctx.ellipse(64, 206, 25, 14, -0.58, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(218, 238, 224, 0.45)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(79, 216);
+      ctx.lineTo(48, 196);
+      ctx.stroke();
+
+      // Right leaf (independent path)
+      ctx.fillStyle = "#36855B";
+      ctx.beginPath();
+      ctx.ellipse(110, 200, 26, 14, 0.48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(218, 238, 224, 0.45)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(94, 209);
+      ctx.lineTo(126, 192);
+      ctx.stroke();
+
+      // Center tall leaf (independent path drawn on top)
+      ctx.fillStyle = "#2F7A54";
+      ctx.beginPath();
+      ctx.ellipse(88, 178, 21, 31, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(218, 238, 224, 0.5)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(88, 204);
+      ctx.lineTo(88, 155);
+      ctx.stroke();
+
+      // Terracotta pot with subtle rim
       ctx.fillStyle = "#C97553";
       ctx.beginPath();
       ctx.moveTo(58, 240);
@@ -1154,12 +1424,11 @@ export function CozyLivingRoom({
       ctx.lineTo(68, 294);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = "#2F7A54";
+      ctx.fillStyle = "#D88563";
       ctx.beginPath();
-      ctx.ellipse(64, 206, 25, 14, -0.6, 0, Math.PI * 2);
-      ctx.ellipse(110, 200, 27, 14, 0.5, 0, Math.PI * 2);
-      ctx.ellipse(88, 178, 21, 31, 0, 0, Math.PI * 2);
+      ctx.roundRect(54, 234, 66, 10, 4);
       ctx.fill();
+      ctx.restore();
 
       // 7. Standing Floor Lamp (right corner, glows warm when rainy or $5 lantern unlocked)
       ctx.strokeStyle = "#4A5D53";
@@ -1244,16 +1513,72 @@ export function CozyLivingRoom({
       ctx.fill();
       ctx.restore();
 
-      // Unlocked $3 Plush Velvet Cushion on Rug
+      // Unlocked $3 Plush Tufted Pet Cushion on Rug (soft shadow, piping seam & tuft pleats)
       if (hasDecor) {
-        ctx.fillStyle = "#D95B38";
+        ctx.save();
+        ctx.translate(672, 355);
+        ctx.rotate(-0.07);
+
+        // Soft cast shadow on rug
+        ctx.fillStyle = "rgba(24, 42, 34, 0.14)";
         ctx.beginPath();
-        ctx.ellipse(672, 355, 48, 22, -0.08, 0, Math.PI * 2);
+        ctx.ellipse(2, 7, 50, 22, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#F7D9B4";
+
+        // Plump velvet cushion body with gentle sunlit highlight gradient
+        const cushGrad = ctx.createRadialGradient(-10, -8, 6, 0, 0, 52);
+        cushGrad.addColorStop(0, "#EA8360");
+        cushGrad.addColorStop(0.65, "#D95F3B");
+        cushGrad.addColorStop(1, "#BA4828");
+        ctx.fillStyle = cushGrad;
+        ctx.strokeStyle = "#A73F22";
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.ellipse(672, 352, 34, 13, -0.08, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, 48, 22, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+
+        // Warm stitched cream piping seam along perimeter
+        ctx.strokeStyle = "rgba(249, 228, 198, 0.78)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.ellipse(0, -1, 41, 17, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Soft radiating tuft creases from center button
+        ctx.strokeStyle = "rgba(138, 46, 22, 0.28)";
+        ctx.lineWidth = 1.4;
+        ctx.lineCap = "round";
+        for (const [fx, fy] of [
+          [-24, -6],
+          [24, -6],
+          [-26, 7],
+          [26, 7],
+          [0, -13],
+          [0, 12],
+        ]) {
+          ctx.beginPath();
+          ctx.moveTo(0, -1);
+          ctx.quadraticCurveTo(fx * 0.5, fy * 0.65, fx, fy);
+          ctx.stroke();
+        }
+
+        // Tufted center fabric button
+        ctx.fillStyle = "rgba(122, 39, 18, 0.25)";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 9.5, 5.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#F7DFBE";
+        ctx.strokeStyle = "#C68353";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(0, -1.2, 7.2, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
       }
 
       // Ceramic Snack Bowl
@@ -1419,6 +1744,20 @@ export function CozyLivingRoom({
             b.x = Math.max(110, Math.min(850, b.x + ux * push));
             a.y = Math.max(304, Math.min(430, a.y - uy * push * 0.45));
             b.y = Math.max(304, Math.min(430, b.y + uy * push * 0.45));
+          }
+        }
+      }
+
+      // Keep pet name pills (p.y + 24..44) slightly clear of ground treats so labels never occlude kibble
+      for (const p of pets) {
+        for (const tr of treatsRef.current) {
+          const pillCenterY = p.y + 34;
+          const dx = p.x - tr.x;
+          const dy = pillCenterY - tr.y;
+          if (Math.abs(dx) < 46 && Math.abs(dy) < 20) {
+            const pushX = dx >= 0 ? 1 : -1;
+            p.x = Math.max(110, Math.min(850, p.x + pushX * (46 - Math.abs(dx)) * 0.35));
+            p.y = Math.max(304, Math.min(428, p.y + (dy >= 0 ? 1 : -1) * (20 - Math.abs(dy)) * 0.25));
           }
         }
       }

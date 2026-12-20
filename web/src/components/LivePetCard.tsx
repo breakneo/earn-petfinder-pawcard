@@ -192,14 +192,6 @@ export function LivePetCard({
       className={`pawcard-sheet ${hasSeasonal ? "has-seasonal-frame" : ""}`}
       aria-label={locale === "zh" ? `${displayName} 的爪迹活体藏卡` : `${displayName} collectible PawCard`}
     >
-      {hasSeasonal && (
-        <div className="seasonal-petals" aria-hidden="true">
-          <span className="petal petal-1" />
-          <span className="petal petal-2" />
-          <span className="petal petal-3" />
-        </div>
-      )}
-
       <div className="pawcard-header">
         <div>
           <p className="pawcard-subtitle">
@@ -219,6 +211,15 @@ export function LivePetCard({
       </div>
 
       <div className="pawcard-stage">
+        {hasSeasonal && (
+          <div className="seasonal-petals" aria-hidden="true">
+            <span className="petal petal-1" />
+            <span className="petal petal-2" />
+            <span className="petal petal-3" />
+            <span className="petal petal-4" />
+          </div>
+        )}
+
         {pet.photoDataUrl ? (
           <div className={`pawcard-hybrid-stage is-frame-${photoFrameStyle}`}>
             <div className={`pawcard-photo-frame is-${photoFrameStyle}`}>

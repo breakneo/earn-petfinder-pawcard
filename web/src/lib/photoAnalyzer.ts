@@ -34,12 +34,18 @@ export function hammingDistanceHex64(hexA: string, hexB: string): number {
   return count;
 }
 
+const WARM_PAPER_BG = "#FBFBF7";
+const WARM_PAPER_RGB: [number, number, number] = [251, 251, 247];
+
 function computeDHashFromCanvas(img: HTMLImageElement): string {
   const c = document.createElement("canvas");
   c.width = 9;
   c.height = 8;
   const ctx = c.getContext("2d");
   if (!ctx) return "0000000000000000";
+  // Composite onto warm paper backdrop so transparent PNG cutouts never turn black
+  ctx.fillStyle = WARM_PAPER_BG;
+  ctx.fillRect(0, 0, 9, 8);
   ctx.drawImage(img, 0, 0, 9, 8);
   const data = ctx.getImageData(0, 0, 9, 8).data;
 
@@ -147,18 +153,31 @@ export async function analyzeLocalPetPhoto(
     const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
     const sx = ((img.naturalWidth || img.width) - side) / 2;
     const sy = ((img.naturalHeight || img.height) - side) / 2;
+    // Composite transparent PNGs onto warm stationery paper (#FBFBF7) before JPEG preview export
+    pctx.fillStyle = WARM_PAPER_BG;
+    pctx.fillRect(0, 0, previewSize, previewSize);
     pctx.drawImage(img, sx, sy, side, side, 0, 0, previewSize, previewSize);
     const photoDataUrl = previewCanvas.toDataURL("image/jpeg", 0.86);
 
-    // Downsample to 48x48 for fast color/light/framing heuristics
+    // Downsample raw center-cropped image to 48x48 to read true alpha channel alongside warm-paper composite
     const sampleSize = 48;
     const sCanvas = document.createElement("canvas");
     sCanvas.width = sampleSize;
     sCanvas.height = sampleSize;
     const sctx = sCanvas.getContext("2d");
     if (!sctx) throw new Error("Sample canvas unavailable.");
-    sctx.drawImage(previewCanvas, 0, 0, sampleSize, sampleSize);
-    const pixels = sctx.getImageData(0, 0, sampleSize, sampleSize).data;
+    sctx.drawImage(img, sx, sy, side, side, 0, 0, sampleSize, sampleSize);
+    const rawPixels = sctx.getImageData(0, 0, sampleSize, sampleSize).data;
+
+    // Pre-composite every sampled pixel onto warm paper (#FBFBF7) so transparent backgrounds never pull luminance dark
+    const compPixels = new Float32Array(sampleSize * sampleSize * 3);
+    for (let i = 0; i < sampleSize * sampleSize; i++) {
+      const idx = i * 4;
+      const alpha = rawPixels[idx + 3] / 255;
+      compPixels[i * 3] = rawPixels[idx] * alpha + WARM_PAPER_RGB[0] * (1 - alpha);
+      compPixels[i * 3 + 1] = rawPixels[idx + 1] * alpha + WARM_PAPER_RGB[1] * (1 - alpha);
+      compPixels[i * 3 + 2] = rawPixels[idx + 2] * alpha + WARM_PAPER_RGB[2] * (1 - alpha);
+    }
 
     let sumR = 0;
     let sumG = 0;
@@ -173,28 +192,39 @@ export async function analyzeLocalPetPhoto(
 
     for (let y = 0; y < sampleSize; y++) {
       for (let x = 0; x < sampleSize; x++) {
-        const idx = (y * sampleSize + x) * 4;
-        const r = pixels[idx];
-        const g = pixels[idx + 1];
-        const b = pixels[idx + 2];
+        const pIdx = y * sampleSize + x;
+        const rawIdx = pIdx * 4;
+        const alpha = rawPixels[rawIdx + 3] / 255;
+        const r = compPixels[pIdx * 3];
+        const g = compPixels[pIdx * 3 + 1];
+        const b = compPixels[pIdx * 3 + 2];
         const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
         lums.push(lum);
 
-        // Weight center 60% more heavily to pick pet coat rather than outer backdrop
+        // Weight center more heavily and respect alpha so transparent cutouts sample actual pet fur
         const dx = (x - sampleSize / 2) / (sampleSize / 2);
         const dy = (y - sampleSize / 2) / (sampleSize / 2);
         const dist = Math.sqrt(dx * dx + dy * dy);
-        const w = dist < 0.65 ? 2.4 : 0.4;
-        sumR += r * w;
-        sumG += g * w;
-        sumB += b * w;
-        weightCenter += w;
+        const spatialW = dist < 0.65 ? 2.4 : 0.4;
+        if (alpha >= 0.15) {
+          const w = spatialW * alpha;
+          sumR += rawPixels[rawIdx] * w;
+          sumG += rawPixels[rawIdx + 1] * w;
+          sumB += rawPixels[rawIdx + 2] * w;
+          weightCenter += w;
+        }
 
         if (x > 0 && y > 0) {
-          const leftIdx = (y * sampleSize + (x - 1)) * 4;
-          const upIdx = ((y - 1) * sampleSize + x) * 4;
-          const gx = Math.abs(r - pixels[leftIdx]) + Math.abs(g - pixels[leftIdx + 1]) + Math.abs(b - pixels[leftIdx + 2]);
-          const gy = Math.abs(r - pixels[upIdx]) + Math.abs(g - pixels[upIdx + 1]) + Math.abs(b - pixels[upIdx + 2]);
+          const leftP = (y * sampleSize + (x - 1)) * 3;
+          const upP = ((y - 1) * sampleSize + x) * 3;
+          const gx =
+            Math.abs(r - compPixels[leftP]) +
+            Math.abs(g - compPixels[leftP + 1]) +
+            Math.abs(b - compPixels[leftP + 2]);
+          const gy =
+            Math.abs(r - compPixels[upP]) +
+            Math.abs(g - compPixels[upP + 1]) +
+            Math.abs(b - compPixels[upP + 2]);
           const mag = (gx + gy) / (6 * 255);
           edgeTotal += mag;
           edgeXSum += x * mag;
@@ -216,11 +246,14 @@ export async function analyzeLocalPetPhoto(
     const offset = Math.sqrt((cx - 0.5) ** 2 + (cy - 0.5) ** 2);
     const centerBalance = clamp(1 - offset * 2.1 + (centerEdge > edgeTotal * 0.35 ? 0.08 : 0), 0.25, 0.98);
 
-    const baseRgb: [number, number, number] = [
-      clamp(sumR / weightCenter, 28, 232),
-      clamp(sumG / weightCenter, 28, 224),
-      clamp(sumB / weightCenter, 28, 218),
-    ];
+    const baseRgb: [number, number, number] =
+      weightCenter > 1e-3
+        ? [
+            clamp(sumR / weightCenter, 28, 232),
+            clamp(sumG / weightCenter, 28, 224),
+            clamp(sumB / weightCenter, 28, 218),
+          ]
+        : [232, 224, 218];
     const lightRgb = mixRgb(baseRgb, [249, 241, 228], 0.55);
     const darkRgb = mixRgb(baseRgb, [36, 30, 26], 0.52);
 
