@@ -100,6 +100,8 @@ class TestPawCardMLPipeline(unittest.TestCase):
         self.assertLess(mc["base"]["pawcard_net_usd_p50"], mc["optimistic"]["pawcard_net_usd_p50"])
 
     def test_end_to_end_synthetic_pipeline_and_weights_schema(self) -> None:
+        web_weights = Path("web/src/data/pawcard_weights.json")
+        before_web_bytes = web_weights.read_bytes() if web_weights.exists() else None
         with tempfile.TemporaryDirectory() as tmpdir:
             out_dir = Path(tmpdir)
             report, weights = run_pipeline(use_synthetic=True, output_dir=out_dir, n_splits=5, max_rows=320)
@@ -119,6 +121,9 @@ class TestPawCardMLPipeline(unittest.TestCase):
                 report["benchmark_oof"]["linear_multinomial"]["macro_ovr_auc"],
                 report["benchmark_oof"]["dummy_prior"]["macro_ovr_auc"],
             )
+        # Ensure offline synthetic unit tests never clobber production/real web weights
+        if before_web_bytes is not None:
+            self.assertEqual(web_weights.read_bytes(), before_web_bytes)
 
     def test_notebook_builder_produces_valid_ipynb(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

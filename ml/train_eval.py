@@ -726,6 +726,7 @@ def run_pipeline(
     output_dir: Path = Path("ml/artifacts"),
     n_splits: int = 5,
     max_rows: Optional[int] = None,
+    sync_web: bool = False,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     adoption_path, paw_path = _find_real_dataset_paths()
     data_source = "real_kaggle_starter"
@@ -835,10 +836,19 @@ def run_pipeline(
     weights_path.write_text(weights_json + "\n", encoding="utf-8")
     report_path.write_text(json.dumps(eval_report, indent=2) + "\n", encoding="utf-8")
 
-    # Sync lightweight browser weights directly into web/src/data if web exists
+    # Sync lightweight browser weights only when requested, and never downgrade real Kaggle weights with synthetic fixtures
     web_weights_path = Path("web/src/data/pawcard_weights.json")
-    if web_weights_path.parent.exists():
-        web_weights_path.write_text(weights_json + "\n", encoding="utf-8")
+    if sync_web and web_weights_path.parent.exists():
+        should_write = True
+        if data_source != "real_kaggle_starter" and web_weights_path.exists():
+            try:
+                existing = json.loads(web_weights_path.read_text(encoding="utf-8"))
+                if existing.get("data_source") == "real_kaggle_starter":
+                    should_write = False
+            except (OSError, json.JSONDecodeError):
+                pass
+        if should_write:
+            web_weights_path.write_text(weights_json + "\n", encoding="utf-8")
 
     return eval_report, weights_artifact
 
@@ -856,6 +866,7 @@ def main() -> int:
         output_dir=args.output_dir,
         n_splits=args.splits,
         max_rows=args.max_rows,
+        sync_web=not args.synthetic,
     )
     weights_size = os.path.getsize(args.output_dir / "pawcard_weights.json")
     print(f"[PawCard ML] data_source={report['data_source']} backend={report['backend']}")
