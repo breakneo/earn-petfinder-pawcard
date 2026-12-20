@@ -220,8 +220,11 @@ function startStaticServer() {
   });
 }
 
-function assertNoForbiddenTerms(text, contextLabel) {
-  const forbiddenMatches = text.match(/\b(AI|ONNX|LightGBM|machine learning|neural|inference)\b/gi);
+function assertNoForbiddenTerms(text, contextLabel, allowJudgeModelName = false) {
+  const pattern = allowJudgeModelName
+    ? /\b(AI|ONNX|machine learning|neural|inference)\b/gi
+    : /\b(AI|ONNX|LightGBM|machine learning|neural|inference)\b/gi;
+  const forbiddenMatches = text.match(pattern);
   if (forbiddenMatches && forbiddenMatches.length > 0) {
     throw new Error(`Forbidden To-C technical term leaked (${contextLabel}): ${forbiddenMatches.join(", ")}`);
   }
@@ -370,9 +373,16 @@ async function run() {
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-sandbox.png") });
 
-    // Open Impact & Cost modal, verify real duplicate upload was counted (>=1), test simulation button, screenshot, and close
+    // Open Impact & Cost modal, verify real Kaggle stats & real duplicate upload count (>=1), test simulation button, screenshot, and close
     await page.getByRole("button", { name: "Impact & Cost" }).click();
     await page.waitForTimeout(250);
+    const dialogTextEn = await page.locator("dialog.impact-dialog").innerText();
+    assertNoForbiddenTerms(dialogTextEn, "EN Impact dialog", true);
+    for (const token of ["real_kaggle_starter", "14,993", "5,595", "0.1963", "0.7044", "0.7312"]) {
+      if (!dialogTextEn.includes(token)) {
+        throw new Error(`Expected real Kaggle benchmark token "${token}" in EN Impact dialog.`);
+      }
+    }
     const blockedCountBeforeSim = await page.locator(".impact-kv dd").nth(1).innerText();
     if (Number(blockedCountBeforeSim.trim()) < 1) {
       throw new Error(`Expected duplicate upload block count >= 1 after repeat file upload, got: ${blockedCountBeforeSim}`);
@@ -429,7 +439,12 @@ async function run() {
     await page.getByRole("button", { name: "成本与透明面板" }).click();
     await page.waitForTimeout(200);
     const dialogTextZh = await page.locator("dialog.impact-dialog").innerText();
-    assertNoForbiddenTerms(dialogTextZh, "ZH Impact dialog");
+    assertNoForbiddenTerms(dialogTextZh, "ZH Impact dialog", true);
+    for (const token of ["real_kaggle_starter", "14,993", "5,595", "0.1963", "0.7044", "0.7312"]) {
+      if (!dialogTextZh.includes(token)) {
+        throw new Error(`Expected real Kaggle benchmark token "${token}" in ZH Impact dialog.`);
+      }
+    }
     for (const frag of ["Monthly cost per", "/ month", "Active photo", "Simulate duplicate", "Privacy & dataset safety"]) {
       if (dialogTextZh.includes(frag)) {
         throw new Error(`Untranslated English string leaked in Chinese Impact dialog: "${frag}"`);

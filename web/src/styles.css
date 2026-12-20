@@ -1095,6 +1095,13 @@ dialog.impact-dialog::backdrop {
   font-weight: 600;
 }
 
+.impact-benchmark {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.15rem;
+}
+
 .impact-privacy {
   background: var(--bg-tint);
   border-radius: var(--radius-md);

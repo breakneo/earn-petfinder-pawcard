@@ -4,13 +4,13 @@
 - **Linear**: NEO-164 (Parent: NEO-25)
 - **Orca Item**: #347
 - **Competition Deadline**: 2027-02-28 23:59 UTC (2027-03-01 07:59 BJT)
-- **Active Branch**: `breakneo/phase2-pawcard-polish`
+- **Active Branch**: `breakneo/phase2-5-real-weights`
 
 ## Milestones
 - [x] Pre-dev prep pack, rules audit, Discussion #769579 check (2026-12-20)
 - [x] Repo created & private GitHub backup initialized (2026-12-20)
 - [x] **Phase 1**: PRD, Submission Checklist, leakage-safe ML training/eval pipeline + Kaggle Notebook template + unit tests, and working zero-backend Web MVP vertical slice (`web/`) (2026-12-20)
-- [ ] **Phase 1.5**: Kaggle account Join & starter data verification (`bot:Trinity`) + real dataset training run (overwrite synthetic placeholder weights)
+- [x] **Phase 1.5**: Kaggle account Join & starter data verification (`bot:Trinity`) + real dataset training run (`https://www.kaggle.com/code/breakneo/pawcard-training-eval`) — real weights (`real_kaggle_starter`, `2,768 bytes`) & eval report integrated verbatim (2026-12-20)
 - [x] **Phase 2**: Cozy Living Room roommate distinction & warm props, full EN/ZH bilingual parity, uploaded photo circular/rounded framing & PNG export, real PNG upload + dHash duplicate guard E2E smoke test, and 1,467-word Kaggle Writeup draft (`docs/WRITEUP_DRAFT.md`) (2026-12-20)
 - [ ] **Phase 3**: `bot:Oracle` UX gate review & fixes
 - [ ] **Phase 4**: Deploy live static demo (Cloudflare/GitHub Pages), record <=3 min YouTube video, finalize Writeup, open-source MIT + CC BY 4.0, submit via `bot:Trinity`
@@ -66,7 +66,37 @@
 - `cd web && npm run build`: clean TypeScript + Vite build (`exit 0`, `99.20 kB` gzip JS + `4.19 kB` gzip CSS).
 - `cd web && npm run smoke`: `PASS` (`exit 0`, `0` errors, `0` overflow EN/ZH desktop + mobile, `0` To-C AI jargon, real PNG upload + dHash guard verified, `8` screenshots saved).
 
-## Remaining Handoff Checklist (`[PENDING_REAL_KAGGLE_RUN]` & Phase 3–4)
-1. **Real Kaggle Dataset Training (`Phase 1.5`)**: Run `ml/notebooks/pawcard_training_eval.ipynb` on official `petfinder-adoption-prediction` & `petfinder-pawpularity-score` datasets; overwrite `ml/artifacts/pawcard_weights.json`, `web/src/data/pawcard_weights.json`, and `ml/artifacts/eval_report.json`; replace every `[PENDING_REAL_KAGGLE_RUN]` marker in `docs/WRITEUP_DRAFT.md` (3-model OOF QWK/Macro-AUC/Brier/Urgent-Class-4 scores, subgroup fairness disparities, 12-flag Pawpularity OOF RMSE & weights, real-data-calibrated Monte Carlo uplift, and public Kaggle Notebook URL).
-2. **UX Gate (`Phase 3`)**: Submit `breakneo/phase2-pawcard-polish` to `bot:Oracle` for strict UX review.
-3. **Final Deploy & Submission (`Phase 4`)**: Replace `[PENDING_PHASE4_DEPLOY]` links in `docs/WRITEUP_DRAFT.md` with public Cloudflare/GitHub Pages URL and `<= 3:00` YouTube walkthrough URL; publish MIT + CC BY 4.0 licenses.
+## Phase 2.5 Delivered & Verified — Real Kaggle Weights & Empirical Writeup (2026-12-20)
+
+### 1. Verbatim Real Kaggle Artifacts (`real_kaggle_starter`)
+- Copied verbatim from `/Users/neo/.orca/bots/trinity/memory/pawcard-kaggle-run/` (SHA-256 verified, zero numerical tampering):
+  - `ml/artifacts/pawcard_weights.json` & `web/src/data/pawcard_weights.json` (`2,768 bytes`, `2.7 KB`, `< 100 KB` budget, `"data_source": "real_kaggle_starter"`).
+  - `ml/artifacts/eval_report.json` (`1,602 bytes`, `14,993` adoption rows / `5,595` rescuer groups / `9,912` Pawpularity photo rows, 5-fold `GroupKFold(RescuerID)`).
+- **Real OOF Benchmark (`eval_report.json`)**:
+  - `dummy_prior`: QWK `0.0000` | Macro-AUC `0.4759` | Multi-class Brier `0.7591` | Urgent Class-4 AUC `0.4732`
+  - `linear_multinomial` (browser export): QWK `0.1513` | Macro-AUC `0.6052` | Multi-class Brier `0.7377` | Urgent Class-4 AUC `0.6602`
+  - `boosted_trees` (LightGBM): QWK `0.1963` | Macro-AUC `0.6154` | Multi-class Brier `0.7312` | Urgent Class-4 AUC `0.7044`
+- **Empirical Fairness & 12-Flag Composition Insights**:
+  - `health_issue` (`n=515`): `35.92%` slow rate (pred `34.50%`) → boost `1.25x`
+  - `senior_gt36m` (`n=958`): `34.03%` vs `kitten_puppy_le6m` (`n=10,214`): `21.92%` (`+12.11 pp` gap) → boost `1.121x`
+  - `dark_coat` (`n=7,427`): `28.10%` vs `non_dark_coat` (`n=7,566`): `27.89%` (`+0.21 pp` empirical gap, correcting "black pet syndrome" assumption) → boost `1.002x`
+  - Composition weights (`intercept: 38.039`): `Blur: -1.8887`, `Accessory: +1.0848`, `Group: +1.0087`, `Face: +0.5590`.
+
+### 2. Web Integration & Judge Transparency (`web/src/`)
+- Verified `matcher.ts` and `photoAnalyzer.ts` numerical stability across all 8 illustrative shelter companions (`clamped urgency` `[0.298..0.980]`, zero `NaN` / out-of-bounds).
+- Updated `ImpactDialog.tsx` (EN/ZH judge transparency modal) to display `real_kaggle_starter`, `14,993` rows / `5,595` rescuers / `9,912` photo rows, `LightGBM QWK 0.1963` / `Urgent AUC 0.7044` / `Brier 0.7312`, and empirical fairness gaps—while keeping consumer main screens strictly free of `AI`/ML jargon.
+
+### 3. Competition Writeup Updated (`docs/WRITEUP_DRAFT.md`)
+- Replaced all `[PENDING_REAL_KAGGLE_RUN]` placeholders with exact real Kaggle Notebook metrics, empirical fairness insights, 12-flag weights, and Kaggle Notebook URL (`https://www.kaggle.com/code/breakneo/pawcard-training-eval`).
+- Preserved `[PENDING_PHASE4_DEPLOY]` solely for Live Demo URL and `<= 3:00` YouTube URL.
+- **Verified Exact Word Count**: `1,420` words (`wc -w`, strictly `<= 1,480`).
+
+### 4. Verification Results & Test-Isolation Guard
+- Hardened `ml/train_eval.py` (`sync_web` defaults `False` and refuses to downgrade `real_kaggle_starter` weights with synthetic fixtures) + added regression assertion in `ml/tests/test_pipeline.py` so offline `unittest` runs never overwrite real production web weights.
+- `python3 -m unittest discover -s ml/tests -v`: `8/8` passed (`exit 0`, real `web/src/data/pawcard_weights.json` byte-for-byte intact).
+- `cd web && npm run build`: clean TypeScript + Vite production build (`exit 0`, `99.91 kB` gzip JS + `4.20 kB` gzip CSS).
+- `cd web && npm run smoke`: `PASS` (`exit 0`, `0` errors, `0` overflow EN/ZH desktop + mobile, `0` To-C AI jargon, EN/ZH ImpactDialog real Kaggle stats verified, real PNG upload + dHash guard verified, `8` screenshots refreshed).
+
+## Remaining Handoff Checklist (Phase 3–4)
+1. **UX Gate (`Phase 3`)**: Merge `breakneo/phase2-5-real-weights` and submit to `bot:Oracle` for strict UX review.
+2. **Final Deploy & Submission (`Phase 4`)**: Replace `[PENDING_PHASE4_DEPLOY]` links in `docs/WRITEUP_DRAFT.md` with public Cloudflare/GitHub Pages URL and `<= 3:00` YouTube walkthrough URL; publish MIT + CC BY 4.0 licenses.

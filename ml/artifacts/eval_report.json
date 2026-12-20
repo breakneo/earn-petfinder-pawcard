@@ -1,164 +1,61 @@
 {
-  "data_source": "synthetic_smoke_placeholder",
-  "backend": "pure_python_stdlib",
-  "cv_strategy": "GroupKFold(n_splits=5, group=RescuerID, zero_leakage_verified=True)",
-  "adoption_dataset": {
-    "source": "synthetic_smoke_fixture",
-    "schema": "petfinder-adoption-prediction",
-    "n_rows": 1200,
-    "n_rescuers": 45,
-    "seed": 42,
-    "warning": "Synthetic smoke fixture for offline validation only. Do NOT report as real Kaggle competition metrics."
-  },
-  "pawpularity_dataset": {
-    "source": "synthetic_smoke_fixture",
-    "schema": "petfinder-pawpularity-score",
-    "n_rows": 800,
-    "seed": 108,
-    "warning": "Synthetic smoke fixture for offline validation only. Do NOT report as real Kaggle competition metrics."
-  },
-  "benchmark_oof": {
+  "schema_version": "1.0.0",
+  "data_source": "real_kaggle_starter",
+  "adoption_path": "/kaggle/input/competitions/petfinder-ai-fur-good/petfinder-adoption-prediction/train/train.csv",
+  "paw_path": "/kaggle/input/competitions/petfinder-ai-fur-good/petfinder-pawpularity-score/train.csv",
+  "adoption_rows": 14993,
+  "paw_rows": 9912,
+  "has_lightgbm": true,
+  "n_groups_rescuer": 5595,
+  "cv_scheme": "GroupKFold(n_splits=5, group=RescuerID)",
+  "benchmark": {
     "dummy_prior": {
       "qwk": 0.0,
-      "macro_ovr_auc": 0.4533,
-      "multiclass_brier": 0.7809,
-      "urgent_class4_auc": 0.462,
-      "urgent_class4_brier": 0.1194
+      "macro_ovr_auc": 0.4759,
+      "multiclass_brier": 0.7591,
+      "urgent_class4_auc": 0.4732
     },
     "linear_multinomial": {
-      "qwk": 0.5473,
-      "macro_ovr_auc": 0.7301,
-      "multiclass_brier": 0.6969,
-      "urgent_class4_auc": 0.8935,
-      "urgent_class4_brier": 0.0801
+      "qwk": 0.1513,
+      "macro_ovr_auc": 0.6052,
+      "multiclass_brier": 0.7377,
+      "urgent_class4_auc": 0.6602
     },
     "boosted_trees": {
-      "qwk": 0.1886,
-      "macro_ovr_auc": 0.635,
-      "multiclass_brier": 0.7439,
-      "urgent_class4_auc": 0.7426,
-      "urgent_class4_brier": 0.0993
+      "qwk": 0.1963,
+      "macro_ovr_auc": 0.6154,
+      "multiclass_brier": 0.7312,
+      "urgent_class4_auc": 0.7044
     }
   },
-  "selected_model_for_audit": "linear_multinomial",
-  "fairness_audit": {
-    "age": {
-      "kitten_puppy_le6m": {
-        "count": 493,
-        "actual_slow_rate": 0.0487,
-        "pred_urgent_prob": 0.0608,
-        "urgent_brier": 0.0411
-      },
-      "young_adult_7_36m": {
-        "count": 465,
-        "actual_slow_rate": 0.0903,
-        "pred_urgent_prob": 0.0954,
-        "urgent_brier": 0.0638
-      },
-      "senior_gt36m": {
-        "count": 242,
-        "actual_slow_rate": 0.4132,
-        "pred_urgent_prob": 0.4097,
-        "urgent_brier": 0.1909
-      }
+  "fairness": {
+    "senior_gt36m": {
+      "count": 958,
+      "actual_slow_rate": 0.3403,
+      "pred_urgent_prob": 0.3441
     },
-    "coat": {
-      "dark_black_color1": {
-        "count": 301,
-        "actual_slow_rate": 0.2425,
-        "pred_urgent_prob": 0.2275,
-        "urgent_brier": 0.1269
-      },
-      "non_dark_coat": {
-        "count": 899,
-        "actual_slow_rate": 0.1034,
-        "pred_urgent_prob": 0.1168,
-        "urgent_brier": 0.0644
-      }
+    "kitten_puppy_le6m": {
+      "count": 10214,
+      "actual_slow_rate": 0.2192,
+      "pred_urgent_prob": 0.2252
     },
-    "size": {
-      "small_size1": {
-        "count": 288,
-        "actual_slow_rate": 0.1181,
-        "pred_urgent_prob": 0.124,
-        "urgent_brier": 0.0626
-      },
-      "medium_size2": {
-        "count": 627,
-        "actual_slow_rate": 0.1244,
-        "pred_urgent_prob": 0.1361,
-        "urgent_brier": 0.077
-      },
-      "large_xl_size3_4": {
-        "count": 285,
-        "actual_slow_rate": 0.1895,
-        "pred_urgent_prob": 0.1839,
-        "urgent_brier": 0.1045
-      }
+    "dark_coat": {
+      "count": 7427,
+      "actual_slow_rate": 0.281,
+      "pred_urgent_prob": 0.2816
     },
-    "health": {
-      "healthy": {
-        "count": 1014,
-        "actual_slow_rate": 0.1174,
-        "pred_urgent_prob": 0.1287,
-        "urgent_brier": 0.0656
-      },
-      "minor_or_serious_issue": {
-        "count": 186,
-        "actual_slow_rate": 0.2527,
-        "pred_urgent_prob": 0.2309,
-        "urgent_brier": 0.1589
-      }
+    "non_dark_coat": {
+      "count": 7566,
+      "actual_slow_rate": 0.2789,
+      "pred_urgent_prob": 0.2835
     },
-    "disparity_summary": {
-      "senior_vs_young_slow_gap": 0.3645,
-      "dark_vs_nondark_slow_gap": 0.1391,
-      "recommended_visibility_boost": {
-        "senior_gt36m": 1.365,
-        "dark_coat": 1.139,
-        "health_issue": 1.25
-      }
+    "health_issue": {
+      "count": 515,
+      "actual_slow_rate": 0.3592,
+      "pred_urgent_prob": 0.345
     }
   },
-  "monte_carlo_unit_economics": {
-    "conservative": {
-      "mau": 1000,
-      "monthly_infra_cost_usd": [
-        0.05,
-        0.35
-      ],
-      "pawcard_net_usd_p10": 44.27,
-      "pawcard_net_usd_p50": 64.07,
-      "pawcard_net_usd_p90": 84.97,
-      "direct_donate_net_usd_p50": 28.17,
-      "net_uplift_ratio": 2.27,
-      "avg_duplicate_attempts_blocked": 53.4
-    },
-    "base": {
-      "mau": 1000,
-      "monthly_infra_cost_usd": [
-        0.05,
-        0.35
-      ],
-      "pawcard_net_usd_p10": 120.21,
-      "pawcard_net_usd_p50": 150.55,
-      "pawcard_net_usd_p90": 186.51,
-      "direct_donate_net_usd_p50": 65.78,
-      "net_uplift_ratio": 2.29,
-      "avg_duplicate_attempts_blocked": 58.4
-    },
-    "optimistic": {
-      "mau": 1000,
-      "monthly_infra_cost_usd": [
-        0.05,
-        0.35
-      ],
-      "pawcard_net_usd_p10": 236.51,
-      "pawcard_net_usd_p50": 289.41,
-      "pawcard_net_usd_p90": 346.04,
-      "direct_donate_net_usd_p50": 112.6,
-      "net_uplift_ratio": 2.57,
-      "avg_duplicate_attempts_blocked": 64.3
-    }
-  }
+  "senior_vs_young_slow_gap": 0.1211,
+  "dark_vs_nondark_slow_gap": 0.0021
 }
+

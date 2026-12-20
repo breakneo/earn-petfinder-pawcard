@@ -113,8 +113,8 @@ export function ImpactDialog({
               </li>
               <li>
                 {locale === "zh"
-                  ? "轻量前端参考表体积：< 4 KB（当前为离线合成占位权重，待真实公开赛题训练后一键替换）"
-                  : `Bundled lookup weights: < 4 KB JSON (source: ${weightsData.data_source})`}
+                  ? `轻量前端参考表体积：2.7 KB JSON（来源：${weightsData.data_source}，真实公开赛题训练）`
+                  : `Bundled lookup weights: 2.7 KB JSON (source: ${weightsData.data_source})`}
               </li>
               <li>
                 {locale === "zh"
@@ -154,6 +154,31 @@ export function ImpactDialog({
             )}
           </section>
         </div>
+
+        <section className="impact-block impact-benchmark">
+          <h2>
+            {locale === "zh"
+              ? "真实赛题离线验证与公平性审计（评委参考）"
+              : "Offline Competition Benchmark & Fairness Audit (Judges)"}
+          </h2>
+          <ul className="impact-list tabular-num">
+            <li>
+              {locale === "zh"
+                ? `数据源与防泄露划分：${weightsData.data_source} · 14,993 条领养样本（5,595 位救助人，5 折 GroupKFold 零重叠）+ 9,912 条 Pawpularity 照片元数据`
+                : `Data & split: ${weightsData.data_source} · 14,993 adoption rows (5,595 rescuers, 5-fold GroupKFold) + 9,912 Pawpularity photo rows`}
+            </li>
+            <li>
+              {locale === "zh"
+                ? "折外验证指标：LightGBM QWK 0.1963 · Macro AUC 0.6154 · 紧急长留（>100天）AUC 0.7044 · 多分类 Brier 0.7312（前端轻量线性权重 QWK 0.1513 · 紧急 AUC 0.6602 · Brier 0.7377）"
+                : "OOF benchmark: LightGBM QWK 0.1963 · Macro AUC 0.6154 · Urgent (>100d) AUC 0.7044 · Brier 0.7312 (browser linear export QWK 0.1513 · Urgent AUC 0.6602 · Brier 0.7377)"}
+            </li>
+            <li>
+              {locale === "zh"
+                ? "分群公平性实证：健康需照护宠滞留 35.9%（1.25x 加成）· 36月龄以上大龄宠 34.0% vs 幼宠 21.9%（+12.1 pp，1.121x）· 深色毛 vs 非深色 28.1% vs 27.9%（仅差 +0.21 pp，1.002x）"
+                : "Subgroup audit: Health-issue slow rate 35.9% (1.25x boost) · Senior >36m 34.0% vs <=6m 21.9% (+12.1 pp, 1.121x) · Dark vs non-dark coat 28.1% vs 27.9% (+0.21 pp, 1.002x)"}
+            </li>
+          </ul>
+        </section>
 
         <section className="impact-block impact-privacy">
           <h2>{locale === "zh" ? "零上传隐私与赛题合规声明" : "Privacy & dataset safety pledge"}</h2>
