@@ -1,4 +1,4 @@
-import type { CoatPalette, Locale, PersonalityTraits, PetProfile, Species, TierId } from "../types";
+import type { CoatPalette, Locale, PersonalityTraits, PetProfile, PhotoFrameStyle, Species, TierId } from "../types";
 
 interface PetSvgProps {
   species: Species;
@@ -159,6 +159,7 @@ interface LivePetCardProps {
   locale: Locale;
   unlockedTiers: Set<TierId>;
   matchedBuddyName?: string;
+  photoFrameStyle?: PhotoFrameStyle;
 }
 
 export function LivePetCard({
@@ -166,9 +167,12 @@ export function LivePetCard({
   locale,
   unlockedTiers,
   matchedBuddyName,
+  photoFrameStyle = "rounded",
 }: LivePetCardProps) {
   const hasSeasonal = unlockedTiers.has("seasonal_frame");
   const hasGuardian = unlockedTiers.has("guardian_seal");
+  const displayName = pet.name || (locale === "zh" ? "麻薯" : "Mochi");
+  const sourceCaption = locale === "zh" ? pet.sourceLabelZh ?? pet.sourceLabel : pet.sourceLabel;
 
   const traitSummary =
     pet.traits.goofy >= pet.traits.shy && pet.traits.goofy >= pet.traits.cuddly
@@ -186,7 +190,7 @@ export function LivePetCard({
   return (
     <article
       className={`pawcard-sheet ${hasSeasonal ? "has-seasonal-frame" : ""}`}
-      aria-label={`${pet.name} collectible PawCard`}
+      aria-label={locale === "zh" ? `${displayName} 的爪迹活体藏卡` : `${displayName} collectible PawCard`}
     >
       {hasSeasonal && (
         <div className="seasonal-petals" aria-hidden="true">
@@ -201,10 +205,13 @@ export function LivePetCard({
           <p className="pawcard-subtitle">
             {locale === "zh" ? "爪迹活体藏卡" : "Living Keepsake"} · {traitSummary}
           </p>
-          <h2 className="pawcard-pet-name">{pet.name || "Mochi"}</h2>
+          <h2 className="pawcard-pet-name">{displayName}</h2>
         </div>
 
-        <div className="swatch-row" aria-label="Extracted coat palette">
+        <div
+          className="swatch-row"
+          aria-label={locale === "zh" ? "提取的毛色色板" : "Extracted coat palette"}
+        >
           <span className="swatch-dot" style={{ backgroundColor: pet.palette.primary }} />
           <span className="swatch-dot" style={{ backgroundColor: pet.palette.secondary }} />
           <span className="swatch-dot" style={{ backgroundColor: pet.palette.accent }} />
@@ -213,12 +220,14 @@ export function LivePetCard({
 
       <div className="pawcard-stage">
         {pet.photoDataUrl ? (
-          <div className="pawcard-hybrid-stage">
-            <img
-              src={pet.photoDataUrl}
-              alt={`${pet.name} local photo preview`}
-              className="pawcard-user-photo"
-            />
+          <div className={`pawcard-hybrid-stage is-frame-${photoFrameStyle}`}>
+            <div className={`pawcard-photo-frame is-${photoFrameStyle}`}>
+              <img
+                src={pet.photoDataUrl}
+                alt={locale === "zh" ? `${displayName} 的本地照片预览` : `${displayName} local photo preview`}
+                className="pawcard-user-photo"
+              />
+            </div>
             <div className="pawcard-avatar-medallion">
               <PetIllustrationSvg species={pet.species} palette={pet.palette} traits={pet.traits} />
             </div>
@@ -228,7 +237,10 @@ export function LivePetCard({
         )}
 
         {hasGuardian && (
-          <div className="guardian-wax-seal" aria-label="30-Day Guardian Seal unlocked">
+          <div
+            className="guardian-wax-seal"
+            aria-label={locale === "zh" ? "已解锁 30 天守护印章" : "30-Day Guardian Seal unlocked"}
+          >
             <span>{locale === "zh" ? "守护" : "30-DAY"}</span>
             <strong>{locale === "zh" ? "印章" : "GUARDIAN"}</strong>
           </div>
@@ -271,7 +283,7 @@ export function LivePetCard({
             ? locale === "zh"
               ? `同款缘分小伙伴：${matchedBuddyName}`
               : `Paired with shelter buddy ${matchedBuddyName}`
-            : pet.sourceLabel}
+            : sourceCaption}
         </span>
         <span className="privacy-note">
           {locale === "zh" ? "本地生成 · 照片零上传" : "Crafted locally · Zero upload"}

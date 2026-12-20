@@ -8,6 +8,7 @@ export const PET_PRESETS: PetProfile[] = [
   {
     id: "preset-mochi",
     name: "Mochi",
+    nameZh: "麻薯",
     species: "cat",
     palette: {
       primary: "#E08E45",
@@ -18,6 +19,7 @@ export const PET_PRESETS: PetProfile[] = [
     traits: { goofy: 76, shy: 24, cuddly: 84 },
     photoDataUrl: null,
     sourceLabel: "Studio Preset · Ginger Loaf",
+    sourceLabelZh: "工坊预设 · 暖橘团子",
     metrics: {
       brightness: 0.68,
       contrast: 0.58,
@@ -35,6 +37,7 @@ export const PET_PRESETS: PetProfile[] = [
   {
     id: "preset-soot",
     name: "Soot",
+    nameZh: "小煤球",
     species: "cat",
     palette: {
       primary: "#2C303A",
@@ -45,6 +48,7 @@ export const PET_PRESETS: PetProfile[] = [
     traits: { goofy: 42, shy: 74, cuddly: 78 },
     photoDataUrl: null,
     sourceLabel: "Studio Preset · Midnight Loaf",
+    sourceLabelZh: "工坊预设 · 午夜黑猫",
     metrics: {
       brightness: 0.41,
       contrast: 0.44,
@@ -62,6 +66,7 @@ export const PET_PRESETS: PetProfile[] = [
   {
     id: "preset-biscuit",
     name: "Biscuit",
+    nameZh: "小饼干",
     species: "dog",
     palette: {
       primary: "#C98D4F",
@@ -72,6 +77,7 @@ export const PET_PRESETS: PetProfile[] = [
     traits: { goofy: 88, shy: 16, cuddly: 72 },
     photoDataUrl: null,
     sourceLabel: "Studio Preset · Sunny Pup",
+    sourceLabelZh: "工坊预设 · 阳光小狗",
     metrics: {
       brightness: 0.72,
       contrast: 0.64,
@@ -89,6 +95,7 @@ export const PET_PRESETS: PetProfile[] = [
   {
     id: "preset-pebble",
     name: "Pebble",
+    nameZh: "鹅卵石",
     species: "cat",
     palette: {
       primary: "#8A96A3",
@@ -99,6 +106,7 @@ export const PET_PRESETS: PetProfile[] = [
     traits: { goofy: 54, shy: 58, cuddly: 88 },
     photoDataUrl: null,
     sourceLabel: "Studio Preset · Silver Tabby",
+    sourceLabelZh: "工坊预设 · 银灰虎斑",
     metrics: {
       brightness: 0.62,
       contrast: 0.52,
@@ -130,6 +138,7 @@ export const ILLUSTRATIVE_SHELTER_BUDDIES: ShelterBuddy[] = [
     coatNoteEn: "Senior velvet-black coat · 5.5 yrs",
     coatNoteZh: "资深丝绒黑猫 · 5岁半",
     shelterRegion: "Klang Valley Foster Home (Illustrative)",
+    shelterRegionZh: "巴生谷寄养之家（演示档案）",
     palette: {
       primary: "#262B33",
       secondary: "#5B6472",
@@ -159,6 +168,7 @@ export const ILLUSTRATIVE_SHELTER_BUDDIES: ShelterBuddy[] = [
     coatNoteEn: "Warm amber tabby · 4 yrs",
     coatNoteZh: "暖橘虎斑 · 4岁",
     shelterRegion: "Penang Community Shelter (Illustrative)",
+    shelterRegionZh: "槟城社区救助站（演示档案）",
     palette: {
       primary: "#D97F38",
       secondary: "#F6D4A7",
@@ -187,6 +197,7 @@ export const ILLUSTRATIVE_SHELTER_BUDDIES: ShelterBuddy[] = [
     coatNoteEn: "Golden-tan village mix · 5 yrs",
     coatNoteZh: "暖棕田园犬 · 5岁",
     shelterRegion: "Johor Sanctuary Yard (Illustrative)",
+    shelterRegionZh: "柔佛护生庭院（演示档案）",
     palette: {
       primary: "#BA7D45",
       secondary: "#EFE0C9",
@@ -215,6 +226,7 @@ export const ILLUSTRATIVE_SHELTER_BUDDIES: ShelterBuddy[] = [
     coatNoteEn: "Silver-blue soft tabby · 3.8 yrs",
     coatNoteZh: "银蓝温柔虎斑 · 近4岁",
     shelterRegion: "Ipoh Foster Collective (Illustrative)",
+    shelterRegionZh: "怡保寄养互助点（演示档案）",
     palette: {
       primary: "#7D8B99",
       secondary: "#D8E0E8",
@@ -243,6 +255,7 @@ export const ILLUSTRATIVE_SHELTER_BUDDIES: ShelterBuddy[] = [
     coatNoteEn: "Midnight-black gentle hound · 6 yrs",
     coatNoteZh: "温柔黑毛长耳犬 · 6岁",
     shelterRegion: "Selangor Community Care (Illustrative)",
+    shelterRegionZh: "雪兰莪社区照护点（演示档案）",
     palette: {
       primary: "#2C2E35",
       secondary: "#6C707D",
@@ -271,6 +284,7 @@ export const ILLUSTRATIVE_SHELTER_BUDDIES: ShelterBuddy[] = [
     coatNoteEn: "Tuxedo tripod explorer · 3.3 yrs",
     coatNoteZh: "三脚奶牛探险家 · 3岁",
     shelterRegion: "Melaka Rescue House (Illustrative)",
+    shelterRegionZh: "马六甲救助小屋（演示档案）",
     palette: {
       primary: "#3D424A",
       secondary: "#ECEAE4",
@@ -299,6 +313,7 @@ export const ILLUSTRATIVE_SHELTER_BUDDIES: ShelterBuddy[] = [
     coatNoteEn: "Cream-and-honey mixed pup · 3.6 yrs",
     coatNoteZh: "奶油蜂蜜田园犬 · 3岁半",
     shelterRegion: "Kuching Kindness Foster (Illustrative)",
+    shelterRegionZh: "古晋善意寄养屋（演示档案）",
     palette: {
       primary: "#D6B78A",
       secondary: "#F7EFE0",
@@ -327,6 +342,7 @@ export const ILLUSTRATIVE_SHELTER_BUDDIES: ShelterBuddy[] = [
     coatNoteEn: "Warm chestnut senior · 7 yrs",
     coatNoteZh: "暖栗色大龄暖男 · 7岁",
     shelterRegion: "Kota Kinabalu Haven (Illustrative)",
+    shelterRegionZh: "亚庇暖心驿站（演示档案）",
     palette: {
       primary: "#8C583A",
       secondary: "#DFC3A6",

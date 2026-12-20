@@ -1,6 +1,14 @@
 import { useRef, useState } from "react";
 import { PET_PRESETS } from "../data/companions";
-import type { Locale, MatchedShelterBuddy, PersonalityTraits, PetProfile, Species, TierId } from "../types";
+import type {
+  Locale,
+  MatchedShelterBuddy,
+  PersonalityTraits,
+  PetProfile,
+  PhotoFrameStyle,
+  Species,
+  TierId,
+} from "../types";
 import { LivePetCard } from "./LivePetCard";
 
 interface PawCardStudioProps {
@@ -9,11 +17,14 @@ interface PawCardStudioProps {
   unlockedTiers: Set<TierId>;
   topMatch: MatchedShelterBuddy | null;
   uploadNotice: string | null;
+  photoFrameStyle: PhotoFrameStyle;
   onSelectPreset: (preset: PetProfile) => void;
   onUploadPhoto: (file: File) => void;
   onChangeName: (name: string) => void;
   onChangeSpecies: (species: Species) => void;
   onChangeTraits: (traits: PersonalityTraits) => void;
+  onChangePhotoFrameStyle: (style: PhotoFrameStyle) => void;
+  onRestoreIllustration: () => void;
   onExportPng: () => void;
 }
 
@@ -23,11 +34,14 @@ export function PawCardStudio({
   unlockedTiers,
   topMatch,
   uploadNotice,
+  photoFrameStyle,
   onSelectPreset,
   onUploadPhoto,
   onChangeName,
   onChangeSpecies,
   onChangeTraits,
+  onChangePhotoFrameStyle,
+  onRestoreIllustration,
   onExportPng,
 }: PawCardStudioProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -62,10 +76,46 @@ export function PawCardStudio({
             pet={pet}
             locale={locale}
             unlockedTiers={unlockedTiers}
+            photoFrameStyle={photoFrameStyle}
             matchedBuddyName={
               topMatch ? (locale === "zh" ? topMatch.buddy.nameZh : topMatch.buddy.name) : undefined
             }
           />
+          {pet.photoDataUrl && (
+            <div className="photo-frame-bar" role="group" aria-label={locale === "zh" ? "照片相框样式" : "Photo frame options"}>
+              <div
+                className="segmented-control compact frame-toggle"
+                role="radiogroup"
+                aria-label={locale === "zh" ? "切换相框形状" : "Photo frame shape"}
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={photoFrameStyle === "rounded"}
+                  className={`segment-item ${photoFrameStyle === "rounded" ? "is-active" : ""}`}
+                  onClick={() => onChangePhotoFrameStyle("rounded")}
+                >
+                  {locale === "zh" ? "圆角相框" : "Rounded frame"}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={photoFrameStyle === "circle"}
+                  className={`segment-item ${photoFrameStyle === "circle" ? "is-active" : ""}`}
+                  onClick={() => onChangePhotoFrameStyle("circle")}
+                >
+                  {locale === "zh" ? "圆形相框" : "Circle portrait"}
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary compact-btn"
+                onClick={onRestoreIllustration}
+              >
+                {locale === "zh" ? "恢复默认立绘" : "Restore illustration"}
+              </button>
+            </div>
+          )}
           <div className="card-action-bar">
             <button type="button" className="btn-primary" onClick={onExportPng}>
               {locale === "zh" ? "导出高清 PNG 纪念卡" : "Save PNG keepsake card"}
@@ -80,7 +130,11 @@ export function PawCardStudio({
             <label className="control-label">
               {locale === "zh" ? "1 秒免上传试玩角色" : "Try a studio companion (zero upload)"}
             </label>
-            <div className="segmented-control" role="radiogroup" aria-label="Studio presets">
+            <div
+              className="segmented-control"
+              role="radiogroup"
+              aria-label={locale === "zh" ? "工坊预设角色" : "Studio presets"}
+            >
               {PET_PRESETS.map((preset) => {
                 const active = pet.id === preset.id && !pet.photoDataUrl;
                 return (
@@ -97,7 +151,7 @@ export function PawCardStudio({
                       style={{ backgroundColor: preset.palette.primary }}
                       aria-hidden="true"
                     />
-                    {preset.name}
+                    {locale === "zh" ? preset.nameZh ?? preset.name : preset.name}
                   </button>
                 );
               })}
@@ -131,7 +185,10 @@ export function PawCardStudio({
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
                 className="sr-only"
-                onChange={(e) => handleFileList(e.target.files)}
+                onChange={(e) => {
+                  handleFileList(e.target.files);
+                  e.currentTarget.value = "";
+                }}
               />
               <span className="dropzone-title">
                 {locale === "zh"
@@ -164,13 +221,17 @@ export function PawCardStudio({
                 value={pet.name}
                 onChange={(e) => onChangeName(e.target.value)}
                 className="text-input"
-                placeholder={locale === "zh" ? "例如：Mochi" : "e.g. Mochi"}
+                placeholder={locale === "zh" ? "例如：麻薯" : "e.g. Mochi"}
               />
             </div>
 
             <div className="control-block">
               <span className="control-label">{locale === "zh" ? "物种" : "Companion"}</span>
-              <div className="segmented-control compact" role="radiogroup" aria-label="Species">
+              <div
+                className="segmented-control compact"
+                role="radiogroup"
+                aria-label={locale === "zh" ? "选择物种" : "Species"}
+              >
                 {(["cat", "dog"] as Species[]).map((sp) => (
                   <button
                     key={sp}

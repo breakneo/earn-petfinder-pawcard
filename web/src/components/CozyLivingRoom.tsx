@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { ILLUSTRATIVE_SHELTER_BUDDIES } from "../data/companions";
-import type { CoatPalette, Locale, PersonalityTraits, PetProfile, ShelterBuddy, Species, TierId } from "../types";
+import type {
+  BilingualText,
+  CoatPalette,
+  Locale,
+  PersonalityTraits,
+  PetProfile,
+  ShelterBuddy,
+  Species,
+  TierId,
+} from "../types";
 
 interface CozyLivingRoomProps {
   userPet: PetProfile;
@@ -11,12 +20,43 @@ interface CozyLivingRoomProps {
 
 type PetActionState = "wander" | "greet" | "chase_toy" | "nap" | "snack" | "window_watch";
 
+type CollarStyle =
+  | "coral_bell"
+  | "meadow_bowtie"
+  | "honey_ribbon"
+  | "slate_bandana"
+  | "terracotta_scarf"
+  | "none";
+
+type EarStyle = "pointed" | "tufted_tall" | "soft_folded" | "floppy_long" | "perky_dog";
+
+type CoatMarking =
+  | "white_mittens"
+  | "chest_locket"
+  | "tuxedo_bib"
+  | "tabby_stripes"
+  | "elder_brows"
+  | "spotted_ear"
+  | "none";
+
+type TailStyle = "sleek_curl" | "fluffy_plume" | "bob_curl" | "happy_wag";
+
+interface PetAppearance {
+  collar: CollarStyle;
+  earStyle: EarStyle;
+  marking: CoatMarking;
+  tailStyle: TailStyle;
+  eyeIris?: string;
+}
+
 interface RoomPet {
   id: string;
+  sourceId: string;
   name: string;
   species: Species;
   palette: CoatPalette;
   traits: PersonalityTraits;
+  appearance: PetAppearance;
   isUser: boolean;
   isMatched: boolean;
   x: number;
@@ -26,7 +66,7 @@ interface RoomPet {
   facing: number; // 1 right, -1 left
   state: PetActionState;
   stateTimer: number;
-  bubble: string | null;
+  bubble: BilingualText | null;
   bubbleTimer: number;
   bobPhase: number;
 }
@@ -37,6 +77,7 @@ interface RoomToy {
   vx: number;
   vy: number;
   ttl: number;
+  trail: Array<{ x: number; y: number }>;
 }
 
 interface RoomTreat {
@@ -55,6 +96,132 @@ interface HeartParticle {
 const LOGICAL_W = 960;
 const LOGICAL_H = 480;
 
+function resolvePetAppearance(
+  sourceId: string,
+  species: Species,
+  palette: CoatPalette,
+  isUser: boolean,
+  isMatched: boolean
+): PetAppearance {
+  const avgLum =
+    0.299 * palette.rgbNormalized[0] +
+    0.587 * palette.rgbNormalized[1] +
+    0.114 * palette.rgbNormalized[2];
+
+  if (isUser) {
+    if (sourceId === "preset-soot") {
+      return {
+        collar: "coral_bell",
+        earStyle: "pointed",
+        marking: "white_mittens",
+        tailStyle: "sleek_curl",
+        eyeIris: "#F2C15A",
+      };
+    }
+    if (sourceId === "preset-mochi") {
+      return {
+        collar: "coral_bell",
+        earStyle: "pointed",
+        marking: "tabby_stripes",
+        tailStyle: "sleek_curl",
+      };
+    }
+    if (sourceId === "preset-biscuit") {
+      return {
+        collar: "coral_bell",
+        earStyle: "perky_dog",
+        marking: "chest_locket",
+        tailStyle: "happy_wag",
+      };
+    }
+    if (sourceId === "preset-pebble") {
+      return {
+        collar: "coral_bell",
+        earStyle: "soft_folded",
+        marking: "tabby_stripes",
+        tailStyle: "fluffy_plume",
+      };
+    }
+    // Uploaded custom photo pet
+    return {
+      collar: "coral_bell",
+      earStyle: species === "cat" ? "pointed" : "perky_dog",
+      marking: "chest_locket",
+      tailStyle: species === "cat" ? "sleek_curl" : "happy_wag",
+      eyeIris: avgLum < 0.3 ? "#F2C15A" : undefined,
+    };
+  }
+
+  switch (sourceId) {
+    case "buddy-charcoal":
+      return {
+        collar: "meadow_bowtie",
+        earStyle: "tufted_tall",
+        marking: "elder_brows",
+        tailStyle: "fluffy_plume",
+        eyeIris: "#9AD1A8",
+      };
+    case "buddy-marmalade":
+      return {
+        collar: isMatched ? "meadow_bowtie" : "honey_ribbon",
+        earStyle: "pointed",
+        marking: "tabby_stripes",
+        tailStyle: "sleek_curl",
+      };
+    case "buddy-maple":
+      return {
+        collar: isMatched ? "meadow_bowtie" : "terracotta_scarf",
+        earStyle: "floppy_long",
+        marking: "white_mittens",
+        tailStyle: "happy_wag",
+      };
+    case "buddy-misty":
+      return {
+        collar: isMatched ? "meadow_bowtie" : "slate_bandana",
+        earStyle: "soft_folded",
+        marking: "tabby_stripes",
+        tailStyle: "fluffy_plume",
+      };
+    case "buddy-shadow":
+      return {
+        collar: isMatched ? "meadow_bowtie" : "slate_bandana",
+        earStyle: "floppy_long",
+        marking: "elder_brows",
+        tailStyle: "bob_curl",
+        eyeIris: "#E5B769",
+      };
+    case "buddy-sesame":
+      return {
+        collar: isMatched ? "meadow_bowtie" : "honey_ribbon",
+        earStyle: "tufted_tall",
+        marking: "tuxedo_bib",
+        tailStyle: "bob_curl",
+        eyeIris: "#F2C15A",
+      };
+    case "buddy-clover":
+      return {
+        collar: isMatched ? "meadow_bowtie" : "honey_ribbon",
+        earStyle: "floppy_long",
+        marking: "spotted_ear",
+        tailStyle: "happy_wag",
+      };
+    case "buddy-nutmeg":
+      return {
+        collar: isMatched ? "meadow_bowtie" : "terracotta_scarf",
+        earStyle: "floppy_long",
+        marking: "elder_brows",
+        tailStyle: "bob_curl",
+      };
+    default:
+      return {
+        collar: isMatched ? "meadow_bowtie" : "none",
+        earStyle: species === "cat" ? "pointed" : "floppy_long",
+        marking: "chest_locket",
+        tailStyle: species === "cat" ? "sleek_curl" : "happy_wag",
+      };
+  }
+}
+
 export function CozyLivingRoom({
   userPet,
   matchedBuddy,
@@ -68,7 +235,7 @@ export function CozyLivingRoom({
   const heartsRef = useRef<HeartParticle[]>([]);
   const rainDropsRef = useRef<Array<{ x: number; y: number; speed: number }>>(
     Array.from({ length: 28 }, (_, i) => ({
-      x: 560 + ((i * 37) % 240),
+      x: 565 + ((i * 37) % 245),
       y: 45 + ((i * 23) % 150),
       speed: 120 + (i % 5) * 28,
     }))
@@ -78,20 +245,27 @@ export function CozyLivingRoom({
   const isRainyRef = useRef(isRainy);
   isRainyRef.current = isRainy;
 
+  const localeRef = useRef<Locale>(locale);
+  localeRef.current = locale;
+
   const unlockedRef = useRef(unlockedTiers);
   unlockedRef.current = unlockedTiers;
 
-  const [moments, setMoments] = useState<string[]>([
-    locale === "zh"
-      ? `${userPet.name || "Mochi"} 刚搬进迷你云客厅，正和 ${matchedBuddy.nameZh} 互相嗅嗅打招呼。`
-      : `${userPet.name || "Mochi"} stepped into the cozy living room to say hello to ${matchedBuddy.name}.`,
+  const userPetNameEn = userPet.name || "Mochi";
+  const userPetNameZh = userPet.name || "麻薯";
+
+  const [moments, setMoments] = useState<BilingualText[]>([
+    {
+      en: `${userPetNameEn} stepped into the cozy living room to say hello to ${matchedBuddy.name}.`,
+      zh: `${userPetNameZh} 刚搬进迷你云客厅，正和 ${matchedBuddy.nameZh} 互相嗅嗅打招呼。`,
+    },
   ]);
 
-  const pushMoment = (msg: string) => {
+  const pushMoment = (msg: BilingualText) => {
     setMoments((prev) => [msg, ...prev].slice(0, 4));
   };
 
-  // Sync pets whenever userPet or matchedBuddy changes
+  // Sync pets whenever userPet, matchedBuddy, or locale changes
   useEffect(() => {
     const roommates = ILLUSTRATIVE_SHELTER_BUDDIES.filter(
       (b) => b.id !== matchedBuddy.id
@@ -100,6 +274,7 @@ export function CozyLivingRoom({
     const existing = new Map(petsRef.current.map((p) => [p.id, p]));
     const buildPet = (
       id: string,
+      sourceId: string,
       name: string,
       species: Species,
       palette: CoatPalette,
@@ -109,16 +284,29 @@ export function CozyLivingRoom({
       defaultX: number,
       defaultY: number
     ): RoomPet => {
+      const appearance = resolvePetAppearance(sourceId, species, palette, isUser, isMatched);
       const prev = existing.get(id);
       if (prev) {
-        return { ...prev, name, species, palette, traits, isUser, isMatched };
+        return {
+          ...prev,
+          sourceId,
+          name,
+          species,
+          palette,
+          traits,
+          appearance,
+          isUser,
+          isMatched,
+        };
       }
       return {
         id,
+        sourceId,
         name,
         species,
         palette,
         traits,
+        appearance,
         isUser,
         isMatched,
         x: defaultX,
@@ -137,28 +325,31 @@ export function CozyLivingRoom({
     petsRef.current = [
       buildPet(
         "user-pet",
-        userPet.name || "Mochi",
+        userPet.id,
+        userPet.name || (locale === "zh" ? "麻薯" : "Mochi"),
         userPet.species,
         userPet.palette,
         userPet.traits,
         true,
         false,
-        300,
-        355
+        320,
+        362
       ),
       buildPet(
         "matched-buddy",
+        matchedBuddy.id,
         locale === "zh" ? matchedBuddy.nameZh : matchedBuddy.name,
         matchedBuddy.species,
         matchedBuddy.palette,
         matchedBuddy.traits,
         false,
         true,
-        490,
-        345
+        515,
+        352
       ),
       ...roommates.map((rm, idx) =>
         buildPet(
+          rm.id,
           rm.id,
           locale === "zh" ? rm.nameZh : rm.name,
           rm.species,
@@ -166,8 +357,8 @@ export function CozyLivingRoom({
           rm.traits,
           false,
           false,
-          idx === 0 ? 690 : 185,
-          idx === 0 ? 372 : 395
+          idx === 0 ? 700 : 190,
+          idx === 0 ? 378 : 396
         )
       ),
     ];
@@ -175,25 +366,24 @@ export function CozyLivingRoom({
 
   // Interactive visitor triggers
   const handleOfferTreat = () => {
-    const tx = 360 + Math.random() * 240;
-    const ty = 345 + Math.random() * 65;
+    const tx = 365 + Math.random() * 225;
+    const ty = 348 + Math.random() * 62;
     treatsRef.current.push({ x: tx, y: ty, ttl: 9 });
     petsRef.current.forEach((p, idx) => {
       if (p.state !== "nap" || p.traits.goofy > 40) {
         p.state = "snack";
         const angle = (idx / Math.max(1, petsRef.current.length)) * Math.PI * 2;
-        p.targetX = Math.max(130, Math.min(820, tx + Math.cos(angle) * 78));
-        p.targetY = Math.max(305, Math.min(425, ty + Math.sin(angle) * 32));
+        p.targetX = Math.max(130, Math.min(820, tx + Math.cos(angle) * 82));
+        p.targetY = Math.max(308, Math.min(425, ty + Math.sin(angle) * 32));
         p.stateTimer = 4.2;
-        p.bubble = locale === "zh" ? "小鱼干！" : "Yum!";
+        p.bubble = { en: "Yum!", zh: "小鱼干！" };
         p.bubbleTimer = 2.6;
       }
     });
-    pushMoment(
-      locale === "zh"
-        ? `你撒下一把香喷喷的小零食，${userPet.name || "Mochi"} 和 ${matchedBuddy.nameZh} 迈着小碎步凑了过来。`
-        : `You placed warm treats on the rug, and ${userPet.name || "Mochi"} trotted over with ${matchedBuddy.name}.`
-    );
+    pushMoment({
+      en: `You placed warm treats on the rug, and ${userPetNameEn} trotted over with ${matchedBuddy.name}.`,
+      zh: `你撒下一把香喷喷的小零食，${userPetNameZh} 和 ${matchedBuddy.nameZh} 迈着小碎步凑了过来。`,
+    });
   };
 
   const handleGentlePat = () => {
@@ -201,38 +391,45 @@ export function CozyLivingRoom({
       if (idx < 2) {
         heartsRef.current.push({ x: p.x, y: p.y - 46, vy: -28, life: 1.8 });
         heartsRef.current.push({ x: p.x + 14, y: p.y - 38, vy: -34, life: 1.5 });
-        p.bubble = p.species === "cat" ? "Purrr ♡" : "Woof ♡";
+        p.bubble =
+          p.species === "cat"
+            ? { en: "Purrr ♡", zh: "呼噜噜 ♡" }
+            : { en: "Woof ♡", zh: "摇尾巴 ♡" };
         p.bubbleTimer = 2.8;
       }
     });
-    pushMoment(
-      locale === "zh"
-        ? `轻柔摸了摸头，${matchedBuddy.nameZh} 开心得眯起了眼睛。`
-        : `Gentle chin scratches! ${matchedBuddy.name} blinked slowly with pure cozy bliss.`
-    );
+    pushMoment({
+      en: `Gentle chin scratches! ${matchedBuddy.name} blinked slowly with pure cozy bliss.`,
+      zh: `轻柔摸了摸下巴，${matchedBuddy.nameZh} 开心得眯起了眼睛。`,
+    });
   };
 
   const handleTossToy = () => {
     toyRef.current = {
       x: 240,
-      y: 350,
-      vx: 190 + Math.random() * 70,
-      vy: -85,
+      y: 342,
+      vx: 195 + Math.random() * 65,
+      vy: -105,
       ttl: 10,
+      trail: [{ x: 240, y: 342 }],
     };
-    petsRef.current.forEach((p) => {
+    const chaseBubbles: BilingualText[] = [
+      { en: "Got it!", zh: "接住它！" },
+      { en: "So fluttery!", zh: "羽毛飘呀飘~" },
+      { en: "Pounce!", zh: "看我一扑！" },
+    ];
+    petsRef.current.forEach((p, idx) => {
       if (p.traits.goofy >= 35) {
         p.state = "chase_toy";
         p.stateTimer = 6.5;
-        p.bubble = locale === "zh" ? "接住它！" : "Got it!";
-        p.bubbleTimer = 2.2;
+        p.bubble = chaseBubbles[idx % chaseBubbles.length];
+        p.bubbleTimer = 2.5;
       }
     });
-    pushMoment(
-      locale === "zh"
-        ? `羽毛逗猫球弹过地毯，活泼的小伙伴立刻开启追逐赛！`
-        : `A bouncy feather toy skittered across the rug, and playful paws gave chase immediately.`
-    );
+    pushMoment({
+      en: "A bouncy feather toy arced across the rug, leaving a light flutter trail as playful paws gave chase.",
+      zh: "羽毛逗猫球划出轻盈弧线弹过地毯，活泼的小伙伴立刻追着羽毛跑了起来！",
+    });
   };
 
   const handleToggleWeather = () => {
@@ -243,21 +440,19 @@ export function CozyLivingRoom({
         if (p.traits.cuddly > 60 || p.traits.shy > 55) {
           p.state = "nap";
           p.stateTimer = 7;
-          p.bubble = "zZz";
+          p.bubble = { en: "zZz", zh: "打个盹~" };
           p.bubbleTimer = 3.5;
         }
       });
-      pushMoment(
-        locale === "zh"
-          ? `窗外飘起温柔小雨，落地暖灯亮了起来，大家窝在地毯上打起盹。`
-          : `Soft rain began tapping the window; the warm floor lamp clicked on as everyone curled up.`
-      );
+      pushMoment({
+        en: "Soft rain began tapping the window; the warm floor lamp clicked on as everyone curled up.",
+        zh: "窗外飘起温柔小雨，落地暖灯亮了起来，大家窝在地毯上打起盹。",
+      });
     } else {
-      pushMoment(
-        locale === "zh"
-          ? `午后阳光重新洒满木地板，窗台边暖洋洋的。`
-          : `Golden afternoon sunlight returned across the wooden floorboards.`
-      );
+      pushMoment({
+        en: "Golden afternoon sunlight returned across the wooden floorboards.",
+        zh: "午后阳光重新洒满木地板，窗台边的小绿植暖洋洋的。",
+      });
     }
   };
 
@@ -265,14 +460,17 @@ export function CozyLivingRoom({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const link = document.createElement("a");
-    link.download = `pawcard-cozy-room-${(userPet.name || "pet").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
+    const slug = (userPet.name || "pet")
+      .toLowerCase()
+      .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "pet";
+    link.download = `pawcard-cozy-room-${slug}.png`;
     link.href = canvas.toDataURL("image/png");
     link.click();
-    pushMoment(
-      locale === "zh"
-        ? `已保存此刻的云客厅合照！`
-        : `Saved a live postcard snapshot of your Mini Cozy Living Room!`
-    );
+    pushMoment({
+      en: "Saved a live postcard snapshot of your Mini Cozy Living Room!",
+      zh: "已保存此刻的云客厅合照！",
+    });
   };
 
   // Main Canvas animation & autonomous FSM loop
@@ -289,14 +487,19 @@ export function CozyLivingRoom({
     const drawPet = (c: CanvasRenderingContext2D, p: RoomPet, timeSec: number) => {
       c.save();
       const moving = Math.hypot(p.targetX - p.x, p.targetY - p.y) > 4 && p.state !== "nap";
-      const bob = reducedMotion ? 0 : moving ? Math.abs(Math.sin(timeSec * 8 + p.bobPhase)) * 5 : Math.sin(timeSec * 2.2 + p.bobPhase) * 1.6;
+      const bob = reducedMotion
+        ? 0
+        : moving
+        ? Math.abs(Math.sin(timeSec * 8 + p.bobPhase)) * 5
+        : Math.sin(timeSec * 2.2 + p.bobPhase) * 1.6;
       const px = p.x;
       const py = p.y - bob;
+      const app = p.appearance;
 
       // Ground shadow
       c.fillStyle = "rgba(24, 42, 34, 0.14)";
       c.beginPath();
-      c.ellipse(p.x, p.y + 18, 30, 10, 0, 0, Math.PI * 2);
+      c.ellipse(p.x, p.y + 18, 31, 10, 0, 0, Math.PI * 2);
       c.fill();
 
       // Draw flipped horizontally based on facing direction
@@ -304,67 +507,300 @@ export function CozyLivingRoom({
       c.translate(px, py);
       c.scale(p.facing, 1);
 
-      // Tail
-      const tailWag = reducedMotion ? 0 : Math.sin(timeSec * (4 + p.traits.goofy / 20) + p.bobPhase) * 6;
+      // 1. Tail (4 distinct morphologies)
+      const tailWag = reducedMotion
+        ? 0
+        : Math.sin(timeSec * (4 + p.traits.goofy / 20) + p.bobPhase) * 6;
       c.strokeStyle = p.palette.primary;
-      c.lineWidth = 7;
       c.lineCap = "round";
-      c.beginPath();
-      c.moveTo(-22, 4);
-      c.quadraticCurveTo(-36, -6 + tailWag, -32, -20 + tailWag);
-      c.stroke();
+      if (app.tailStyle === "fluffy_plume") {
+        c.lineWidth = 11;
+        c.beginPath();
+        c.moveTo(-20, 4);
+        c.quadraticCurveTo(-39, -10 + tailWag * 0.7, -30, -24 + tailWag * 0.6);
+        c.stroke();
+        // Soft pale tip on fluffy plume tail
+        c.fillStyle = p.palette.secondary;
+        c.beginPath();
+        c.arc(-30, -24 + tailWag * 0.6, 5.5, 0, Math.PI * 2);
+        c.fill();
+      } else if (app.tailStyle === "bob_curl") {
+        c.fillStyle = p.palette.primary;
+        c.beginPath();
+        c.arc(-26, -2 + tailWag * 0.35, 8.5, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = p.palette.secondary;
+        c.beginPath();
+        c.arc(-28, -4 + tailWag * 0.35, 3.8, 0, Math.PI * 2);
+        c.fill();
+      } else if (app.tailStyle === "happy_wag") {
+        c.lineWidth = 8;
+        c.beginPath();
+        c.moveTo(-21, 2);
+        c.quadraticCurveTo(-33, -12 + tailWag * 1.15, -24, -24 + tailWag);
+        c.stroke();
+      } else {
+        // sleek_curl
+        c.lineWidth = 6.5;
+        c.beginPath();
+        c.moveTo(-22, 4);
+        c.quadraticCurveTo(-38, -5 + tailWag, -32, -22 + tailWag);
+        c.stroke();
+      }
 
-      // Body (curled oval when napping)
+      // 2. Body (curled oval when napping)
       c.fillStyle = p.palette.primary;
       c.beginPath();
-      c.ellipse(0, p.state === "nap" ? 6 : 2, p.state === "nap" ? 30 : 26, p.state === "nap" ? 16 : 19, 0, 0, Math.PI * 2);
+      c.ellipse(
+        0,
+        p.state === "nap" ? 6 : 2,
+        p.state === "nap" ? 30 : 26,
+        p.state === "nap" ? 16 : 19,
+        0,
+        0,
+        Math.PI * 2
+      );
       c.fill();
 
-      c.fillStyle = p.palette.secondary;
-      c.beginPath();
-      c.ellipse(6, p.state === "nap" ? 9 : 6, 14, 11, 0, 0, Math.PI * 2);
-      c.fill();
+      // Back stripes for tabby pets
+      if (app.marking === "tabby_stripes") {
+        c.strokeStyle = p.palette.accent;
+        c.lineWidth = 2.6;
+        c.globalAlpha = 0.55;
+        for (const sx of [-11, -3, 5]) {
+          c.beginPath();
+          c.moveTo(sx, p.state === "nap" ? -6 : -14);
+          c.quadraticCurveTo(sx - 2, p.state === "nap" ? 1 : -5, sx + 1, p.state === "nap" ? 6 : 2);
+          c.stroke();
+        }
+        c.globalAlpha = 1;
+      }
 
-      // Head
+      // Chest / belly marking
+      if (app.marking === "tuxedo_bib") {
+        c.fillStyle = "#F8F7F2";
+        c.beginPath();
+        c.ellipse(9, p.state === "nap" ? 8 : 5, 13, 13, 0, 0, Math.PI * 2);
+        c.fill();
+      } else if (app.marking === "chest_locket" || app.marking === "elder_brows") {
+        c.fillStyle = "#F7F3E8";
+        c.beginPath();
+        c.ellipse(10, p.state === "nap" ? 9 : 6, 9, 8, 0, 0, Math.PI * 2);
+        c.fill();
+      } else {
+        c.fillStyle = p.palette.secondary;
+        c.beginPath();
+        c.ellipse(6, p.state === "nap" ? 9 : 6, 13, 10, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Cute paws (white mittens for marked pets)
+      const pawY = p.state === "nap" ? 17 : 18;
+      if (app.marking === "white_mittens" || app.marking === "tuxedo_bib") {
+        c.fillStyle = "#FAF8F2";
+        c.beginPath();
+        c.ellipse(-10, pawY, 6.5, 4.2, 0, 0, Math.PI * 2);
+        c.ellipse(10, pawY, 6.5, 4.2, 0, 0, Math.PI * 2);
+        c.fill();
+      } else {
+        c.fillStyle = p.palette.secondary;
+        c.beginPath();
+        c.ellipse(-10, pawY, 5.5, 3.6, 0, 0, Math.PI * 2);
+        c.ellipse(10, pawY, 5.5, 3.6, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // 3. Collar / Bowtie / Scarf around neck
+      const neckX = p.state === "nap" ? 13 : 14;
+      const neckY = p.state === "nap" ? 8 : -1;
+      if (app.collar === "coral_bell") {
+        c.strokeStyle = "#D95B38";
+        c.lineWidth = 4.5;
+        c.beginPath();
+        c.moveTo(neckX - 10, neckY - 2);
+        c.quadraticCurveTo(neckX + 1, neckY + 5, neckX + 10, neckY);
+        c.stroke();
+        // Little golden bell
+        c.fillStyle = "#F5C04F";
+        c.beginPath();
+        c.arc(neckX + 4, neckY + 6, 4.2, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = "#A46B17";
+        c.lineWidth = 1;
+        c.stroke();
+      } else if (app.collar === "meadow_bowtie") {
+        c.strokeStyle = "#2F7A54";
+        c.lineWidth = 4;
+        c.beginPath();
+        c.moveTo(neckX - 10, neckY - 2);
+        c.quadraticCurveTo(neckX + 1, neckY + 4, neckX + 10, neckY);
+        c.stroke();
+        // Crisp meadow bowtie
+        c.fillStyle = "#3E9669";
+        c.beginPath();
+        c.moveTo(neckX + 3, neckY + 5);
+        c.lineTo(neckX - 4, neckY + 1);
+        c.lineTo(neckX - 4, neckY + 9);
+        c.closePath();
+        c.fill();
+        c.beginPath();
+        c.moveTo(neckX + 3, neckY + 5);
+        c.lineTo(neckX + 10, neckY + 1);
+        c.lineTo(neckX + 10, neckY + 9);
+        c.closePath();
+        c.fill();
+        c.fillStyle = "#E8F4EC";
+        c.beginPath();
+        c.arc(neckX + 3, neckY + 5, 2.3, 0, Math.PI * 2);
+        c.fill();
+      } else if (app.collar === "honey_ribbon") {
+        c.strokeStyle = "#E29D33";
+        c.lineWidth = 4;
+        c.beginPath();
+        c.moveTo(neckX - 9, neckY - 1);
+        c.quadraticCurveTo(neckX + 1, neckY + 4, neckX + 9, neckY);
+        c.stroke();
+        c.fillStyle = "#F6C96E";
+        c.beginPath();
+        c.arc(neckX + 3, neckY + 4, 3.2, 0, Math.PI * 2);
+        c.fill();
+      } else if (app.collar === "slate_bandana" || app.collar === "terracotta_scarf") {
+        c.fillStyle = app.collar === "slate_bandana" ? "#5A768C" : "#C96A4B";
+        c.beginPath();
+        c.moveTo(neckX - 8, neckY - 1);
+        c.lineTo(neckX + 11, neckY);
+        c.lineTo(neckX + 4, neckY + 11);
+        c.closePath();
+        c.fill();
+      }
+
+      // 4. Head + Distinct Ear Morphologies
       const hx = p.state === "nap" ? 16 : 18;
       const hy = p.state === "nap" ? 2 : -14;
       c.fillStyle = p.palette.primary;
-      if (p.species === "cat") {
+
+      if (app.earStyle === "pointed") {
+        // Sharp perky cat ears
         c.beginPath();
-        c.moveTo(hx - 12, hy - 10);
-        c.lineTo(hx - 8, hy - 28);
+        c.moveTo(hx - 12, hy - 9);
+        c.lineTo(hx - 9, hy - 29);
         c.lineTo(hx + 2, hy - 14);
         c.closePath();
         c.fill();
         c.beginPath();
-        c.moveTo(hx + 12, hy - 10);
-        c.lineTo(hx + 10, hy - 28);
+        c.moveTo(hx + 12, hy - 9);
+        c.lineTo(hx + 11, hy - 29);
+        c.lineTo(hx - 1, hy - 14);
+        c.closePath();
+        c.fill();
+        // Inner ear blush
+        c.fillStyle = "#F0B6A8";
+        c.beginPath();
+        c.moveTo(hx - 9, hy - 12);
+        c.lineTo(hx - 8, hy - 22);
         c.lineTo(hx - 2, hy - 14);
         c.closePath();
         c.fill();
-      } else {
+        c.beginPath();
+        c.moveTo(hx + 9, hy - 12);
+        c.lineTo(hx + 9, hy - 22);
+        c.lineTo(hx + 2, hy - 14);
+        c.closePath();
+        c.fill();
+      } else if (app.earStyle === "tufted_tall") {
+        // Slightly wider rounded-tip lynx/senior ears with silver/pale tufts
+        c.beginPath();
+        c.moveTo(hx - 13, hy - 8);
+        c.quadraticCurveTo(hx - 14, hy - 31, hx - 6, hy - 26);
+        c.lineTo(hx + 1, hy - 14);
+        c.closePath();
+        c.fill();
+        c.beginPath();
+        c.moveTo(hx + 13, hy - 8);
+        c.quadraticCurveTo(hx + 15, hy - 31, hx + 7, hy - 26);
+        c.lineTo(hx - 1, hy - 14);
+        c.closePath();
+        c.fill();
+        // Little silver/cream ear tuft tips
+        c.strokeStyle = "#DDE3E8";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(hx - 10, hy - 27);
+        c.lineTo(hx - 12, hy - 31);
+        c.moveTo(hx + 11, hy - 27);
+        c.lineTo(hx + 13, hy - 31);
+        c.stroke();
+      } else if (app.earStyle === "soft_folded") {
+        // Adorable folded cat ear tips
+        c.beginPath();
+        c.ellipse(hx - 11, hy - 14, 7, 5, -0.5, 0, Math.PI * 2);
+        c.ellipse(hx + 11, hy - 14, 7, 5, 0.5, 0, Math.PI * 2);
+        c.fill();
+      } else if (app.earStyle === "perky_dog") {
+        // Semi-perky triangle-rounded pup ears
         c.fillStyle = p.palette.accent;
         c.beginPath();
-        c.ellipse(hx - 14, hy + 2, 7, 15, 0.2, 0, Math.PI * 2);
-        c.ellipse(hx + 14, hy + 2, 7, 15, -0.2, 0, Math.PI * 2);
+        c.ellipse(hx - 13, hy - 8, 6.5, 13, -0.38, 0, Math.PI * 2);
+        c.ellipse(hx + 13, hy - 8, 6.5, 13, 0.38, 0, Math.PI * 2);
+        c.fill();
+      } else {
+        // floppy_long dog ears
+        c.fillStyle = app.marking === "spotted_ear" ? "#A67C52" : p.palette.accent;
+        c.beginPath();
+        c.ellipse(hx - 15, hy + 3, 7, 16, 0.22, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = p.palette.accent;
+        c.beginPath();
+        c.ellipse(hx + 15, hy + 3, 7, 16, -0.22, 0, Math.PI * 2);
         c.fill();
       }
 
+      // Face circle
       c.fillStyle = p.palette.primary;
       c.beginPath();
       c.arc(hx, hy, 18, 0, Math.PI * 2);
       c.fill();
 
-      c.fillStyle = p.palette.secondary;
+      // Forehead tabby mark
+      if (app.marking === "tabby_stripes") {
+        c.strokeStyle = p.palette.accent;
+        c.lineWidth = 2;
+        c.globalAlpha = 0.6;
+        c.beginPath();
+        c.moveTo(hx - 3, hy - 15);
+        c.lineTo(hx - 1, hy - 10);
+        c.moveTo(hx + 2, hy - 16);
+        c.lineTo(hx + 2, hy - 10);
+        c.moveTo(hx + 7, hy - 15);
+        c.lineTo(hx + 5, hy - 10);
+        c.stroke();
+        c.globalAlpha = 1;
+      }
+
+      // Muzzle
+      c.fillStyle = app.marking === "tuxedo_bib" ? "#F8F7F2" : p.palette.secondary;
       c.beginPath();
       c.ellipse(hx + 4, hy + 5, 9, 7, 0, 0, Math.PI * 2);
       c.fill();
 
-      // Eyes (closed curve if napping)
+      // Senior silver eyebrows for elder companions (Charcoal, Shadow, Nutmeg)
+      if (app.marking === "elder_brows") {
+        c.strokeStyle = "#E6E9EC";
+        c.lineWidth = 2.1;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(hx - 7, hy - 9);
+        c.lineTo(hx - 1, hy - 8);
+        c.moveTo(hx + 5, hy - 8);
+        c.lineTo(hx + 11, hy - 9);
+        c.stroke();
+      }
+
+      // Eyes (closed curve if napping; luminous iris glint for dark pets)
       c.strokeStyle = "#182A22";
-      c.fillStyle = "#182A22";
       c.lineWidth = 2;
       if (p.state === "nap") {
+        c.strokeStyle = app.eyeIris ? "#DDE5DD" : "#182A22";
         c.beginPath();
         c.arc(hx - 3, hy - 2, 3.2, 0, Math.PI);
         c.stroke();
@@ -372,9 +808,29 @@ export function CozyLivingRoom({
         c.arc(hx + 8, hy - 2, 3.2, 0, Math.PI);
         c.stroke();
       } else {
+        if (app.eyeIris) {
+          c.fillStyle = app.eyeIris;
+          c.beginPath();
+          c.arc(hx - 3, hy - 3, 3.5, 0, Math.PI * 2);
+          c.arc(hx + 8, hy - 3, 3.5, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = "#182A22";
+          c.beginPath();
+          c.arc(hx - 2.6, hy - 3, 1.8, 0, Math.PI * 2);
+          c.arc(hx + 8.4, hy - 3, 1.8, 0, Math.PI * 2);
+          c.fill();
+        } else {
+          c.fillStyle = "#182A22";
+          c.beginPath();
+          c.arc(hx - 3, hy - 3, 2.7, 0, Math.PI * 2);
+          c.arc(hx + 8, hy - 3, 2.7, 0, Math.PI * 2);
+          c.fill();
+        }
+        // Tiny eye highlight
+        c.fillStyle = "#FFFFFF";
         c.beginPath();
-        c.arc(hx - 3, hy - 3, 2.7, 0, Math.PI * 2);
-        c.arc(hx + 8, hy - 3, 2.7, 0, Math.PI * 2);
+        c.arc(hx - 2.1, hy - 4, 1, 0, Math.PI * 2);
+        c.arc(hx + 8.9, hy - 4, 1, 0, Math.PI * 2);
         c.fill();
       }
 
@@ -387,24 +843,32 @@ export function CozyLivingRoom({
       c.restore();
 
       // Subtle name caption underneath
-      c.font = p.isUser || p.isMatched ? "700 13px 'Plus Jakarta Sans', sans-serif" : "600 12px 'Plus Jakarta Sans', sans-serif";
+      c.font =
+        p.isUser || p.isMatched
+          ? "700 13px 'Plus Jakarta Sans', sans-serif"
+          : "600 12px 'Plus Jakarta Sans', sans-serif";
       c.textAlign = "center";
       const label = p.isUser ? `${p.name} ★` : p.name;
       const metrics = c.measureText(label);
       const pillW = metrics.width + 16;
-      c.fillStyle = p.isUser ? "rgba(217, 91, 56, 0.92)" : p.isMatched ? "rgba(47, 122, 84, 0.92)" : "rgba(24, 42, 34, 0.72)";
+      c.fillStyle = p.isUser
+        ? "rgba(217, 91, 56, 0.92)"
+        : p.isMatched
+        ? "rgba(47, 122, 84, 0.92)"
+        : "rgba(24, 42, 34, 0.72)";
       c.beginPath();
       c.roundRect(p.x - pillW / 2, p.y + 24, pillW, 20, 10);
       c.fill();
       c.fillStyle = "#FFFFFF";
       c.fillText(label, p.x, p.y + 38);
 
-      // Floating speech bubble
+      // Floating speech bubble (localized live)
       if (p.bubble && p.bubbleTimer > 0) {
+        const bubbleText = p.bubble[localeRef.current];
         c.font = "600 13px 'Plus Jakarta Sans', sans-serif";
-        const bw = c.measureText(p.bubble).width + 20;
+        const bw = c.measureText(bubbleText).width + 20;
         const bx = p.x - bw / 2;
-        const by = py - 66;
+        const by = py - 68;
         c.fillStyle = "#FFFFFF";
         c.strokeStyle = "#DCE5DD";
         c.lineWidth = 1.5;
@@ -413,7 +877,7 @@ export function CozyLivingRoom({
         c.fill();
         c.stroke();
         c.fillStyle = "#182A22";
-        c.fillText(p.bubble, p.x, by + 18);
+        c.fillText(bubbleText, p.x, by + 18);
       }
 
       c.restore();
@@ -457,16 +921,108 @@ export function CozyLivingRoom({
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(0, 255, LOGICAL_W, 12);
 
-      // 2. Wide Window (Sunny vs Rainy Evening)
+      // 2. Low Wooden Bookshelf with pastel books & top cozy cushion (left-center wall)
+      ctx.save();
+      // Shelf frame
+      ctx.fillStyle = "#C79C71";
+      ctx.strokeStyle = "#A4784E";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(156, 196, 122, 70, 6);
+      ctx.fill();
+      ctx.stroke();
+      // Inner shelf recess
+      ctx.fillStyle = "#E8D7C0";
+      ctx.fillRect(164, 206, 106, 23);
+      ctx.fillRect(164, 235, 106, 23);
+      // Pastel book spines on top shelf
+      const topBooks: Array<[number, number, string]> = [
+        [168, 12, "#D97F5A"],
+        [182, 10, "#5E9677"],
+        [194, 14, "#E6B964"],
+        [210, 11, "#7F98AD"],
+        [223, 13, "#C9857E"],
+      ];
+      for (const [bx, bw, col] of topBooks) {
+        ctx.fillStyle = col;
+        ctx.fillRect(bx, 210, bw, 19);
+      }
+      // Tiny cozy mug on top shelf right
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.roundRect(248, 217, 13, 12, 3);
+      ctx.fill();
+      // Lower shelf folded blanket & books
+      ctx.fillStyle = "#F1F5F0";
+      ctx.beginPath();
+      ctx.roundRect(168, 241, 44, 15, 4);
+      ctx.fill();
+      ctx.fillStyle = "#8FAF99";
+      ctx.fillRect(222, 239, 12, 19);
+      ctx.fillStyle = "#D99326";
+      ctx.fillRect(236, 241, 10, 17);
+      ctx.fillStyle = "#6F887A";
+      ctx.fillRect(248, 239, 13, 19);
+      // Soft cream cat perch pad atop bookshelf
+      ctx.fillStyle = "#FBF8F0";
+      ctx.strokeStyle = "#DCE5DD";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(166, 186, 102, 12, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // 3. Compact Sisal Cat Tree & Dangling Pom-Pom (center-back, behind rug)
+      ctx.save();
+      // Base pad
+      ctx.fillStyle = "#D6B792";
+      ctx.beginPath();
+      ctx.roundRect(450, 256, 72, 12, 5);
+      ctx.fill();
+      // Sisal scratching post
+      ctx.fillStyle = "#DEC297";
+      ctx.fillRect(479, 190, 14, 68);
+      ctx.strokeStyle = "rgba(143, 108, 66, 0.35)";
+      ctx.lineWidth = 1.5;
+      for (let sy = 196; sy < 255; sy += 7) {
+        ctx.beginPath();
+        ctx.moveTo(479, sy);
+        ctx.lineTo(493, sy + 2);
+        ctx.stroke();
+      }
+      // Upper wooden perch & soft cushion
+      ctx.fillStyle = "#C79C71";
+      ctx.beginPath();
+      ctx.roundRect(456, 182, 60, 10, 5);
+      ctx.fill();
+      ctx.fillStyle = "#F5EFE3";
+      ctx.beginPath();
+      ctx.roundRect(460, 176, 52, 8, 4);
+      ctx.fill();
+      // Gently swaying dangling pom-pom
+      const sway = reducedMotion ? 0 : Math.sin(timeSec * 2.1) * 4;
+      ctx.strokeStyle = "#A4784E";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(506, 192);
+      ctx.lineTo(506 + sway, 215);
+      ctx.stroke();
+      ctx.fillStyle = "#E08B6B";
+      ctx.beginPath();
+      ctx.arc(506 + sway, 218, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 4. Wide Window (Sunny vs Rainy Evening)
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(545, 36, 270, 172, 14);
+      ctx.roundRect(556, 36, 260, 172, 14);
       ctx.clip();
       ctx.fillStyle = rainy ? "#354A59" : "#BEE2EE";
-      ctx.fillRect(545, 36, 270, 172);
+      ctx.fillRect(556, 36, 260, 172);
 
       if (rainy) {
-        // Soft raindrops outside
         ctx.strokeStyle = "rgba(218, 236, 245, 0.55)";
         ctx.lineWidth = 1.6;
         for (const drop of rainDropsRef.current) {
@@ -475,7 +1031,7 @@ export function CozyLivingRoom({
             drop.x -= 22 * dt;
             if (drop.y > 210) {
               drop.y = 36;
-              drop.x = 560 + Math.random() * 255;
+              drop.x = 568 + Math.random() * 245;
             }
           }
           ctx.beginPath();
@@ -484,135 +1040,154 @@ export function CozyLivingRoom({
           ctx.stroke();
         }
       } else {
-        // Warm sun + soft cloud
         ctx.fillStyle = "#FFE699";
         ctx.beginPath();
-        ctx.arc(755, 84, 28, 0, Math.PI * 2);
+        ctx.arc(760, 84, 27, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
         ctx.beginPath();
-        ctx.ellipse(635, 92, 42, 18, 0, 0, Math.PI * 2);
-        ctx.ellipse(668, 86, 28, 16, 0, 0, Math.PI * 2);
+        ctx.ellipse(642, 92, 40, 17, 0, 0, Math.PI * 2);
+        ctx.ellipse(674, 86, 26, 15, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Distant green hill
       ctx.fillStyle = rainy ? "#263C38" : "#7CB286";
       ctx.beginPath();
-      ctx.ellipse(680, 215, 195, 48, 0, 0, Math.PI * 2);
+      ctx.ellipse(686, 215, 190, 48, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
-      // Window frame & mullions
+      // Window frame, mullions & sill ledge
       ctx.strokeStyle = "#FFFFFF";
       ctx.lineWidth = 8;
       ctx.beginPath();
-      ctx.roundRect(545, 36, 270, 172, 14);
+      ctx.roundRect(556, 36, 260, 172, 14);
       ctx.stroke();
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(680, 36);
-      ctx.lineTo(680, 208);
-      ctx.moveTo(545, 122);
-      ctx.lineTo(815, 122);
+      ctx.moveTo(686, 36);
+      ctx.lineTo(686, 208);
+      ctx.moveTo(556, 122);
+      ctx.lineTo(816, 122);
       ctx.stroke();
+      // Crisp white windowsill ledge
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.roundRect(546, 204, 280, 10, 4);
+      ctx.fill();
+
+      // Windowsill small potted succulent plant
+      ctx.save();
+      ctx.fillStyle = "#D1825C";
+      ctx.beginPath();
+      ctx.moveTo(576, 188);
+      ctx.lineTo(600, 188);
+      ctx.lineTo(596, 205);
+      ctx.lineTo(580, 205);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#4E9469";
+      ctx.beginPath();
+      ctx.ellipse(582, 181, 8, 5, -0.5, 0, Math.PI * 2);
+      ctx.ellipse(594, 181, 8, 5, 0.5, 0, Math.PI * 2);
+      ctx.ellipse(588, 176, 6, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
 
       // Sunbeam cast on floor when sunny
       if (!rainy) {
         ctx.fillStyle = "rgba(255, 245, 204, 0.25)";
         ctx.beginPath();
-        ctx.moveTo(545, 265);
-        ctx.lineTo(815, 265);
-        ctx.lineTo(750, 445);
-        ctx.lineTo(445, 445);
+        ctx.moveTo(556, 265);
+        ctx.lineTo(816, 265);
+        ctx.lineTo(752, 445);
+        ctx.lineTo(456, 445);
         ctx.closePath();
         ctx.fill();
       }
 
-      // 3. Wall Art / Unlocked $3 Dual-Pet Portrait
+      // 5. Wall Art / Unlocked $3 Dual-Pet Portrait (above bookshelf/center-left)
       ctx.save();
       ctx.fillStyle = "#FFFFFF";
       ctx.strokeStyle = hasDecor ? "#D99326" : "#C5D2C7";
       ctx.lineWidth = hasDecor ? 5 : 3;
       ctx.beginPath();
-      ctx.roundRect(210, 56, 176, 122, 10);
+      ctx.roundRect(228, 48, 168, 114, 10);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = "#F1F5F0";
-      ctx.fillRect(222, 68, 152, 98);
+      ctx.fillRect(240, 60, 144, 90);
       if (hasDecor) {
-        // Dual portrait silhouette of user pet + matched buddy!
         ctx.fillStyle = userPet.palette.primary;
         ctx.beginPath();
-        ctx.arc(270, 122, 22, 0, Math.PI * 2);
+        ctx.arc(284, 110, 21, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = matchedBuddy.palette.primary;
         ctx.beginPath();
-        ctx.arc(326, 122, 22, 0, Math.PI * 2);
+        ctx.arc(340, 110, 21, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#D95B38";
         ctx.font = "700 18px sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("♡", 298, 98);
+        ctx.fillText("♡", 312, 87);
       } else {
-        // Simple botanical leaf print
         ctx.strokeStyle = "#2F7A54";
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(298, 150);
-        ctx.quadraticCurveTo(296, 105, 314, 86);
+        ctx.moveTo(312, 136);
+        ctx.quadraticCurveTo(310, 94, 326, 76);
         ctx.stroke();
         ctx.fillStyle = "#6CA681";
         ctx.beginPath();
-        ctx.ellipse(285, 118, 16, 8, -0.5, 0, Math.PI * 2);
-        ctx.ellipse(314, 108, 16, 8, 0.4, 0, Math.PI * 2);
+        ctx.ellipse(299, 106, 15, 7.5, -0.5, 0, Math.PI * 2);
+        ctx.ellipse(326, 97, 15, 7.5, 0.4, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
 
-      // 4. Potted Monstera Plant (left corner)
+      // 6. Potted Monstera Plant (far left corner)
       ctx.fillStyle = "#C97553";
       ctx.beginPath();
-      ctx.moveTo(74, 240);
-      ctx.lineTo(132, 240);
-      ctx.lineTo(122, 294);
-      ctx.lineTo(84, 294);
+      ctx.moveTo(58, 240);
+      ctx.lineTo(116, 240);
+      ctx.lineTo(106, 294);
+      ctx.lineTo(68, 294);
       ctx.closePath();
       ctx.fill();
       ctx.fillStyle = "#2F7A54";
       ctx.beginPath();
-      ctx.ellipse(80, 206, 26, 15, -0.6, 0, Math.PI * 2);
-      ctx.ellipse(126, 200, 28, 15, 0.5, 0, Math.PI * 2);
-      ctx.ellipse(104, 178, 22, 32, 0, 0, Math.PI * 2);
+      ctx.ellipse(64, 206, 25, 14, -0.6, 0, Math.PI * 2);
+      ctx.ellipse(110, 200, 27, 14, 0.5, 0, Math.PI * 2);
+      ctx.ellipse(88, 178, 21, 31, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 5. Standing Floor Lamp (right corner, glows warm when rainy or $5 lantern unlocked)
+      // 7. Standing Floor Lamp (right corner, glows warm when rainy or $5 lantern unlocked)
       ctx.strokeStyle = "#4A5D53";
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.moveTo(868, 130);
-      ctx.lineTo(868, 298);
+      ctx.moveTo(876, 130);
+      ctx.lineTo(876, 298);
       ctx.stroke();
       ctx.fillStyle = "#4A5D53";
       ctx.beginPath();
-      ctx.ellipse(868, 298, 24, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(876, 298, 24, 7, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = rainy || hasLantern ? "#FCE1A6" : "#EFE9DD";
       ctx.beginPath();
-      ctx.moveTo(842, 134);
-      ctx.lineTo(894, 134);
-      ctx.lineTo(884, 92);
-      ctx.lineTo(852, 92);
+      ctx.moveTo(850, 134);
+      ctx.lineTo(902, 134);
+      ctx.lineTo(892, 92);
+      ctx.lineTo(860, 92);
       ctx.closePath();
       ctx.fill();
 
       if (rainy || hasLantern) {
-        const glow = ctx.createRadialGradient(868, 134, 12, 868, 160, 175);
+        const glow = ctx.createRadialGradient(876, 134, 12, 876, 160, 175);
         glow.addColorStop(0, "rgba(255, 214, 122, 0.45)");
         glow.addColorStop(1, "rgba(255, 214, 122, 0)");
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(868, 160, 175, 0, Math.PI * 2);
+        ctx.arc(876, 160, 175, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -621,40 +1196,63 @@ export function CozyLivingRoom({
         ctx.strokeStyle = "#D99326";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(468, 0);
-        ctx.lineTo(468, 52);
+        ctx.moveTo(476, 0);
+        ctx.lineTo(476, 52);
         ctx.stroke();
         ctx.fillStyle = "#F5B841";
         ctx.beginPath();
-        ctx.ellipse(468, 72, 18, 22, 0, 0, Math.PI * 2);
+        ctx.ellipse(476, 72, 18, 22, 0, 0, Math.PI * 2);
         ctx.fill();
-        const lGlow = ctx.createRadialGradient(468, 72, 8, 468, 72, 92);
+        const lGlow = ctx.createRadialGradient(476, 72, 8, 476, 72, 92);
         lGlow.addColorStop(0, "rgba(245, 184, 65, 0.42)");
         lGlow.addColorStop(1, "rgba(245, 184, 65, 0)");
         ctx.fillStyle = lGlow;
         ctx.beginPath();
-        ctx.arc(468, 72, 92, 0, Math.PI * 2);
+        ctx.arc(476, 72, 92, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 6. Cozy Woven Rug
+      // 8. Cozy Woven Rug + Soft Linen Throw Cushion
       ctx.fillStyle = "#F1F5F0";
       ctx.strokeStyle = "#C9D8CC";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.ellipse(475, 376, 275, 76, 0, 0, Math.PI * 2);
+      ctx.ellipse(480, 378, 282, 76, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      // Subtle inner stitched rug ring
+      ctx.strokeStyle = "rgba(185, 201, 188, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.ellipse(480, 378, 256, 62, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Always-present soft oatmeal throw pillow on back-left edge of rug
+      ctx.save();
+      ctx.fillStyle = "#E8DFCF";
+      ctx.strokeStyle = "#CBBCA3";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(294, 330, 34, 15, 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#FAF6EE";
+      ctx.beginPath();
+      ctx.ellipse(294, 328, 20, 7, 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
 
       // Unlocked $3 Plush Velvet Cushion on Rug
       if (hasDecor) {
         ctx.fillStyle = "#D95B38";
         ctx.beginPath();
-        ctx.ellipse(660, 355, 48, 22, -0.08, 0, Math.PI * 2);
+        ctx.ellipse(672, 355, 48, 22, -0.08, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#F7D9B4";
         ctx.beginPath();
-        ctx.ellipse(660, 352, 34, 13, -0.08, 0, Math.PI * 2);
+        ctx.ellipse(672, 352, 34, 13, -0.08, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -663,15 +1261,15 @@ export function CozyLivingRoom({
       ctx.strokeStyle = "#4A5D53";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(158, 340, 24, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(148, 342, 24, 10, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = "#C98D4F";
       ctx.beginPath();
-      ctx.ellipse(158, 338, 16, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(148, 340, 16, 5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 7. Update & Draw Treats
+      // 9. Update & Draw Treats
       treatsRef.current = treatsRef.current.filter((t) => {
         t.ttl -= dt;
         ctx.fillStyle = "#A45B2A";
@@ -683,7 +1281,7 @@ export function CozyLivingRoom({
         return t.ttl > 0;
       });
 
-      // 8. Update & Draw Bouncing Feather Toy
+      // 10. Update & Draw Bouncing Feather Toy + Airy Arc Trail
       const toy = toyRef.current;
       if (toy) {
         toy.ttl -= dt;
@@ -700,21 +1298,52 @@ export function CozyLivingRoom({
             toy.vx = -toy.vx * 0.85;
             toy.x = Math.max(120, Math.min(840, toy.x));
           }
+          const lastPt = toy.trail[toy.trail.length - 1];
+          if (!lastPt || Math.hypot(toy.x - lastPt.x, toy.y - lastPt.y) > 10) {
+            toy.trail.push({ x: toy.x, y: toy.y });
+            if (toy.trail.length > 18) toy.trail.shift();
+          }
         }
-        ctx.fillStyle = "#D95B38";
-        ctx.beginPath();
-        ctx.arc(toy.x, toy.y, 9, 0, Math.PI * 2);
-        ctx.fill();
+
+        // Delicate airy dotted trajectory arc behind feather toy
+        if (toy.trail.length > 1) {
+          ctx.save();
+          for (let i = 0; i < toy.trail.length; i++) {
+            const pt = toy.trail[i];
+            const ratio = (i + 1) / toy.trail.length;
+            ctx.fillStyle = `rgba(217, 91, 56, ${(ratio * 0.34).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 1.8 + ratio * 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Feather plumes + coral ball
+        ctx.save();
         ctx.strokeStyle = "#F5B841";
         ctx.lineWidth = 3;
+        ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(toy.x, toy.y - 6);
-        ctx.quadraticCurveTo(toy.x - 10, toy.y - 22, toy.x - 18, toy.y - 16);
+        ctx.quadraticCurveTo(toy.x - 10, toy.y - 24, toy.x - 20, toy.y - 16);
         ctx.stroke();
+        ctx.strokeStyle = "#E8927C";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(toy.x + 2, toy.y - 7);
+        ctx.quadraticCurveTo(toy.x - 2, toy.y - 25, toy.x - 11, toy.y - 23);
+        ctx.stroke();
+        ctx.fillStyle = "#D95B38";
+        ctx.beginPath();
+        ctx.arc(toy.x, toy.y, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
         if (toy.ttl <= 0) toyRef.current = null;
       }
 
-      // 9. Update Autonomous Pet State Machines & Draw Depth-Sorted Pets
+      // 11. Update Autonomous Pet State Machines & Draw Depth-Sorted Pets
       const pets = petsRef.current;
       for (const p of pets) {
         p.stateTimer -= dt;
@@ -733,27 +1362,29 @@ export function CozyLivingRoom({
           if (r < napChance) {
             p.state = "nap";
             p.stateTimer = 4.5 + Math.random() * 3.5;
-            p.bubble = "zZz";
+            p.bubble = { en: "zZz", zh: "打盹中~" };
             p.bubbleTimer = 2.6;
           } else if (r < napChance + greetChance && pets.length > 1) {
             const friend = pets.find((other) => other.id !== p.id) ?? pets[0];
             p.state = "greet";
-            p.targetX = Math.max(130, Math.min(820, friend.x + (p.x < friend.x ? -58 : 58)));
-            p.targetY = Math.max(305, Math.min(425, friend.y));
+            p.targetX = Math.max(130, Math.min(820, friend.x + (p.x < friend.x ? -64 : 64)));
+            p.targetY = Math.max(308, Math.min(425, friend.y));
             p.stateTimer = 3.6;
-            p.bubble = "Hi! ♡";
+            p.bubble = { en: "Hi! ♡", zh: "你好呀 ♡" };
             p.bubbleTimer = 2.2;
           } else if (r < 0.85) {
             p.state = "wander";
             p.targetX = 140 + Math.random() * 670;
-            p.targetY = 305 + Math.random() * 118;
+            p.targetY = 308 + Math.random() * 116;
             p.stateTimer = 3.0 + Math.random() * 3.0;
           } else {
             p.state = "window_watch";
             p.targetX = 610 + Math.random() * 130;
-            p.targetY = 300;
+            p.targetY = 302;
             p.stateTimer = 4.0;
-            p.bubble = rainy ? "Rain..." : "Sunbeam!";
+            p.bubble = rainy
+              ? { en: "Rain...", zh: "听雨中..." }
+              : { en: "Sunbeam!", zh: "晒太阳！" };
             p.bubbleTimer = 2.2;
           }
         }
@@ -779,15 +1410,15 @@ export function CozyLivingRoom({
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const dist = Math.hypot(dx, dy) || 0.01;
-          const minDist = 96;
+          const minDist = 102;
           if (dist < minDist) {
-            const push = ((minDist - dist) * 0.5) * Math.min(1, dt * 6);
+            const push = (minDist - dist) * 0.5 * Math.min(1, dt * 6);
             const ux = dx / dist;
             const uy = dy / dist;
             a.x = Math.max(110, Math.min(850, a.x - ux * push));
             b.x = Math.max(110, Math.min(850, b.x + ux * push));
-            a.y = Math.max(300, Math.min(430, a.y - uy * push * 0.45));
-            b.y = Math.max(300, Math.min(430, b.y + uy * push * 0.45));
+            a.y = Math.max(304, Math.min(430, a.y - uy * push * 0.45));
+            b.y = Math.max(304, Math.min(430, b.y + uy * push * 0.45));
           }
         }
       }
@@ -797,7 +1428,7 @@ export function CozyLivingRoom({
         drawPet(ctx, p, timeSec);
       }
 
-      // 10. Floating Heart Particles
+      // 12. Floating Heart Particles
       heartsRef.current = heartsRef.current.filter((h) => {
         h.life -= dt;
         h.y += h.vy * dt;
@@ -847,10 +1478,18 @@ export function CozyLivingRoom({
         <canvas
           ref={canvasRef}
           className="room-canvas"
-          aria-label="Interactive Mini Cozy Living Room with pet avatars"
+          aria-label={
+            locale === "zh"
+              ? "互动迷你云客厅，展示你的毛孩分身与同款收容所小伙伴"
+              : "Interactive Mini Cozy Living Room with pet avatars"
+          }
         />
 
-        <div className="room-toolbar" role="toolbar" aria-label="Living room actions">
+        <div
+          className="room-toolbar"
+          role="toolbar"
+          aria-label={locale === "zh" ? "客厅互动操作" : "Living room actions"}
+        >
           <button type="button" className="room-tool-btn" onClick={handleOfferTreat}>
             {locale === "zh" ? "投喂小零食" : "Offer treat"}
           </button>
@@ -882,7 +1521,7 @@ export function CozyLivingRoom({
           </h3>
           <ul className="moments-list">
             {moments.map((m, idx) => (
-              <li key={idx}>{m}</li>
+              <li key={idx}>{m[locale]}</li>
             ))}
           </ul>
         </div>

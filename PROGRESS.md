@@ -4,14 +4,14 @@
 - **Linear**: NEO-164 (Parent: NEO-25)
 - **Orca Item**: #347
 - **Competition Deadline**: 2027-02-28 23:59 UTC (2027-03-01 07:59 BJT)
-- **Active Branch**: `breakneo/phase1-pawcard-mvp`
+- **Active Branch**: `breakneo/phase2-pawcard-polish`
 
 ## Milestones
 - [x] Pre-dev prep pack, rules audit, Discussion #769579 check (2026-12-20)
 - [x] Repo created & private GitHub backup initialized (2026-12-20)
 - [x] **Phase 1**: PRD, Submission Checklist, leakage-safe ML training/eval pipeline + Kaggle Notebook template + unit tests, and working zero-backend Web MVP vertical slice (`web/`) (2026-12-20)
 - [ ] **Phase 1.5**: Kaggle account Join & starter data verification (`bot:Trinity`) + real dataset training run (overwrite synthetic placeholder weights)
-- [ ] **Phase 2**: Polish live card animations, uploaded photo framing preview, mini cozy room emergence & soundless visual feedback, anti-fraud pHash + 1,500-word Kaggle Writeup draft
+- [x] **Phase 2**: Cozy Living Room roommate distinction & warm props, full EN/ZH bilingual parity, uploaded photo circular/rounded framing & PNG export, real PNG upload + dHash duplicate guard E2E smoke test, and 1,467-word Kaggle Writeup draft (`docs/WRITEUP_DRAFT.md`) (2026-12-20)
 - [ ] **Phase 3**: `bot:Oracle` UX gate review & fixes
 - [ ] **Phase 4**: Deploy live static demo (Cloudflare/GitHub Pages), record <=3 min YouTube video, finalize Writeup, open-source MIT + CC BY 4.0, submit via `bot:Trinity`
 
@@ -44,7 +44,29 @@
 - **Micro-Payment Sandbox & Judge Transparency**: `$2 / $3 / $5` pure-digital sandbox (no real charge) with instant visual unlocks + directed care ledger, plus native `<dialog closedby="any">` `Impact & Cost` modal (`$0.05–$0.35 / 1,000 MAU`, live dHash duplicate-guard demo, privacy pledge).
 - **Headless Chromium Smoke Check (`npm run smoke`, `exit 0`)**: Verified `0` console/page errors, `0` horizontal overflow on desktop (`1440x900`) and mobile (`390x844`), `0` To-C `AI`/ML jargon leaks, and 5 visual verification screenshots saved to `docs/screenshots/`.
 
-## Known Limitations & Phase 2 Handoff Checklist
-1. **Placeholder ML Weights (Critical)**: `ml/artifacts/pawcard_weights.json` and `web/src/data/pawcard_weights.json` are currently trained on `synthetic_smoke_placeholder`. In Phase 1.5, after `bot:Trinity` completes Kaggle Join and downloads/mounts official `petfinder-adoption-prediction` & `petfinder-pawpularity-score` inside Kaggle Notebook, run `ml/notebooks/pawcard_training_eval.ipynb` on real data and replace `pawcard_weights.json` + update `eval_report.json` with real OOF scores.
-2. **Real-Photo Upload E2E Fixture**: Add a synthetic local PNG fixture upload test inside `web/scripts/smoke_check.mjs` in Phase 2 to assert the drag-drop photo medallion & real-file duplicate detection path automatically.
-3. **Phase 2 Polish**: Refine bilingual Chinese/English micro-copy pass, add customizable cozy room props & richer roommate dialogue bubbles, draft the `<= 1,500`-word Kaggle Writeup in `docs/WRITEUP_DRAFT.md`, then submit to `bot:Oracle` UX gate before public deployment.
+## Phase 2 Delivered & Verified (2026-12-20)
+
+### 1. Visual & Interactive Polish (`web/src/`)
+- **Cozy Living Room Distinction & Props (`web/src/components/CozyLivingRoom.tsx`)**: Added deterministic per-pet visual profiles (`collar`, `earStyle`, `marking`, `tailStyle`, `eyeIris`) so `Soot` (pointed coral-tinted ears, coral collar + golden bell, white paw mittens, amber eyes, sleek curved tail) and `Charcoal` (rounded silver-tufted senior ears, meadow bowtie, silvery elder eyebrows, cream chest locket, sage-gold eyes, fluffy white-tipped plume tail) and every roommate are unmistakably distinct. Added restrained warm stationery props: low wooden bookshelf with pastel books and top perch cushion, compact sisal cat tree with swaying pom-pom, windowsill terracotta succulent, soft linen throw pillow, and a delicate dotted arc trail behind the bouncing feather toy.
+- **Bilingual EN / 中文 Completeness**: Eliminated remaining untranslated English strings across presets (`nameZh`/`sourceLabelZh`), shelter buddy regions (`shelterRegionZh`), living room canvas bubbles and moment logs (`BilingualText`), sandbox ledger rows, upload notices, anti-fraud alerts, and `Impact & Cost` modal—strictly preserving zero `AI`/ML jargon in consumer UI.
+- **Uploaded Photo Framing & PNG Export (`LivePetCard.tsx`, `PawCardStudio.tsx`, `cardExport.ts`)**: Added `Rounded frame` / `Circle portrait` toggle and `Restore illustration` switch right below the live card once a local photo is loaded; reset `<input type="file">` value on change so repeat uploads of the same file always trigger dHash verification; updated `cardExport.ts` with center-crop cover math, circular/rounded portrait framing, seasonal blossom border, Guardian Wax Seal, and EN/ZH localization.
+
+### 2. Real File Upload & dHash Anti-Fraud E2E Smoke Test (`web/scripts/smoke_check.mjs`)
+- Added zero-dependency pure-Node RGBA PNG fixture generator producing two original local test images (`Marmalade-Warm.png` & `Midnight-Soot.png`).
+- Real `input[type="file"]` E2E assertions: ① warm PNG upload renders `.pawcard-user-photo`, activates circular frame toggle, and exports PNG cleanly; ② re-uploading the exact same PNG triggers local dHash duplicate guard (`distance 0 <= 6`) and increments `duplicatesBlocked`; ③ dark contrast PNG updates dominant coat swatch and activates low-light window photo tip; ④ `Restore illustration` clears preview cleanly; ⑤ Chinese mode passes full zero-English-leak, zero-AI-jargon, and zero-overflow checks on desktop and Impact dialog; ⑥ mobile (`390x844`) passes zero-overflow and room interaction checks.
+- Saved 8 screenshots to `docs/screenshots/` (including new `desktop-uploaded-photo.png`, `desktop-zh.png`, `mobile-cozy-room.png`) with `--mute-audio` and `window.speechSynthesis.speak` silence patch.
+
+### 3. Kaggle Writeup Draft (`docs/WRITEUP_DRAFT.md`)
+- Authored full 5-dimension Writeup (`30% DS / 30% Impact / 20% UX / 10% Cost / 10% Video`) tailored to all 5 judge perspectives.
+- **Verified Exact Word Count**: `1,467` words (`wc -w`) / `1,427` alphanumeric words — strictly within the `1,350–1,480` target and `< 1,500` Kaggle limit.
+- All real-dataset metrics are explicitly marked `[PENDING_REAL_KAGGLE_RUN]` (zero synthetic smoke figures reported as real competition results).
+
+### 4. Verification Results
+- `python3 -m unittest discover -s ml/tests -v`: `8/8` passed (`exit 0`).
+- `cd web && npm run build`: clean TypeScript + Vite build (`exit 0`, `99.20 kB` gzip JS + `4.19 kB` gzip CSS).
+- `cd web && npm run smoke`: `PASS` (`exit 0`, `0` errors, `0` overflow EN/ZH desktop + mobile, `0` To-C AI jargon, real PNG upload + dHash guard verified, `8` screenshots saved).
+
+## Remaining Handoff Checklist (`[PENDING_REAL_KAGGLE_RUN]` & Phase 3–4)
+1. **Real Kaggle Dataset Training (`Phase 1.5`)**: Run `ml/notebooks/pawcard_training_eval.ipynb` on official `petfinder-adoption-prediction` & `petfinder-pawpularity-score` datasets; overwrite `ml/artifacts/pawcard_weights.json`, `web/src/data/pawcard_weights.json`, and `ml/artifacts/eval_report.json`; replace every `[PENDING_REAL_KAGGLE_RUN]` marker in `docs/WRITEUP_DRAFT.md` (3-model OOF QWK/Macro-AUC/Brier/Urgent-Class-4 scores, subgroup fairness disparities, 12-flag Pawpularity OOF RMSE & weights, real-data-calibrated Monte Carlo uplift, and public Kaggle Notebook URL).
+2. **UX Gate (`Phase 3`)**: Submit `breakneo/phase2-pawcard-polish` to `bot:Oracle` for strict UX review.
+3. **Final Deploy & Submission (`Phase 4`)**: Replace `[PENDING_PHASE4_DEPLOY]` links in `docs/WRITEUP_DRAFT.md` with public Cloudflare/GitHub Pages URL and `<= 3:00` YouTube walkthrough URL; publish MIT + CC BY 4.0 licenses.

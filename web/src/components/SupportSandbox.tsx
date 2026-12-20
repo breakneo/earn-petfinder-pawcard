@@ -122,8 +122,8 @@ export function SupportSandbox({
                 {ledger.map((row) => (
                   <tr key={row.id}>
                     <td className="tabular-num">{row.timestamp}</td>
-                    <td>{row.tierLabel}</td>
-                    <td>{row.buddyName}</td>
+                    <td>{locale === "zh" ? row.tierLabelZh : row.tierLabelEn}</td>
+                    <td>{locale === "zh" ? row.buddyNameZh : row.buddyNameEn}</td>
                     <td className="tabular-num">${row.railFeeUsd.toFixed(2)}</td>
                     <td className="tabular-num">${row.infraUsd.toFixed(3)}</td>
                     <td className="tabular-num ledger-positive">${row.netToShelterUsd.toFixed(2)}</td>

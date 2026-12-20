@@ -55,7 +55,11 @@ export function LookalikeSection({
         </div>
 
         {/* Non-button segmented selector for top 3 matches */}
-        <div className="segmented-control compact" role="tablist" aria-label="Top shelter matches">
+        <div
+          className="segmented-control compact"
+          role="tablist"
+          aria-label={locale === "zh" ? "最契合的收容所小伙伴" : "Top shelter matches"}
+        >
           {topThree.map((m) => {
             const isSelected = m.buddy.id === buddy.id;
             return (
@@ -95,10 +99,12 @@ export function LookalikeSection({
           <div className="lookalike-title-row">
             <div>
               <h3 className="buddy-name">
-                {locale === "zh" ? `${buddy.nameZh} (${buddy.name})` : buddy.name}
+                {locale === "zh" ? buddy.nameZh : buddy.name}
               </h3>
               <p className="buddy-meta">
-                {locale === "zh" ? buddy.coatNoteZh : buddy.coatNoteEn} · {buddy.shelterRegion}
+                {locale === "zh"
+                  ? `${buddy.coatNoteZh} · ${buddy.shelterRegionZh}`
+                  : `${buddy.coatNoteEn} · ${buddy.shelterRegion}`}
               </p>
             </div>
             <div className="match-readout">
