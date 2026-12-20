@@ -1,0 +1,282 @@
+import type { CoatPalette, Locale, PersonalityTraits, PetProfile, Species, TierId } from "../types";
+
+interface PetSvgProps {
+  species: Species;
+  palette: CoatPalette;
+  traits: PersonalityTraits;
+  animated?: boolean;
+  className?: string;
+}
+
+export function PetIllustrationSvg({
+  species,
+  palette,
+  traits,
+  animated = true,
+  className = "",
+}: PetSvgProps) {
+  const wagDuration = `${Math.max(0.65, 2.4 - (traits.goofy / 100) * 1.6).toFixed(2)}s`;
+  const blushOpacity = (0.14 + (traits.cuddly / 100) * 0.34).toFixed(2);
+  const earTilt = ((traits.shy - 50) / 50) * 9; // positive = gently shy ear angle
+  const eyeScale = traits.goofy > 70 ? 1.12 : 1.0;
+
+  return (
+    <svg
+      viewBox="0 0 280 280"
+      className={`pet-avatar-svg ${animated ? "is-living" : ""} ${className}`}
+      role="img"
+      aria-label={`${species} companion illustration`}
+    >
+      {/* Sunlit botanical backdrop circle */}
+      <circle cx="140" cy="148" r="108" fill={palette.secondary} opacity="0.65" />
+      <circle cx="140" cy="148" r="88" fill={palette.secondary} opacity="0.5" />
+
+      {/* Wagging tail */}
+      <g
+        className={animated ? "pet-tail" : ""}
+        style={{
+          transformOrigin: "194px 196px",
+          animationDuration: wagDuration,
+        }}
+      >
+        {species === "cat" ? (
+          <path
+            d="M188 198 C228 192, 242 152, 224 128 C216 118, 206 124, 211 136 C220 154, 209 178, 184 184"
+            fill="none"
+            stroke={palette.primary}
+            strokeWidth="15"
+            strokeLinecap="round"
+          />
+        ) : (
+          <path
+            d="M192 194 C222 182, 236 156, 228 138"
+            fill="none"
+            stroke={palette.primary}
+            strokeWidth="17"
+            strokeLinecap="round"
+          />
+        )}
+      </g>
+
+      {/* Breathing body group */}
+      <g className={animated ? "pet-body-breathe" : ""}>
+        <ellipse cx="140" cy="204" rx="64" ry="50" fill={palette.primary} />
+        <ellipse cx="140" cy="212" rx="34" ry="32" fill={palette.secondary} />
+
+        {/* Little front paws */}
+        <ellipse cx="112" cy="240" rx="16" ry="11" fill={palette.secondary} stroke={palette.accent} strokeWidth="2" />
+        <ellipse cx="168" cy="240" rx="16" ry="11" fill={palette.secondary} stroke={palette.accent} strokeWidth="2" />
+
+        {/* Head + Ears */}
+        <g transform={`translate(0, ${traits.shy > 70 ? 5 : 0})`}>
+          {/* Ears */}
+          {species === "cat" ? (
+            <>
+              <g transform={`rotate(${-earTilt} 96 86)`}>
+                <polygon points="82,112 92,48 132,84" fill={palette.primary} />
+                <polygon points="92,102 98,64 122,86" fill={palette.secondary} opacity="0.8" />
+              </g>
+              <g transform={`rotate(${earTilt} 184 86)`}>
+                <polygon points="198,112 188,48 148,84" fill={palette.primary} />
+                <polygon points="188,102 182,64 158,86" fill={palette.secondary} opacity="0.8" />
+              </g>
+            </>
+          ) : (
+            <>
+              <g transform={`rotate(${14 + earTilt} 86 112)`}>
+                <ellipse cx="78" cy="116" rx="22" ry="44" fill={palette.accent} opacity="0.92" />
+              </g>
+              <g transform={`rotate(${-(14 + earTilt)} 194 112)`}>
+                <ellipse cx="202" cy="116" rx="22" ry="44" fill={palette.accent} opacity="0.92" />
+              </g>
+            </>
+          )}
+
+          {/* Face oval */}
+          <ellipse cx="140" cy="124" rx="62" ry="54" fill={palette.primary} />
+
+          {/* Forehead gentle stripe / marking */}
+          <path
+            d="M128 76 Q140 94 152 76"
+            fill="none"
+            stroke={palette.accent}
+            strokeWidth="4"
+            strokeLinecap="round"
+            opacity="0.45"
+          />
+
+          {/* Muzzle */}
+          <ellipse cx="140" cy="142" rx="30" ry="22" fill={palette.secondary} />
+
+          {/* Cheeks driven by Cuddly */}
+          <ellipse cx="101" cy="134" rx="12" ry="7.5" fill="#D95B38" opacity={blushOpacity} />
+          <ellipse cx="179" cy="134" rx="12" ry="7.5" fill="#D95B38" opacity={blushOpacity} />
+
+          {/* Blinking eyes */}
+          <g className={animated ? "pet-eyes-blink" : ""} style={{ transformOrigin: "140px 118px" }}>
+            <circle cx="116" cy="118" r={7.5 * eyeScale} fill="#182A22" />
+            <circle cx="164" cy="118" r={7.5 * eyeScale} fill="#182A22" />
+            <circle cx="118.5" cy="115.5" r="2.6" fill="#FFFFFF" />
+            <circle cx="166.5" cy="115.5" r="2.6" fill="#FFFFFF" />
+          </g>
+
+          {/* Whiskers for cats */}
+          {species === "cat" && (
+            <g stroke={palette.accent} strokeWidth="2" strokeLinecap="round" opacity="0.55">
+              <line x1="72" y1="132" x2="96" y2="136" />
+              <line x1="70" y1="142" x2="95" y2="142" />
+              <line x1="208" y1="132" x2="184" y2="136" />
+              <line x1="210" y1="142" x2="185" y2="142" />
+            </g>
+          )}
+
+          {/* Nose & Smile */}
+          <ellipse cx="140" cy="136" rx="7.5" ry="5.5" fill={palette.accent} />
+          <path
+            d={
+              traits.goofy > 72
+                ? "M130 144 Q140 156 150 144"
+                : "M131 144 Q135.5 149 140 144 Q144.5 149 149 144"
+            }
+            fill="none"
+            stroke={palette.accent}
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+
+          {/* Goofy little tongue peek when very playful */}
+          {traits.goofy > 75 && (
+            <ellipse cx="140" cy="153" rx="5.5" ry="6.5" fill="#E6776B" />
+          )}
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+interface LivePetCardProps {
+  pet: PetProfile;
+  locale: Locale;
+  unlockedTiers: Set<TierId>;
+  matchedBuddyName?: string;
+}
+
+export function LivePetCard({
+  pet,
+  locale,
+  unlockedTiers,
+  matchedBuddyName,
+}: LivePetCardProps) {
+  const hasSeasonal = unlockedTiers.has("seasonal_frame");
+  const hasGuardian = unlockedTiers.has("guardian_seal");
+
+  const traitSummary =
+    pet.traits.goofy >= pet.traits.shy && pet.traits.goofy >= pet.traits.cuddly
+      ? locale === "zh"
+        ? "元气玩乐派"
+        : "Playful Spirit"
+      : pet.traits.cuddly >= pet.traits.shy
+      ? locale === "zh"
+        ? "粘人小暖炉"
+        : "Warm Cuddlebug"
+      : locale === "zh"
+      ? "温柔慢热派"
+      : "Gentle Observer";
+
+  return (
+    <article
+      className={`pawcard-sheet ${hasSeasonal ? "has-seasonal-frame" : ""}`}
+      aria-label={`${pet.name} collectible PawCard`}
+    >
+      {hasSeasonal && (
+        <div className="seasonal-petals" aria-hidden="true">
+          <span className="petal petal-1" />
+          <span className="petal petal-2" />
+          <span className="petal petal-3" />
+        </div>
+      )}
+
+      <div className="pawcard-header">
+        <div>
+          <p className="pawcard-subtitle">
+            {locale === "zh" ? "爪迹活体藏卡" : "Living Keepsake"} · {traitSummary}
+          </p>
+          <h2 className="pawcard-pet-name">{pet.name || "Mochi"}</h2>
+        </div>
+
+        <div className="swatch-row" aria-label="Extracted coat palette">
+          <span className="swatch-dot" style={{ backgroundColor: pet.palette.primary }} />
+          <span className="swatch-dot" style={{ backgroundColor: pet.palette.secondary }} />
+          <span className="swatch-dot" style={{ backgroundColor: pet.palette.accent }} />
+        </div>
+      </div>
+
+      <div className="pawcard-stage">
+        {pet.photoDataUrl ? (
+          <div className="pawcard-hybrid-stage">
+            <img
+              src={pet.photoDataUrl}
+              alt={`${pet.name} local photo preview`}
+              className="pawcard-user-photo"
+            />
+            <div className="pawcard-avatar-medallion">
+              <PetIllustrationSvg species={pet.species} palette={pet.palette} traits={pet.traits} />
+            </div>
+          </div>
+        ) : (
+          <PetIllustrationSvg species={pet.species} palette={pet.palette} traits={pet.traits} />
+        )}
+
+        {hasGuardian && (
+          <div className="guardian-wax-seal" aria-label="30-Day Guardian Seal unlocked">
+            <span>{locale === "zh" ? "守护" : "30-DAY"}</span>
+            <strong>{locale === "zh" ? "印章" : "GUARDIAN"}</strong>
+          </div>
+        )}
+      </div>
+
+      <div className="pawcard-traits">
+        <div className="trait-meter">
+          <div className="trait-meter-head">
+            <span>{locale === "zh" ? "调皮活力" : "Goofy"}</span>
+            <span className="tabular-num">{pet.traits.goofy}%</span>
+          </div>
+          <div className="meter-track">
+            <div className="meter-fill fill-coral" style={{ width: `${pet.traits.goofy}%` }} />
+          </div>
+        </div>
+        <div className="trait-meter">
+          <div className="trait-meter-head">
+            <span>{locale === "zh" ? "害羞慢热" : "Shy"}</span>
+            <span className="tabular-num">{pet.traits.shy}%</span>
+          </div>
+          <div className="meter-track">
+            <div className="meter-fill fill-meadow" style={{ width: `${pet.traits.shy}%` }} />
+          </div>
+        </div>
+        <div className="trait-meter">
+          <div className="trait-meter-head">
+            <span>{locale === "zh" ? "粘人贴贴" : "Cuddly"}</span>
+            <span className="tabular-num">{pet.traits.cuddly}%</span>
+          </div>
+          <div className="meter-track">
+            <div className="meter-fill fill-honey" style={{ width: `${pet.traits.cuddly}%` }} />
+          </div>
+        </div>
+      </div>
+
+      <footer className="pawcard-footer">
+        <span>
+          {matchedBuddyName
+            ? locale === "zh"
+              ? `同款缘分小伙伴：${matchedBuddyName}`
+              : `Paired with shelter buddy ${matchedBuddyName}`
+            : pet.sourceLabel}
+        </span>
+        <span className="privacy-note">
+          {locale === "zh" ? "本地生成 · 照片零上传" : "Crafted locally · Zero upload"}
+        </span>
+      </footer>
+    </article>
+  );
+}

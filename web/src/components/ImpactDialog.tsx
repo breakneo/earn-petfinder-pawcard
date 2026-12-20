@@ -1,0 +1,167 @@
+import { useEffect, useRef } from "react";
+import weightsData from "../data/pawcard_weights.json";
+import type { AntiFraudState, Locale, PetProfile } from "../types";
+
+interface ImpactDialogProps {
+  open: boolean;
+  locale: Locale;
+  pet: PetProfile;
+  antiFraud: AntiFraudState;
+  onClose: () => void;
+  onSimulateDuplicateCheck: () => void;
+}
+
+/**
+ * Native <dialog closedby="any"> following Modern Web Guidance:
+ * - No manual role="dialog", aria-modal, or Esc listener (browser handles natively)
+ * - Safari fallback for light-dismiss when closedBy is unsupported
+ * - overscroll-behavior: contain on dialog:modal & ::backdrop
+ */
+export function ImpactDialog({
+  open,
+  locale,
+  pet,
+  antiFraud,
+  onClose,
+  onSimulateDuplicateCheck,
+}: ImpactDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  // Safari fallback for closedby="any" light dismiss (pointerdown + pointerup outside bounds)
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if ("closedBy" in HTMLDialogElement.prototype) return;
+
+    const isOutside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+
+    let pressedOutside = false;
+    const onDown = (e: PointerEvent) => {
+      pressedOutside = isOutside(e);
+    };
+    const onUp = (e: PointerEvent) => {
+      if (pressedOutside && isOutside(e)) {
+        dialog.close();
+      }
+    };
+
+    dialog.addEventListener("pointerdown", onDown);
+    dialog.addEventListener("pointerup", onUp);
+    return () => {
+      dialog.removeEventListener("pointerdown", onDown);
+      dialog.removeEventListener("pointerup", onUp);
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      {...({ closedby: "any" } as Record<string, string>)}
+      aria-labelledby="impact-dialog-title"
+      className="impact-dialog"
+      onClose={() => {
+        if (dialogRef.current) {
+          dialogRef.current.returnValue = "";
+        }
+        onClose();
+      }}
+    >
+      <div className="impact-dialog-inner">
+        <div className="impact-dialog-header">
+          <h1 id="impact-dialog-title" className="impact-dialog-title">
+            {locale === "zh"
+              ? "成本透明度、隐私承诺与防刷实测面板"
+              : "Impact, Cost & Anti-Fraud Transparency"}
+          </h1>
+          <form method="dialog">
+            <button type="submit" className="btn-secondary" autoFocus>
+              {locale === "zh" ? "关闭" : "Close"}
+            </button>
+          </form>
+        </div>
+
+        <div className="impact-grid">
+          <section className="impact-block">
+            <h2>{locale === "zh" ? "每 1,000 MAU 月运营成本" : "Monthly cost per 1,000 MAU"}</h2>
+            <p className="impact-metric tabular-num">$0.05 – $0.35 / month</p>
+            <ul className="impact-list">
+              <li>
+                {locale === "zh"
+                  ? "静态站点托管 + 全球 CDN：$0.00（Cloudflare / GitHub Pages 免费额度）"
+                  : "Static web hosting + global CDN: $0.00 (Cloudflare / GitHub Pages)"}
+              </li>
+              <li>
+                {locale === "zh"
+                  ? "照片取色、构图建议与匹配：100% 浏览器本地运行，零 GPU/服务器账单"
+                  : "Photo palette, tips & buddy matching: 100% in-browser ($0.00 compute)"}
+              </li>
+              <li>
+                {locale === "zh"
+                  ? "单份打包权重体积：< 4 KB 纯 JSON（当前为离线合成占位权重，待 Kaggle 正式数据训练后一键替换）"
+                  : `Bundled lookup weights: < 4 KB JSON (source: ${weightsData.data_source})`}
+              </li>
+              <li>
+                {locale === "zh"
+                  ? "蒙特卡洛筹款基准（1,000 MAU）：约 $150.55 净额 vs 传统直捐按钮 $65.78（约 2.29 倍）"
+                  : "Simulated base net at 1,000 MAU: $150.55 vs $65.78 plain donate button (2.29x lift)"}
+              </li>
+            </ul>
+          </section>
+
+          <section className="impact-block">
+            <h2>{locale === "zh" ? "本地防刷与感知哈希去重" : "Local duplicate guard & rate limits"}</h2>
+            <dl className="impact-kv">
+              <div>
+                <dt>{locale === "zh" ? "当前照片 64-bit 指纹" : "Active photo 64-bit dHash"}</dt>
+                <dd className="tabular-num">{pet.metrics.dhashHex}</dd>
+              </div>
+              <div>
+                <dt>{locale === "zh" ? "已拦截重复刷卡次数" : "Duplicate uploads blocked"}</dt>
+                <dd className="tabular-num">{antiFraud.duplicatesBlocked}</dd>
+              </div>
+              <div>
+                <dt>{locale === "zh" ? "10 分钟频控计数" : "Rate-limit window usage"}</dt>
+                <dd className="tabular-num">
+                  {antiFraud.mintsInWindow} / {antiFraud.maxMintsPerWindow}
+                </dd>
+              </div>
+            </dl>
+            <button type="button" className="btn-secondary" onClick={onSimulateDuplicateCheck}>
+              {locale === "zh"
+                ? "演示重复照片拦截（触发去重）"
+                : "Simulate duplicate upload check"}
+            </button>
+            {antiFraud.lastAlert && (
+              <p className="impact-alert" role="status">
+                {antiFraud.lastAlert}
+              </p>
+            )}
+          </section>
+        </div>
+
+        <section className="impact-block impact-privacy">
+          <h2>{locale === "zh" ? "零上传隐私与赛题合规声明" : "Privacy & dataset safety pledge"}</h2>
+          <p>
+            {locale === "zh"
+              ? "0 张用户照片离开你的设备；本公网体验站不包含任何竞赛原始照片或原始数据行，所有收容所伙伴均为原创演示档案。严禁抓取 PetFinder.my，全部支持均为纯数字体验。公开联系邮箱：hi@breakneo.cv。"
+              : "Zero user photos ever leave your browser. This public demo bundles zero competition photos or dataset rows; all shelter profiles are original illustrative companions. Pure digital fundraising with zero PetFinder.my scraping. Contact: hi@breakneo.cv."}
+          </p>
+        </section>
+      </div>
+    </dialog>
+  );
+}
