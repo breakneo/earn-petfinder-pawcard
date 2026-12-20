@@ -1,7 +1,34 @@
 # PawCard (爪迹藏卡) — Kaggle × PetFinder.my AI Fur Good
 
-> Live Pet Avatar Collectible Cards & Mini Cozy Shelter Room — zero-backend browser-first fundraising companion for [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/petfinder-ai-fur-good) (`$50,000 USD`, deadline `2027-02-28 23:59 UTC` / `2027-03-01 07:59 BJT`).
+> Live Pet Avatar Collectible Cards & Mini Cozy Living Room — zero-backend browser-first fundraising companion for [PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/petfinder-ai-fur-good) (`$50,000 USD`, deadline `2027-02-28 23:59 UTC` / `2027-03-01 07:59 BJT`).
 
 - **Track Targets**: Main Track (`$20k / $10k / $5k`) + `Premium Feature` (`$5k`) + `Budget Deployment` (`$5k`)
-- **Rule 4b Safety**: Starter datasets are used strictly inside Kaggle Notebook training/evaluation; the public demo only ships original/procedural/CC0 companion cards and runs 100% client-side inference on any user-uploaded photo (photos never leave the browser).
-- **License**: Private during development; winner submission will be released under OSI (MIT/Apache-2.0) code license and CC BY 4.0 docs per competition rules.
+- **Rule 4b Safety**: Official starter datasets are used strictly inside Kaggle Notebook training/evaluation. The public Web Demo contains **zero competition photos and zero raw CSV rows**—it ships only original procedural/illustrative companion cards and runs 100% locally in the browser on any user-uploaded photo (photos never leave the device).
+- **Contact**: `hi@breakneo.cv`
+- **License**: Private during development; competition submission will be released under MIT (code) and CC BY 4.0 (docs/art).
+
+## Repository Layout
+
+- [`docs/PRD.md`](docs/PRD.md) — Product requirements, core fundraising loop, `$0.05–$0.35 / 1,000 MAU` unit economics, 5-judge mapping, and `<= 3:00` demo video storyboard.
+- [`docs/SUBMISSION_CHECKLIST.md`](docs/SUBMISSION_CHECKLIST.md) — Deliverables checklist, `<= 1,500`-word Kaggle Writeup budget, open-source plan, and Superteam Earn Proof of Work draft.
+- [`ml/`](ml/) — Leakage-safe `GroupKFold(RescuerID)` training/evaluation pipeline (`train_eval.py`), schema-aligned synthetic smoke fixtures (`synthetic_data.py`), Kaggle Notebook generator (`build_notebook.py` → `ml/notebooks/pawcard_training_eval.ipynb`), lightweight exported browser weights (`ml/artifacts/pawcard_weights.json`), and unit tests (`ml/tests/test_pipeline.py`).
+- [`web/`](web/) — Zero-backend Vite + React + TypeScript MVP vertical slice (PawCard Studio, Lookalike Shelter Buddy, Mini Cozy Living Room, `$2/$3/$5` digital sandbox ledger, and `Impact & Cost` modal) plus headless Chromium smoke test (`web/scripts/smoke_check.mjs`).
+
+## Quickstart
+
+### 1. Run ML Synthetic Pipeline & Unit Tests (zero external installs required)
+```bash
+python3 ml/build_notebook.py
+python3 ml/train_eval.py --synthetic
+python3 -m unittest discover -s ml/tests -v
+```
+> Note: `--synthetic` runs on clearly labeled synthetic placeholder data for offline verification. Mount official starter data in `/kaggle/input/` or `data/raw/` and run without `--synthetic` (or upload `ml/notebooks/pawcard_training_eval.ipynb` to Kaggle) to train production weights.
+
+### 2. Run & Verify Web MVP Locally
+```bash
+cd web
+npm install
+npm run dev       # interactive dev server
+npm run build     # TypeScript + Vite production build
+npm run smoke     # headless Chromium desktop + mobile smoke check
+```

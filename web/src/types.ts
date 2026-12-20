@@ -1,0 +1,104 @@
+export type Species = "cat" | "dog";
+
+export type Locale = "en" | "zh";
+
+export interface PersonalityTraits {
+  goofy: number;   // 0..100
+  shy: number;     // 0..100
+  cuddly: number;  // 0..100
+}
+
+export interface CoatPalette {
+  primary: string;
+  secondary: string;
+  accent: string;
+  rgbNormalized: [number, number, number];
+}
+
+export interface PhotoMetrics {
+  brightness: number;       // 0..1
+  contrast: number;         // 0..1
+  centerBalance: number;    // 0..1 (1 = nicely centered)
+  sharpness: number;        // 0..1
+  dhashHex: string;         // 16-char 64-bit hex
+  isDuplicate: boolean;
+  duplicateDistance: number | null;
+}
+
+export interface PetProfile {
+  id: string;
+  name: string;
+  species: Species;
+  palette: CoatPalette;
+  traits: PersonalityTraits;
+  photoDataUrl: string | null;
+  sourceLabel: string;
+  metrics: PhotoMetrics;
+  tips: string[];
+}
+
+export interface CareItem {
+  id: string;
+  labelEn: string;
+  labelZh: string;
+  goalUsd: number;
+  fundedUsd: number;
+}
+
+export interface ShelterBuddy {
+  id: string;
+  name: string;
+  nameZh: string;
+  species: Species;
+  ageMonths: number;
+  coatNoteEn: string;
+  coatNoteZh: string;
+  shelterRegion: string;
+  palette: CoatPalette;
+  traits: PersonalityTraits;
+  storyEn: string;
+  storyZh: string;
+  waitDays: number;
+  /** Feature vector matching pawcard_weights.json feature_names (synthetic illustrative profile) */
+  featureVector: number[];
+  careItems: CareItem[];
+}
+
+export interface MatchedShelterBuddy {
+  buddy: ShelterBuddy;
+  colorSimilarity: number;
+  traitSimilarity: number;
+  urgencyScore: number;
+  matchScore: number;
+}
+
+export type TierId = "seasonal_frame" | "cozy_decor" | "guardian_seal";
+
+export interface SupportTier {
+  id: TierId;
+  priceUsd: number;
+  titleEn: string;
+  titleZh: string;
+  perkEn: string;
+  perkZh: string;
+}
+
+export interface SandboxLedgerEntry {
+  id: string;
+  tierId: TierId;
+  tierLabel: string;
+  buddyName: string;
+  grossUsd: number;
+  railFeeUsd: number;
+  infraUsd: number;
+  netToShelterUsd: number;
+  timestamp: string;
+}
+
+export interface AntiFraudState {
+  seenHashes: string[];
+  duplicatesBlocked: number;
+  mintsInWindow: number;
+  maxMintsPerWindow: number;
+  lastAlert: string | null;
+}

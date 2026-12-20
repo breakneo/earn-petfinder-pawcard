@@ -1,0 +1,265 @@
+import weightsData from "../data/pawcard_weights.json";
+import type { CoatPalette, Locale, PhotoMetrics } from "../types";
+
+export interface AnalyzedPhoto {
+  photoDataUrl: string;
+  palette: CoatPalette;
+  metrics: PhotoMetrics;
+  tips: string[];
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const toHex = (n: number) => clamp(Math.round(n), 0, 255).toString(16).padStart(2, "0");
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function mixRgb(a: [number, number, number], b: [number, number, number], t: number): [number, number, number] {
+  return [a[0] * (1 - t) + b[0] * t, a[1] * (1 - t) + b[1] * t, a[2] * (1 - t) + b[2] * t];
+}
+
+export function hammingDistanceHex64(hexA: string, hexB: string): number {
+  if (hexA.length !== 16 || hexB.length !== 16) return 64;
+  const a = BigInt(`0x${hexA}`);
+  const b = BigInt(`0x${hexB}`);
+  let diff = a ^ b;
+  let count = 0;
+  while (diff > 0n) {
+    count += Number(diff & 1n);
+    diff >>= 1n;
+  }
+  return count;
+}
+
+function computeDHashFromCanvas(img: HTMLImageElement): string {
+  const c = document.createElement("canvas");
+  c.width = 9;
+  c.height = 8;
+  const ctx = c.getContext("2d");
+  if (!ctx) return "0000000000000000";
+  ctx.drawImage(img, 0, 0, 9, 8);
+  const data = ctx.getImageData(0, 0, 9, 8).data;
+
+  const gray: number[][] = [];
+  for (let r = 0; r < 8; r++) {
+    const row: number[] = [];
+    for (let col = 0; col < 9; col++) {
+      const idx = (r * 9 + col) * 4;
+      const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+      row.push(lum);
+    }
+    gray.push(row);
+  }
+
+  let bits = 0n;
+  for (let r = 0; r < 8; r++) {
+    for (let col = 0; col < 8; col++) {
+      bits = (bits << 1n) | (gray[r][col] > gray[r][col + 1] ? 1n : 0n);
+    }
+  }
+  return bits.toString(16).padStart(16, "0");
+}
+
+export function generatePhotoTips(metrics: PhotoMetrics, locale: Locale): string[] {
+  const compWeights = weightsData.composition_12flag.flag_weights;
+  const tips: string[] = [];
+
+  if (metrics.brightness < 0.36) {
+    tips.push(
+      locale === "zh"
+        ? "光线偏暗：让毛孩靠近窗边或浅色毛毯，眼睛会更有神采。"
+        : "Try sitting near a bright window or light blanket so their eyes catch warm natural sparkle."
+    );
+  } else if (metrics.brightness > 0.82) {
+    tips.push(
+      locale === "zh"
+        ? "画面略偏亮：稍微避开直射强光，毛发层次会更柔和耐看。"
+        : "Soften direct overhead glare a touch so delicate coat textures stay crisp and cozy."
+    );
+  }
+
+  if (metrics.sharpness < 0.42 && compWeights.Blur < 0) {
+    tips.push(
+      locale === "zh"
+        ? "微微手抖啦：举着小零食吸引注意力停住一秒，五官会更清晰。"
+        : "Hold a tiny treat right above the lens for a calm two-second pause to keep whiskers crisp."
+    );
+  }
+
+  if (metrics.centerBalance < 0.62) {
+    tips.push(
+      locale === "zh"
+        ? "构图稍微偏边：把毛孩小脸放进画面中央上方一点，留出耳朵呼吸感。"
+        : "Nudge your buddy closer to the center with a little breathing room above both ears."
+    );
+  }
+
+  if (metrics.contrast < 0.32) {
+    tips.push(
+      locale === "zh"
+        ? "背景和毛色太接近：换一面对比色抱枕或绿植当背景，立刻更出片。"
+        : "A contrasting cushion or leafy plant behind your buddy makes their coat silhouette pop."
+    );
+  }
+
+  if (tips.length < 2) {
+    tips.push(
+      locale === "zh"
+        ? "光线与构图很舒服！蹲到与毛孩齐平的视线角度拍，亲近感翻倍。"
+        : "Lovely lighting and balance—shooting right at eye level makes every portrait feel extra warm."
+    );
+  }
+  if (tips.length < 2) {
+    tips.push(
+      locale === "zh"
+        ? "可以多留一点胡须与耳朵的留白，做成藏卡更有手账仪式感。"
+        : "Give ears and whiskers gentle margin so your keepsake card frames cleanly when shared."
+    );
+  }
+  return tips.slice(0, 3);
+}
+
+export async function analyzeLocalPetPhoto(
+  file: File,
+  seenHashes: string[],
+  locale: Locale
+): Promise<AnalyzedPhoto> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Could not read image file locally."));
+      el.src = objectUrl;
+    });
+
+    // Resize into clean square preview DataURL (kept purely in browser memory)
+    const previewSize = 420;
+    const previewCanvas = document.createElement("canvas");
+    previewCanvas.width = previewSize;
+    previewCanvas.height = previewSize;
+    const pctx = previewCanvas.getContext("2d");
+    if (!pctx) throw new Error("Canvas context unavailable.");
+
+    const side = Math.min(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    const sx = ((img.naturalWidth || img.width) - side) / 2;
+    const sy = ((img.naturalHeight || img.height) - side) / 2;
+    pctx.drawImage(img, sx, sy, side, side, 0, 0, previewSize, previewSize);
+    const photoDataUrl = previewCanvas.toDataURL("image/jpeg", 0.86);
+
+    // Downsample to 48x48 for fast color/light/framing heuristics
+    const sampleSize = 48;
+    const sCanvas = document.createElement("canvas");
+    sCanvas.width = sampleSize;
+    sCanvas.height = sampleSize;
+    const sctx = sCanvas.getContext("2d");
+    if (!sctx) throw new Error("Sample canvas unavailable.");
+    sctx.drawImage(previewCanvas, 0, 0, sampleSize, sampleSize);
+    const pixels = sctx.getImageData(0, 0, sampleSize, sampleSize).data;
+
+    let sumR = 0;
+    let sumG = 0;
+    let sumB = 0;
+    let weightCenter = 0;
+    const lums: number[] = [];
+
+    let edgeTotal = 0;
+    let centerEdge = 0;
+    let edgeXSum = 0;
+    let edgeYSum = 0;
+
+    for (let y = 0; y < sampleSize; y++) {
+      for (let x = 0; x < sampleSize; x++) {
+        const idx = (y * sampleSize + x) * 4;
+        const r = pixels[idx];
+        const g = pixels[idx + 1];
+        const b = pixels[idx + 2];
+        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        lums.push(lum);
+
+        // Weight center 60% more heavily to pick pet coat rather than outer backdrop
+        const dx = (x - sampleSize / 2) / (sampleSize / 2);
+        const dy = (y - sampleSize / 2) / (sampleSize / 2);
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const w = dist < 0.65 ? 2.4 : 0.4;
+        sumR += r * w;
+        sumG += g * w;
+        sumB += b * w;
+        weightCenter += w;
+
+        if (x > 0 && y > 0) {
+          const leftIdx = (y * sampleSize + (x - 1)) * 4;
+          const upIdx = ((y - 1) * sampleSize + x) * 4;
+          const gx = Math.abs(r - pixels[leftIdx]) + Math.abs(g - pixels[leftIdx + 1]) + Math.abs(b - pixels[leftIdx + 2]);
+          const gy = Math.abs(r - pixels[upIdx]) + Math.abs(g - pixels[upIdx + 1]) + Math.abs(b - pixels[upIdx + 2]);
+          const mag = (gx + gy) / (6 * 255);
+          edgeTotal += mag;
+          edgeXSum += x * mag;
+          edgeYSum += y * mag;
+          if (dist < 0.6) centerEdge += mag;
+        }
+      }
+    }
+
+    const avgLum = lums.reduce((a, b) => a + b, 0) / Math.max(1, lums.length);
+    const variance = lums.reduce((a, l) => a + (l - avgLum) ** 2, 0) / Math.max(1, lums.length);
+    const rmsContrast = clamp(Math.sqrt(variance) * 2.6, 0, 1);
+
+    const avgEdge = edgeTotal / Math.max(1, (sampleSize - 1) * (sampleSize - 1));
+    const sharpness = clamp(avgEdge * 6.5, 0.15, 0.98);
+
+    const cx = edgeTotal > 1e-4 ? edgeXSum / edgeTotal / sampleSize : 0.5;
+    const cy = edgeTotal > 1e-4 ? edgeYSum / edgeTotal / sampleSize : 0.5;
+    const offset = Math.sqrt((cx - 0.5) ** 2 + (cy - 0.5) ** 2);
+    const centerBalance = clamp(1 - offset * 2.1 + (centerEdge > edgeTotal * 0.35 ? 0.08 : 0), 0.25, 0.98);
+
+    const baseRgb: [number, number, number] = [
+      clamp(sumR / weightCenter, 28, 232),
+      clamp(sumG / weightCenter, 28, 224),
+      clamp(sumB / weightCenter, 28, 218),
+    ];
+    const lightRgb = mixRgb(baseRgb, [249, 241, 228], 0.55);
+    const darkRgb = mixRgb(baseRgb, [36, 30, 26], 0.52);
+
+    const dhashHex = computeDHashFromCanvas(img);
+    let minDist: number | null = null;
+    for (const prev of seenHashes) {
+      const d = hammingDistanceHex64(dhashHex, prev);
+      if (minDist === null || d < minDist) minDist = d;
+    }
+    const isDuplicate = minDist !== null && minDist <= 6;
+
+    const metrics: PhotoMetrics = {
+      brightness: Number(avgLum.toFixed(3)),
+      contrast: Number(rmsContrast.toFixed(3)),
+      centerBalance: Number(centerBalance.toFixed(3)),
+      sharpness: Number(sharpness.toFixed(3)),
+      dhashHex,
+      isDuplicate,
+      duplicateDistance: minDist,
+    };
+
+    const palette: CoatPalette = {
+      primary: rgbToHex(baseRgb[0], baseRgb[1], baseRgb[2]),
+      secondary: rgbToHex(lightRgb[0], lightRgb[1], lightRgb[2]),
+      accent: rgbToHex(darkRgb[0], darkRgb[1], darkRgb[2]),
+      rgbNormalized: [
+        Number((baseRgb[0] / 255).toFixed(3)),
+        Number((baseRgb[1] / 255).toFixed(3)),
+        Number((baseRgb[2] / 255).toFixed(3)),
+      ],
+    };
+
+    return {
+      photoDataUrl,
+      palette,
+      metrics,
+      tips: generatePhotoTips(metrics, locale),
+    };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
