@@ -288,6 +288,7 @@ export function LivePetCard({
 }: LivePetCardProps) {
   const prefersReduced = usePrefersReducedMotion();
   const hasSeasonal = unlockedTiers.has("seasonal_frame");
+  const hasDecor = unlockedTiers.has("cozy_decor");
   const hasGuardian = unlockedTiers.has("guardian_seal");
   const displayName = pet.name || (locale === "zh" ? "麻薯" : "Mochi");
   const sourceCaption = locale === "zh" ? pet.sourceLabelZh ?? pet.sourceLabel : pet.sourceLabel;
@@ -407,6 +408,22 @@ export function LivePetCard({
             locale={locale}
             eager
           />
+        )}
+
+        {hasDecor && matchedBuddyName && (
+          <div
+            className="card-paired-ribbon"
+            data-testid="card-paired-badge"
+            aria-label={
+              locale === "zh"
+                ? `专属双宠印记：${displayName} 与 ${matchedBuddyName}`
+                : `Paired keepsake badge: ${displayName} & ${matchedBuddyName}`
+            }
+          >
+            <span>
+              ♥ {displayName} &amp; {matchedBuddyName}
+            </span>
+          </div>
         )}
 
         {hasGuardian && (

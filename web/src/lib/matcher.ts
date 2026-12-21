@@ -57,33 +57,53 @@ export function computeCalibratedUrgency(buddy: ShelterBuddy): number {
   return Math.max(0.18, Math.min(0.98, rawUrgency));
 }
 
+export interface MatchOptions {
+  /** When false (default), strictly prioritizes same-species companions ahead of cross-species matches. */
+  allowCrossSpecies?: boolean;
+}
+
 export function matchShelterBuddies(
   pet: PetProfile,
-  buddies: ShelterBuddy[]
+  buddies: ShelterBuddy[],
+  options: MatchOptions = {}
 ): MatchedShelterBuddy[] {
+  const { allowCrossSpecies = false } = options;
   const userColor = pet.palette.rgbNormalized;
+  const userLum = 0.299 * userColor[0] + 0.587 * userColor[1] + 0.114 * userColor[2];
   const userTraits = [pet.traits.goofy / 100, pet.traits.shy / 100, pet.traits.cuddly / 100];
 
   const ranked = buddies.map((buddy) => {
-    // Combine Euclidean color closeness + RGB cosine so dark coats match dark coats accurately
+    // Combine Euclidean color closeness + luminance match + RGB cosine so dark coats accurately match dark coats
     const bColor = buddy.palette.rgbNormalized;
+    const bLum = 0.299 * bColor[0] + 0.587 * bColor[1] + 0.114 * bColor[2];
     const colorDist = Math.sqrt(
       (userColor[0] - bColor[0]) ** 2 +
         (userColor[1] - bColor[1]) ** 2 +
         (userColor[2] - bColor[2]) ** 2
     );
-    const colorProximity = Math.max(0, 1 - colorDist / 1.45);
+    const colorProximity = Math.max(0, 1 - colorDist / 1.35);
+    const lumSimilarity = Math.max(0, 1 - Math.abs(userLum - bLum) * 1.45);
     const colorCos = cosineSimilarity(userColor, bColor);
-    const colorSimilarity = 0.65 * colorProximity + 0.35 * colorCos;
+    const colorSimilarity = 0.55 * colorProximity + 0.25 * lumSimilarity + 0.2 * colorCos;
 
     const bTraits = [buddy.traits.goofy / 100, buddy.traits.shy / 100, buddy.traits.cuddly / 100];
     const traitSimilarity = cosineSimilarity(userTraits, bTraits);
-    const speciesBonus = buddy.species === pet.species ? 0.1 : 0.0;
+    const sameSpecies = buddy.species === pet.species;
+    const speciesAdjust = allowCrossSpecies
+      ? sameSpecies
+        ? 0.04
+        : 0
+      : sameSpecies
+      ? 0.09
+      : -0.16;
     const urgencyScore = computeCalibratedUrgency(buddy);
 
-    const matchScore = Math.min(
-      0.99,
-      0.42 * colorSimilarity + 0.24 * traitSimilarity + 0.26 * urgencyScore + speciesBonus
+    const matchScore = Math.max(
+      0.24,
+      Math.min(
+        0.99,
+        0.48 * colorSimilarity + 0.24 * traitSimilarity + 0.2 * urgencyScore + speciesAdjust
+      )
     );
 
     return {
@@ -95,6 +115,13 @@ export function matchShelterBuddies(
     };
   });
 
-  ranked.sort((a, b) => b.matchScore - a.matchScore);
+  ranked.sort((a, b) => {
+    if (!allowCrossSpecies) {
+      const aSame = a.buddy.species === pet.species ? 1 : 0;
+      const bSame = b.buddy.species === pet.species ? 1 : 0;
+      if (aSame !== bSame) return bSame - aSame;
+    }
+    return b.matchScore - a.matchScore;
+  });
   return ranked;
 }

@@ -2,15 +2,12 @@ import { useEffect, useState } from "react";
 import { PET_PRESETS } from "../data/companions";
 import {
   MEDIA_ASSETS_ENABLED,
-  R5_ROOM_HOTSPOTS,
+  PET_MEDIA_SLOTS,
+  resolveRoomHotspots,
   resolveRoomSceneMedia,
+  resolveSpeciesPair,
 } from "../data/mediaSlots";
-import {
-  IDLE_DIALOGUE,
-  PET_DIALOGUES,
-  SUNNY_RETURN_DIALOGUE,
-  petAudio,
-} from "../lib/petAudio";
+import { getRoomDialogue, petAudio } from "../lib/petAudio";
 import type {
   Locale,
   PetProfile,
@@ -33,10 +30,12 @@ interface CozyLivingRoomProps {
   soundEnabled: boolean;
   activeInteraction: RoomInteractionKey;
   interactionCount: number;
+  isActionSettled: boolean;
   postcardSaved: boolean;
   onToggleSound: () => void;
   onTriggerInteraction: (action: RoomInteractionKey, source?: "hotspot" | "toolbar") => void;
   onPostcardSaved: () => void;
+  onJumpToSupport?: () => void;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -46,6 +45,24 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
 }
 
 export function CozyLivingRoom({
@@ -59,10 +76,12 @@ export function CozyLivingRoom({
   soundEnabled,
   activeInteraction,
   interactionCount,
+  isActionSettled,
   postcardSaved,
   onToggleSound,
   onTriggerInteraction,
   onPostcardSaved,
+  onJumpToSupport,
 }: CozyLivingRoomProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [backdropVideoFailed, setBackdropVideoFailed] = useState(false);
@@ -71,13 +90,29 @@ export function CozyLivingRoom({
   const hasDecor = unlockedTiers.has("cozy_decor");
   const hasGuardian = unlockedTiers.has("guardian_seal");
 
-  const sceneMedia = resolveRoomSceneMedia(roomScene);
+  const speciesPair = resolveSpeciesPair(userPet.species, matchedBuddy.species);
+  const sceneMedia = resolveRoomSceneMedia(roomScene, speciesPair);
+  const hotspots = resolveRoomHotspots(roomScene, speciesPair, isRainy);
+
+  const isCustomUpload = Boolean(userPet.photoDataUrl || userPet.videoObjectUrl);
+  const showShowcaseBadge = sceneMedia.isFallbackPreview || isCustomUpload;
+
+  // Preserve dark rainy evening mood during treat/play/pat instead of flashing sunny daylight
+  const isRainyActionOverlay =
+    isRainy &&
+    (roomScene === "room-sunny-treat" ||
+      roomScene === "room-sunny-play" ||
+      roomScene === "room-sunny-pat");
+  const needsTwilightGrade =
+    sceneMedia.needsTwilightGrade || (isRainyActionOverlay && !lampOn);
+  const needsRainyWarmGrade = isRainyActionOverlay && lampOn;
+  const showRainStreakVeil = isRainy && (needsTwilightGrade || needsRainyWarmGrade);
+  const showLampAura = (isRainy && lampOn) || hasGuardian;
 
   useEffect(() => {
     setBackdropVideoFailed(false);
-  }, [roomScene]);
+  }, [roomScene, speciesPair]);
 
-  // Stop audio cleanly if component unmounts (e.g., user switches tabs)
   useEffect(() => {
     return () => {
       petAudio.stopAll();
@@ -98,19 +133,54 @@ export function CozyLivingRoom({
   const displayUserName = locale === "zh" ? userPetNameZh : userPetNameEn;
   const displayBuddyName = locale === "zh" ? matchedBuddy.nameZh : matchedBuddy.name;
 
+  const userAvatarSrc =
+    userPet.photoDataUrl ?? PET_MEDIA_SLOTS[userPet.id]?.portraitUrl ?? null;
+  const buddyAvatarSrc = PET_MEDIA_SLOTS[matchedBuddy.id]?.portraitUrl ?? null;
+
+  const userSpeciesTag =
+    userPet.species === "cat"
+      ? locale === "zh"
+        ? "猫咪"
+        : "Cat"
+      : locale === "zh"
+      ? "狗狗"
+      : "Dog";
+  const buddySpeciesTag =
+    matchedBuddy.species === "cat"
+      ? locale === "zh"
+        ? "猫咪"
+        : "Cat"
+      : locale === "zh"
+      ? "狗狗"
+      : "Dog";
+
   const dialogueStateKey = (() => {
-    if (interactionCount === 0) return "idle";
+    if (interactionCount === 0) return "idle" as const;
     if (activeInteraction === "rainy") {
-      if (!isRainy) return "sunny-return";
-      return lampOn ? "rainy" : "rainy-off";
+      if (!isRainy) return "sunny-return" as const;
+      return lampOn ? ("rainy" as const) : ("rainy-off" as const);
     }
     return activeInteraction;
   })();
 
-  const dialogue = (() => {
-    if (dialogueStateKey === "idle") return IDLE_DIALOGUE;
-    if (dialogueStateKey === "sunny-return") return SUNNY_RETURN_DIALOGUE;
-    return PET_DIALOGUES[dialogueStateKey];
+  const dialogue = getRoomDialogue(dialogueStateKey, userPet.species, matchedBuddy.species);
+
+  const isDogPair = speciesPair === "dog-dog";
+
+  const showcaseBadgeText = (() => {
+    if (isCustomUpload) {
+      return locale === "zh"
+        ? `示范陪伴剧场 · ${displayUserName} 与 ${displayBuddyName}`
+        : `Showcase theater · ${displayUserName} & ${displayBuddyName}`;
+    }
+    if (speciesPair === "cat-cat") {
+      return locale === "zh"
+        ? "样片预览 · 示范剧场（双猫实景待合入）"
+        : "Sample preview · Showcase duo (cat-pair pack ready)";
+    }
+    return locale === "zh"
+      ? "样片预览 · 示范剧场（双狗实景待合入）"
+      : "Sample preview · Showcase duo (dog-pair pack ready)";
   })();
 
   const momentCaption = (() => {
@@ -121,8 +191,23 @@ export function CozyLivingRoom({
     }
     if (interactionCount === 0) {
       return locale === "zh"
-        ? "点击画面中的食盆、抱枕、落地暖灯或地毯，即可触发双毛孩互动与对话。"
-        : "Click the bowl, cushion, floor lamp, or rug inside the room to start a voice moment.";
+        ? "点击画面中的食盆、毛线球、抱枕或落地暖灯，即可触发双毛孩互动与对话。"
+        : "Click the treat bowl, companions, cushion, or floor lamp to start a moment.";
+    }
+    if (isActionSettled && activeInteraction !== "rainy") {
+      if (activeInteraction === "treat") {
+        return locale === "zh"
+          ? `${displayUserName} 与 ${displayBuddyName} 享受完零食，又惬意地回到客厅小憩。`
+          : `${displayUserName} and ${displayBuddyName} finished their treats and settled back in.`;
+      }
+      if (activeInteraction === "play") {
+        return locale === "zh"
+          ? `${displayUserName} 与 ${displayBuddyName} 追完毛线球，正趴回地毯慢慢歇口气。`
+          : `${displayUserName} and ${displayBuddyName} wrapped up their yarn-ball chase and relaxed.`;
+      }
+      return locale === "zh"
+        ? `${displayUserName} 与 ${displayBuddyName} 在轻抚安抚后进入安稳小憩状态。`
+        : `${displayUserName} and ${displayBuddyName} settled into a calm post-pat rest.`;
     }
     if (activeInteraction === "rainy") {
       if (isRainy && !lampOn) {
@@ -136,32 +221,37 @@ export function CozyLivingRoom({
           : `The floor lamp clicked on as soft rain tapped the window around ${displayUserName} and ${displayBuddyName}.`
         : locale === "zh"
         ? `午后阳光重新洒满木地板，${displayUserName} 与 ${displayBuddyName} 惬意地晒着太阳。`
-        : `Golden afternoon sunlight returned across the rug for ${displayUserName} and ${displayBuddyName}.`;
+        : `Golden afternoon sunlight returned across the room for ${displayUserName} and ${displayBuddyName}.`;
     }
     if (activeInteraction === "treat") {
-      return locale === "zh"
-        ? `食盆里添上了香喷喷的小零食，${displayUserName} 开心得和 ${displayBuddyName} 抢着分享。`
-        : `Warm treats landed by the ceramic bowl, and ${displayUserName} happily shared with ${displayBuddyName}.`;
+      return isDogPair
+        ? locale === "zh"
+          ? `食盆里添上了香喷喷的肉干与骨头饼干，${displayUserName} 和 ${displayBuddyName} 摇着尾巴一起分享。`
+          : `Crunchy jerky treats landed in the bowl as ${displayUserName} and ${displayBuddyName} wagged happily.`
+        : locale === "zh"
+        ? `食盆里添上了香喷喷的小零食，${displayUserName} 开心得和 ${displayBuddyName} 一起分享。`
+        : `Tasty treats landed in the ceramic bowl, and ${displayUserName} happily shared with ${displayBuddyName}.`;
     }
     if (activeInteraction === "pat") {
-      return locale === "zh"
-        ? `轻轻抚摸沙发抱枕旁的毛孩，${displayUserName} 和 ${displayBuddyName} 一起呼噜噜犯起了困。`
-        : `Soft chin scratches by the sofa cushions sent ${displayUserName} and ${displayBuddyName} into a cozy purr nap.`;
+      return isDogPair
+        ? locale === "zh"
+          ? `轻轻挠着耳朵和下巴，${displayUserName} 和 ${displayBuddyName} 舒服得轻轻喘气犯起困。`
+          : `Gentle ear rubs sent ${displayUserName} and ${displayBuddyName} into a warm, content rest.`
+        : locale === "zh"
+        ? `温柔轻抚抱枕旁的毛孩，${displayUserName} 和 ${displayBuddyName} 舒服地放慢呼吸准备打盹。`
+        : `Soft chin scratches sent ${displayUserName} and ${displayBuddyName} into a cozy rest.`;
     }
     return locale === "zh"
-      ? `逗猫羽毛在地毯上轻盈飞过，${displayUserName} 兴奋地邀约 ${displayBuddyName} 一起追逐玩耍。`
-      : `A bouncy feather arced across the rug as ${displayUserName} invited ${displayBuddyName} to chase.`;
+      ? `圆滚滚的毛线球滚过地毯，${displayUserName} 兴奋地邀约 ${displayBuddyName} 一起扑球逗玩。`
+      : `A bouncy yarn ball rolled across the room as ${displayUserName} invited ${displayBuddyName} to chase.`;
   })();
 
   const handleAction = (action: RoomInteractionKey, source: "hotspot" | "toolbar" = "toolbar") => {
-    // Predict next voice clip key accurately for rainy lamp ON/OFF and sunny return
     let voiceKey: RoomVoiceKey | null = action;
     if (action === "rainy") {
       if (source === "hotspot") {
-        // Sunny -> Rainy Lamp ON ("rainy"); Rainy Lamp ON -> Lamp OFF ("rainy-off"); Rainy Lamp OFF -> Lamp ON ("rainy")
         voiceKey = isRainy && lampOn ? "rainy-off" : "rainy";
       } else {
-        // Toolbar: Sunny -> Rainy ("rainy"); Rainy -> Sunny (no rainy voice, quiet visual chime/dialogue)
         voiceKey = isRainy ? null : "rainy";
       }
     }
@@ -171,6 +261,7 @@ export function CozyLivingRoom({
       void petAudio.playInteraction(voiceKey, locale, {
         soundEnabled,
         speciesA: userPet.species,
+        speciesB: matchedBuddy.species,
         onSpeakerChange: setActiveSpeaker,
       });
     } else {
@@ -213,26 +304,84 @@ export function CozyLivingRoom({
         sh = iw / dstRatio;
         sy = (ih - sh) / 2;
       }
+      ctx.save();
+      if (needsTwilightGrade) {
+        ctx.filter = "brightness(0.54) contrast(1.12) saturate(0.72) hue-rotate(-14deg)";
+      } else if (needsRainyWarmGrade) {
+        ctx.filter = "brightness(0.72) contrast(1.06) saturate(0.84) hue-rotate(-6deg)";
+      }
       ctx.drawImage(backdropImg, sx, sy, sw, sh, 0, 0, exportW, exportH);
+      ctx.restore();
     } else {
-      ctx.fillStyle = isRainy ? "#2D3840" : "#F7F5EE";
+      ctx.fillStyle = isRainy ? "#242F3B" : "#F7F5EE";
       ctx.fillRect(0, 0, exportW, exportH);
     }
 
-    if (hasGuardian) {
-      const lx = exportW * 0.92;
-      const ly = exportH * 0.3;
-      const glow = ctx.createRadialGradient(lx, ly, 24, lx, ly, 260);
-      glow.addColorStop(0, "rgba(255, 212, 126, 0.42)");
+    if (hasDecor) {
+      const wash = ctx.createLinearGradient(0, 0, exportW * 0.72, exportH * 0.72);
+      wash.addColorStop(0, "rgba(255, 224, 152, 0.28)");
+      wash.addColorStop(0.5, "rgba(255, 228, 168, 0.10)");
+      wash.addColorStop(1, "rgba(255, 228, 168, 0)");
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, exportW, exportH);
+    }
+
+    if (showLampAura) {
+      const lx = exportW * 0.93;
+      const ly = exportH * 0.29;
+      const glow = ctx.createRadialGradient(lx, ly, 24, lx, ly, 280);
+      glow.addColorStop(0, hasGuardian ? "rgba(255, 212, 112, 0.58)" : "rgba(255, 206, 114, 0.40)");
       glow.addColorStop(1, "rgba(255, 212, 126, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(lx, ly, 260, 0, Math.PI * 2);
+      ctx.arc(lx, ly, 280, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Tasteful translucent postcard footer strip with dual dialogue
-    ctx.fillStyle = "rgba(24, 42, 34, 0.78)";
+    // $3 Paired Keepsake Badge rendered onto exported room postcard
+    if (hasDecor) {
+      const badgeW = 430;
+      const badgeH = 74;
+      const bx = exportW - badgeW - 44;
+      const by = exportH - 132 - badgeH - 22;
+      ctx.save();
+      drawRoundedRect(ctx, bx, by, badgeW, badgeH, 37);
+      ctx.fillStyle = "rgba(251, 247, 236, 0.94)";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#D99326";
+      ctx.stroke();
+
+      ctx.fillStyle = userPet.palette.primary;
+      ctx.beginPath();
+      ctx.arc(bx + 36, by + badgeH / 2, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = matchedBuddy.palette.primary;
+      ctx.beginPath();
+      ctx.arc(bx + 58, by + badgeH / 2, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#182A22";
+      ctx.font = "700 22px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(
+        `${displayUserName} ♥ ${displayBuddyName}`,
+        bx + 84,
+        by + 33,
+        badgeW - 104
+      );
+      ctx.fillStyle = "#8B5A12";
+      ctx.font = "600 17px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(
+        locale === "zh" ? "专属双宠印记" : "Paired Keepsake Badge",
+        bx + 84,
+        by + 57,
+        badgeW - 104
+      );
+      ctx.restore();
+    }
+
+    // Translucent postcard footer strip
+    ctx.fillStyle = "rgba(24, 42, 34, 0.80)";
     ctx.fillRect(0, exportH - 132, exportW, 132);
     ctx.fillStyle = "#FBFBF7";
     ctx.font = "700 30px 'Fraunces', Georgia, serif";
@@ -243,7 +392,7 @@ export function CozyLivingRoom({
       56,
       exportH - 76
     );
-    ctx.fillStyle = "rgba(251, 251, 247, 0.88)";
+    ctx.fillStyle = "rgba(251, 251, 247, 0.9)";
     ctx.font = "500 24px 'Plus Jakarta Sans', sans-serif";
     ctx.fillText(
       `${displayUserName}: "${dialogue.a[locale]}"   ${displayBuddyName}: "${dialogue.b[locale]}"`,
@@ -274,8 +423,8 @@ export function CozyLivingRoom({
           </h1>
           <p className="pane-subtitle">
             {locale === "zh"
-              ? `${displayUserName} 与同款伙伴 ${displayBuddyName} 正在客厅小憩，点击画面中的食盆、抱枕、落地暖灯或地毯即可互动。`
-              : `${displayUserName} and ${displayBuddyName} are relaxing together. Click the bowl, cushion, floor lamp, or rug to interact.`}
+              ? `${displayUserName} 与同款伙伴 ${displayBuddyName} 正在客厅相伴，点击画面中的食盆、毛线球、抱枕或落地暖灯即可互动。`
+              : `${displayUserName} and ${displayBuddyName} are hanging out together. Click the bowl, companions, cushion, or floor lamp to interact.`}
           </p>
         </div>
 
@@ -330,6 +479,16 @@ export function CozyLivingRoom({
           >
             {locale === "zh" ? "保存客厅明信片" : "Snap room postcard"}
           </button>
+
+          {onJumpToSupport && (
+            <button
+              type="button"
+              className="btn-secondary compact-btn room-support-shortcut"
+              onClick={onJumpToSupport}
+            >
+              {locale === "zh" ? "点亮装扮与守护 →" : "Unlock perks & care →"}
+            </button>
+          )}
         </div>
       </div>
 
@@ -339,16 +498,24 @@ export function CozyLivingRoom({
             lampOn ? "is-lamp-on" : "is-lamp-off"
           } ${hasDecor ? "has-sunbeam-decor" : ""} ${
             hasGuardian ? "has-guardian-halo" : ""
+          } ${needsTwilightGrade ? "is-twilight-graded" : ""} ${
+            needsRainyWarmGrade ? "is-rainy-action-graded" : ""
           } is-interaction-${activeInteraction}`}
           data-scene={roomScene}
+          data-pair={speciesPair}
+          data-fallback-preview={sceneMedia.isFallbackPreview ? "true" : "false"}
+          data-custom-upload={isCustomUpload ? "true" : "false"}
           data-interaction={activeInteraction}
           data-rainy={isRainy ? "true" : "false"}
           data-lamp-on={lampOn ? "true" : "false"}
+          data-has-paired-badge={hasDecor ? "true" : "false"}
+          data-has-lamp-aura={showLampAura ? "true" : "false"}
         >
-          {/* Full-bleed 16:9 native real-scene backdrop (zero pasted PNG props, zero bouncing photo circles) */}
+          {/* Full-bleed 16:9 native real-scene backdrop with smooth fade-in transition */}
           {MEDIA_ASSETS_ENABLED &&
             (prefersReduced || backdropVideoFailed || !sceneMedia.hasVideo || !sceneMedia.mp4Url ? (
               <img
+                key={`${roomScene}-${sceneMedia.posterUrl}`}
                 src={sceneMedia.posterUrl}
                 alt={
                   locale === "zh"
@@ -366,12 +533,12 @@ export function CozyLivingRoom({
                 width={sceneMedia.width}
                 height={sceneMedia.height}
                 fetchPriority="high"
-                className="room-backdrop-media"
+                className="room-backdrop-media is-fade-in"
               />
             ) : (
               <video
                 key={`${roomScene}-${sceneMedia.mp4Url}`}
-                className="room-backdrop-media"
+                className="room-backdrop-media is-fade-in"
                 width={sceneMedia.width}
                 height={sceneMedia.height}
                 poster={sceneMedia.posterUrl}
@@ -392,43 +559,124 @@ export function CozyLivingRoom({
               </video>
             ))}
 
-          {/* Native atmospheric lighting enhancements (pure CSS light, zero PNG贴片) */}
-          {hasDecor && !isRainy && <div className="room-sunbeam-wash" aria-hidden="true" />}
-          {lampOn && (isRainy || hasGuardian) && <div className="room-lamp-aura" aria-hidden="true" />}
+          {/* Rainy night atmospheric veil (keeps rainy actions dark & removes sunny glare on lamp-off) */}
+          {showRainStreakVeil && (
+            <div
+              className={`room-rain-veil ${needsTwilightGrade ? "is-dark-night" : "is-warm-rain"}`}
+              aria-hidden="true"
+            />
+          )}
 
-          {/* Transient interactive visual effects tied to the active interaction */}
-          {interactionCount > 0 && activeInteraction === "treat" && (
+          {/* $3 Golden Sunbeam Wash (clearly visible golden window shaft in sunny, warm hearth tint in rainy) */}
+          {hasDecor && (
+            <div
+              className={`room-sunbeam-wash ${isRainy ? "is-rainy-tint" : ""}`}
+              data-testid="room-sunbeam-wash"
+              aria-hidden="true"
+            />
+          )}
+
+          {/* $5 Guardian Floor Lamp Golden Aura — visible in BOTH sunny AND rainy modes! */}
+          {showLampAura && (
+            <div
+              className={`room-lamp-aura ${hasGuardian ? "is-guardian" : ""}`}
+              data-testid="room-lamp-aura"
+              aria-hidden="true"
+            />
+          )}
+
+          {/* Honest Showcase / Sample Preview Disclosure Badge (never pretends a golden retriever is a black cat) */}
+          {showShowcaseBadge && (
+            <div className="room-showcase-badge" data-testid="room-showcase-badge">
+              <span className="showcase-avatars" aria-hidden="true">
+                {userAvatarSrc ? (
+                  <img src={userAvatarSrc} alt="" className="showcase-avatar-img" />
+                ) : (
+                  <span
+                    className="showcase-avatar-dot"
+                    style={{ backgroundColor: userPet.palette.primary }}
+                  />
+                )}
+                {buddyAvatarSrc ? (
+                  <img src={buddyAvatarSrc} alt="" className="showcase-avatar-img" />
+                ) : (
+                  <span
+                    className="showcase-avatar-dot"
+                    style={{ backgroundColor: matchedBuddy.palette.primary }}
+                  />
+                )}
+              </span>
+              <span className="showcase-badge-text">{showcaseBadgeText}</span>
+            </div>
+          )}
+
+          {/* $3 Unlocked Paired Keepsake Badge rendered in Living Room DOM */}
+          {hasDecor && (
+            <div
+              className="room-paired-badge"
+              data-testid="room-paired-badge"
+              aria-label={
+                locale === "zh"
+                  ? `专属双宠印记：${displayUserName} 与 ${displayBuddyName}`
+                  : `Paired keepsake badge for ${displayUserName} and ${displayBuddyName}`
+              }
+            >
+              <span className="paired-badge-swatches" aria-hidden="true">
+                <span
+                  className="paired-badge-dot"
+                  style={{ backgroundColor: userPet.palette.primary }}
+                />
+                <span
+                  className="paired-badge-dot"
+                  style={{ backgroundColor: matchedBuddy.palette.primary }}
+                />
+              </span>
+              <span className="paired-badge-copy">
+                <strong>
+                  {displayUserName} ♥ {displayBuddyName}
+                </strong>
+                <span>{locale === "zh" ? "专属双宠印记" : "Paired Keepsake"}</span>
+              </span>
+            </div>
+          )}
+
+          {/* Transient interactive visual effects tied to active interaction */}
+          {interactionCount > 0 && !isActionSettled && activeInteraction === "treat" && (
             <div key={`treat-${interactionCount}`} className="room-fx-layer fx-treat" aria-hidden="true">
               <span className="fx-particle fx-p1">♥</span>
               <span className="fx-particle fx-p2">✦</span>
               <span className="fx-particle fx-p3">♥</span>
-              <span className="fx-particle fx-p4">•</span>
-              <span className="fx-particle fx-p5">•</span>
             </div>
           )}
 
-          {interactionCount > 0 && activeInteraction === "pat" && (
+          {interactionCount > 0 && !isActionSettled && activeInteraction === "pat" && (
             <div key={`pat-${interactionCount}`} className="room-fx-layer fx-pat" aria-hidden="true">
               <span className="pat-breath-halo" />
               <span className="fx-particle fx-zzz1">♡</span>
               <span className="fx-particle fx-zzz2">♡</span>
+              {sceneMedia.isPatFallback && (
+                <span className="pat-mood-pill" data-testid="room-pat-mood-pill">
+                  {locale === "zh" ? "轻抚安抚中 · 柔和呼吸微光" : "Gentle pat · Cozy rest glow"}
+                </span>
+              )}
             </div>
           )}
 
-          {interactionCount > 0 && activeInteraction === "play" && (
+          {interactionCount > 0 && !isActionSettled && activeInteraction === "play" && (
             <div key={`play-${interactionCount}`} className="room-fx-layer fx-play" aria-hidden="true">
-              <span className="play-feather-arc" />
+              <span className="play-yarn-arc" />
               <span className="fx-particle fx-spark1">✦</span>
               <span className="fx-particle fx-spark2">✦</span>
             </div>
           )}
 
-          {/* 4 True Interactive Scene Hotspots (native <button>, >=44px target, Tab/Enter/Space) */}
+          {/* 4 Center-Anchored Scene Hotspots (44x44px hit target, zero PPT boxes!) */}
           <div className="room-hotspots-layer">
-            {R5_ROOM_HOTSPOTS.map((spot) => {
+            {hotspots.map((spot) => {
               const isLamp = spot.id === "lamp";
               const isActive =
-                (isLamp && lampOn) || (!isLamp && interactionCount > 0 && activeInteraction === spot.action);
+                (isLamp && lampOn) ||
+                (!isLamp && interactionCount > 0 && !isActionSettled && activeInteraction === spot.action);
               const visibleLabel =
                 isLamp && isRainy
                   ? lampOn
@@ -453,12 +701,12 @@ export function CozyLivingRoom({
                 <button
                   key={spot.id}
                   type="button"
-                  className={`room-hotspot hotspot-${spot.id} ${isActive ? "is-active" : ""}`}
+                  className={`room-hotspot hotspot-${spot.id} ${
+                    spot.tooltipAlign === "left" ? "tooltip-left" : "tooltip-top"
+                  } ${isActive ? "is-active" : ""}`}
                   style={{
-                    left: `${spot.leftPct}%`,
-                    top: `${spot.topPct}%`,
-                    width: `${spot.widthPct}%`,
-                    height: `${spot.heightPct}%`,
+                    left: `${spot.cxPct}%`,
+                    top: `${spot.cyPct}%`,
                     zIndex: spot.zIndex,
                   }}
                   aria-label={accessibleLabel}
@@ -475,24 +723,37 @@ export function CozyLivingRoom({
           </div>
         </div>
 
-        {/* Dual Companion Dialogue Overlay (floats over upper-left wall on desktop, flows cleanly below stage on mobile) */}
+        {/* Dual Companion Dialogue Overlay with Pet Avatars & Clear Species Attribution */}
         <div
           className="room-dialogue-overlay"
           aria-live="polite"
           data-dialogue-scene={dialogueStateKey}
+          data-dialogue-pair={speciesPair}
           data-testid="room-dialogue-bubbles"
         >
           <div className={`dialogue-bubble is-speaker-a ${activeSpeaker === "a" ? "is-speaking" : ""}`}>
             <span className="speaker-name">
-              <span className="speaker-dot dot-coral" aria-hidden="true" />
-              {displayUserName}
+              {userAvatarSrc ? (
+                <img src={userAvatarSrc} alt="" aria-hidden="true" className="speaker-avatar" />
+              ) : (
+                <span className="speaker-dot dot-coral" aria-hidden="true" />
+              )}
+              <span className="speaker-title">{displayUserName}</span>
+              <span className="speaker-role-chip">{userSpeciesTag}</span>
+              {activeSpeaker === "a" && <span className="speaker-wave" aria-hidden="true" />}
             </span>
             <p className="speaker-line">{dialogue.a[locale]}</p>
           </div>
           <div className={`dialogue-bubble is-speaker-b ${activeSpeaker === "b" ? "is-speaking" : ""}`}>
             <span className="speaker-name">
-              <span className="speaker-dot dot-meadow" aria-hidden="true" />
-              {displayBuddyName}
+              {buddyAvatarSrc ? (
+                <img src={buddyAvatarSrc} alt="" aria-hidden="true" className="speaker-avatar" />
+              ) : (
+                <span className="speaker-dot dot-meadow" aria-hidden="true" />
+              )}
+              <span className="speaker-title">{displayBuddyName}</span>
+              <span className="speaker-role-chip">{buddySpeciesTag}</span>
+              {activeSpeaker === "b" && <span className="speaker-wave" aria-hidden="true" />}
             </span>
             <p className="speaker-line">{dialogue.b[locale]}</p>
           </div>
@@ -507,24 +768,30 @@ export function CozyLivingRoom({
           >
             <button
               type="button"
-              className={`room-tool-btn ${activeInteraction === "treat" && interactionCount > 0 ? "is-recent" : ""}`}
+              className={`room-tool-btn ${
+                activeInteraction === "treat" && interactionCount > 0 && !isActionSettled ? "is-recent" : ""
+              }`}
               onClick={() => handleAction("treat", "toolbar")}
             >
               {locale === "zh" ? "投喂小零食" : "Offer treat"}
             </button>
             <button
               type="button"
-              className={`room-tool-btn ${activeInteraction === "pat" && interactionCount > 0 ? "is-recent" : ""}`}
+              className={`room-tool-btn ${
+                activeInteraction === "pat" && interactionCount > 0 && !isActionSettled ? "is-recent" : ""
+              }`}
               onClick={() => handleAction("pat", "toolbar")}
             >
-              {locale === "zh" ? "轻抚午睡" : "Gentle pat"}
+              {locale === "zh" ? "轻抚安睡" : "Gentle pat"}
             </button>
             <button
               type="button"
-              className={`room-tool-btn ${activeInteraction === "play" && interactionCount > 0 ? "is-recent" : ""}`}
+              className={`room-tool-btn ${
+                activeInteraction === "play" && interactionCount > 0 && !isActionSettled ? "is-recent" : ""
+              }`}
               onClick={() => handleAction("play", "toolbar")}
             >
-              {locale === "zh" ? "毛孩逗玩" : "Play together"}
+              {locale === "zh" ? "毛线球逗玩" : "Roll yarn ball"}
             </button>
             <button
               type="button"

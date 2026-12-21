@@ -1,15 +1,33 @@
-import { R5_SFX_READY, R5_SFX_SLOTS, R5_VOICE_SLOTS, type SfxClipId } from "../data/mediaSlots";
-import type { BilingualText, Locale, RoomVoiceKey, Species } from "../types";
+import {
+  R5_SFX_READY,
+  R5_SFX_SLOTS,
+  resolveSpeciesPair,
+  resolveVoicePairUrls,
+  type SfxClipId,
+} from "../data/mediaSlots";
+import type { BilingualText, Locale, RoomVoiceKey, Species, SpeciesPair } from "../types";
 
-function selectSfxClip(scene: RoomVoiceKey, species: Species): SfxClipId {
+export function selectSfxClip(scene: RoomVoiceKey, pair: SpeciesPair, speciesA: Species): SfxClipId {
+  if (pair === "dog-dog") {
+    // Strictly dog SFX only — never cat meow or cat purr!
+    if (scene === "play") return "dog-bark-playful";
+    if (scene === "rainy") return "toy-chime";
+    return "dog-pant-happy";
+  }
+  if (pair === "cat-cat") {
+    if (scene === "treat") return "cat-meow-happy";
+    if (scene === "pat" || scene === "rainy-off") return "cat-purr";
+    return "toy-chime";
+  }
+  // cat-dog pair: follow the active initiator species
   if (scene === "treat") {
-    return species === "dog" ? "dog-pant-happy" : "cat-meow-happy";
+    return speciesA === "dog" ? "dog-pant-happy" : "cat-meow-happy";
   }
   if (scene === "pat" || scene === "rainy-off") {
-    return "cat-purr";
+    return speciesA === "dog" ? "dog-pant-happy" : "cat-purr";
   }
   if (scene === "play") {
-    return species === "dog" ? "dog-bark-playful" : "toy-chime";
+    return speciesA === "dog" ? "dog-bark-playful" : "toy-chime";
   }
   return "toy-chime";
 }
@@ -20,95 +38,288 @@ export interface DialoguePair {
   sfxLabel: BilingualText;
 }
 
+const IDLE_BY_PAIR: Record<SpeciesPair, DialoguePair> = {
+  "cat-cat": {
+    a: {
+      en: "Afternoon sun feels so warm across this cozy woven rug.",
+      zh: "午后阳光洒在编织地毯上暖洋洋的，真想伸个懒腰。",
+    },
+    b: {
+      en: "Tap the bowl, cushion, or floor lamp whenever you want to visit.",
+      zh: "随时点点食盆、抱枕或落地暖灯，我们来陪你玩呀。",
+    },
+    sfxLabel: { en: "Peaceful afternoon purr", zh: "宁静午后时光" },
+  },
+  "dog-dog": {
+    a: {
+      en: "This warm sunlit rug is the best spot for a happy afternoon.",
+      zh: "地毯上晒着太阳暖烘烘的，真是发呆的好地方。",
+    },
+    b: {
+      en: "Tap the treat bowl, cushion, or lamp whenever you want to play.",
+      zh: "随时点点食盆、软垫或落地灯，我俩陪你玩一会儿！",
+    },
+    sfxLabel: { en: "Sunny afternoon tail wags", zh: "惬意午后摇尾" },
+  },
+  "cat-dog": {
+    // a = Cat, b = Dog (swapped dynamically if userPet is Dog)
+    a: {
+      en: "Afternoon sun feels so warm here on the velvet cushion.",
+      zh: "午后阳光洒在绒布抱枕上暖洋洋的，真舒服呀。",
+    },
+    b: {
+      en: "Tap the treat bowl, companions, cushion, or lamp anytime.",
+      zh: "随时点点食盆、双毛孩、抱枕或落地灯，我们来陪你玩吧。",
+    },
+    sfxLabel: { en: "Peaceful afternoon ambience", zh: "宁静午后时光" },
+  },
+};
+
+const SUNNY_RETURN_BY_PAIR: Record<SpeciesPair, DialoguePair> = {
+  "cat-cat": {
+    a: {
+      en: "The rain cleared up, and afternoon sunshine is back!",
+      zh: "雨停啦，午后阳光又洒进客厅来喽！",
+    },
+    b: {
+      en: "Let's stretch our paws on the sunny cushion again!",
+      zh: "太好了，我们再去暖暖的抱枕上晒太阳吧！",
+    },
+    sfxLabel: { en: "Sunny chime", zh: "晴朗轻响" },
+  },
+  "dog-dog": {
+    a: {
+      en: "The rain cleared up, and afternoon sunshine is back!",
+      zh: "雨停啦，午后的阳光又照满客厅喽！",
+    },
+    b: {
+      en: "Woof, let's stretch out on the warm woven rug again!",
+      zh: "汪！太好了，再去暖洋洋的地毯上打滚晒太阳吧！",
+    },
+    sfxLabel: { en: "Sunny chime", zh: "晴朗轻响" },
+  },
+  "cat-dog": {
+    a: {
+      en: "The rain cleared up, and warm window sun is back!",
+      zh: "雨停啦，窗外的暖阳又照进客厅来喽！",
+    },
+    b: {
+      en: "Let's stretch out on the sunny woven rug again!",
+      zh: "太好了，我们再去暖暖的地毯上晒晒太阳吧！",
+    },
+    sfxLabel: { en: "Sunny chime", zh: "晴朗轻响" },
+  },
+};
+
 /**
- * Verbatim bilingual scripts matching the pre-generated local edge-tts MP3 packs
- * under `web/public/media/voice/{zh,en}/`.
+ * Verbatim bilingual scripts matching pre-generated local edge-tts MP3 packs
+ * under `web/public/media/voice/{zh,en}/{cc,dd,cd}/`.
+ * Note: For `cat-dog`, `a` is written for the Cat and `b` for the Dog; `getRoomDialogue`
+ * automatically maps each line to the matching species side!
  */
-export const IDLE_DIALOGUE: DialoguePair = {
-  a: {
-    en: "The afternoon sun feels so warm on this rug.",
-    zh: "午后的阳光照在地毯上暖洋洋的，真舒服呀。",
+export const PET_DIALOGUES_BY_PAIR: Record<SpeciesPair, Record<RoomVoiceKey, DialoguePair>> = {
+  "cat-cat": {
+    treat: {
+      a: {
+        en: "Ooh, crispy dried fish treats! Can I nibble the first bite?",
+        zh: "喵呜，好香的小鱼干呀！让我先尝第一口！",
+      },
+      b: {
+        en: "Save a crunchy fish bite for me—my whiskers are twitching!",
+        zh: "太香啦，记得给我留一条小鱼干，胡须都翘起来啦！",
+      },
+      sfxLabel: { en: "Happy meow & crunch", zh: "开心轻喵与嚼小鱼干" },
+    },
+    pat: {
+      a: {
+        en: "Purr, purr... gentle chin scratches feel like pure sunshine.",
+        zh: "呼噜呼噜，轻挠下巴也太舒服啦，眼睛都要眯起来了。",
+      },
+      b: {
+        en: "Now I'm purring too. Let's curl into two warm loaves.",
+        zh: "我也跟着呼噜起来啦，一起蜷成两只暖暖的小面包吧。",
+      },
+      sfxLabel: { en: "Soft double purr", zh: "温柔双猫呼噜声" },
+    },
+    play: {
+      a: {
+        en: "Look at that rolling yarn ball! Come bat it with me!",
+        zh: "圆滚滚的毛线球滚过来啦，快来一起扑它呀！",
+      },
+      b: {
+        en: "Hehe, right behind you! Watch my soft-paw yarn pounce!",
+        zh: "嘻嘻我来啦，看我一个轻巧飞扑抱住毛线球！",
+      },
+      sfxLabel: { en: "Playful yarn ball chime", zh: "欢快毛线球逗玩声" },
+    },
+    rainy: {
+      a: {
+        en: "Listen to the gentle rain tapping on the window glass.",
+        zh: "听，窗外下起温柔的小雨了，滴答滴答真好听。",
+      },
+      b: {
+        en: "The warm lamp is glowing softly. Curl up right beside me.",
+        zh: "落地暖灯亮起来啦，蜷到我身边来一起听雨吧。",
+      },
+      sfxLabel: { en: "Warm lamp click & rain chime", zh: "暖灯轻响与雨滴声" },
+    },
+    "rainy-off": {
+      a: {
+        en: "Lamp off now, and the twilight rain sounds so peaceful.",
+        zh: "暖灯关上啦，蓝调雨夜里只有轻轻的雨声。",
+      },
+      b: {
+        en: "Goodnight. Let's purr softly and drift off to sleep.",
+        zh: "晚安呀，一起轻轻呼噜着听雨入梦吧。",
+      },
+      sfxLabel: { en: "Quiet twilight purr", zh: "静谧雨夜呼噜声" },
+    },
   },
-  b: {
-    en: "Tap the bowl, cushion, or floor lamp whenever you want to hang out.",
-    zh: "随时点点食盆、抱枕或落地灯，我们来陪你玩一会儿吧。",
+  "dog-dog": {
+    treat: {
+      a: {
+        en: "Ooh, crunchy jerky bites! Can I have the first bone biscuit?",
+        zh: "哇，香喷喷的肉干和小骨头饼干，我先尝一口！",
+      },
+      b: {
+        en: "Save a meaty chew for me—my tail won't stop wagging!",
+        zh: "太香啦，快给我留一块肉干，尾巴都要摇成风扇了！",
+      },
+      sfxLabel: { en: "Happy pant & biscuit crunch", zh: "开心轻喘与嚼肉干声" },
+    },
+    pat: {
+      a: {
+        en: "Mmm, gentle ear rubs feel amazing—happy little sigh.",
+        zh: "唔，轻轻挠耳朵和下巴好舒服呀，开心得轻轻喘气。",
+      },
+      b: {
+        en: "I'm getting sleepy too. Let's curl up right side by side.",
+        zh: "我也舒服得想打盹了，咱俩挨在一起安心睡会儿吧。",
+      },
+      sfxLabel: { en: "Content sigh & ear rub", zh: "满足轻喘与安抚声" },
+    },
+    play: {
+      a: {
+        en: "That bouncy yarn ball is rolling away! Race you to it!",
+        zh: "毛线球滚起来啦！汪，看谁先扑到它！",
+      },
+      b: {
+        en: "Woof, right behind you! Watch me nudge the yarn ball!",
+        zh: "哈哈我紧跟在后头，看我用鼻子顶住毛线球！",
+      },
+      sfxLabel: { en: "Playful bark & yarn chase", zh: "轻汪与毛线球追逐声" },
+    },
+    rainy: {
+      a: {
+        en: "Soft rain is tapping the window—time to snuggle in warm.",
+        zh: "窗外下起淅淅沥沥的小雨啦，刚好一起窝着取暖。",
+      },
+      b: {
+        en: "The warm floor lamp is glowing now. Stay close, buddy.",
+        zh: "落地暖灯亮起来啦，靠着我别怕，雨夜也很安心。",
+      },
+      sfxLabel: { en: "Warm lamp click & soft rain", zh: "暖灯轻响与雨滴声" },
+    },
+    "rainy-off": {
+      a: {
+        en: "Lights out now, and the evening rain sounds so calm.",
+        zh: "灯关上啦，听着窗外轻轻的雨声真安静。",
+      },
+      b: {
+        en: "Goodnight, pal. Let's rest right here until sunrise.",
+        zh: "晚安好伙伴，一起趴着听雨慢慢睡吧。",
+      },
+      sfxLabel: { en: "Quiet twilight sigh", zh: "静谧雨夜安睡声" },
+    },
   },
-  sfxLabel: { en: "Peaceful afternoon ambience", zh: "宁静午后时光" },
+  "cat-dog": {
+    treat: {
+      a: {
+        en: "Ooh, crispy fish bites in the bowl—first nibble!",
+        zh: "喵，食盆里有香喷喷的小鱼干，我先尝一口！",
+      },
+      b: {
+        en: "And crunchy jerky treats for me! Best snack time ever!",
+        zh: "汪，这边还有我的脆脆肉干！一起分享最开心啦！",
+      },
+      sfxLabel: { en: "Happy snack sharing", zh: "猫狗分享零食声" },
+    },
+    pat: {
+      a: {
+        en: "Purr... gentle chin scratches make me so cozy and sleepy.",
+        zh: "呼噜呼噜，轻挠下巴舒服得眼睛都要眯上啦。",
+      },
+      b: {
+        en: "Mmm, soft ear rubs feel amazing—let's nap together.",
+        zh: "唔，挠耳朵也太享受了，咱俩靠着一起打个盹吧。",
+      },
+      sfxLabel: { en: "Cozy purr & warm sigh", zh: "温柔安抚与小憩声" },
+    },
+    play: {
+      a: {
+        en: "Look at that rolling yarn ball! Watch my quick paw swipe!",
+        zh: "毛线球滚过来啦，看我一巴掌拍住它！",
+      },
+      b: {
+        en: "Woof, roll the yarn ball over here—let's chase it together!",
+        zh: "汪哈哈，把毛线球拨过来，咱俩一起追着玩！",
+      },
+      sfxLabel: { en: "Playful yarn ball chase", zh: "猫狗追逐毛线球声" },
+    },
+    rainy: {
+      a: {
+        en: "Raindrops are tapping the window—good thing we're warm inside.",
+        zh: "雨滴敲在玻璃上滴答响，还是客厅里最暖和呀。",
+      },
+      b: {
+        en: "The warm floor lamp is glowing now. Lean right against me.",
+        zh: "落地暖灯亮起来啦，靠在我身旁听雨最安心。",
+      },
+      sfxLabel: { en: "Warm lamp click & rain chime", zh: "暖灯轻响与雨滴声" },
+    },
+    "rainy-off": {
+      a: {
+        en: "Lights out—curling up in the quiet rain feels so calm.",
+        zh: "关灯啦，安静的雨夜里蜷成一团好踏实。",
+      },
+      b: {
+        en: "Goodnight, little friend. Sweet dreams in the gentle rain.",
+        zh: "晚安小伙伴，听着温柔雨声睡个好觉吧。",
+      },
+      sfxLabel: { en: "Quiet twilight rest", zh: "静谧雨夜安睡声" },
+    },
+  },
 };
 
-export const SUNNY_RETURN_DIALOGUE: DialoguePair = {
-  a: {
-    en: "The rain cleared up, and the afternoon sun is back!",
-    zh: "雨停啦，午后阳光又洒进客厅来喽！",
-  },
-  b: {
-    en: "Let's stretch out on the sunny rug again!",
-    zh: "太好了，我们再去地毯上晒晒太阳吧！",
-  },
-  sfxLabel: { en: "Sunny chime", zh: "晴朗轻响" },
-};
+export function getRoomDialogue(
+  stateKey: "idle" | "sunny-return" | RoomVoiceKey,
+  speciesA: Species,
+  speciesB: Species
+): DialoguePair {
+  const pair = resolveSpeciesPair(speciesA, speciesB);
+  const raw =
+    stateKey === "idle"
+      ? IDLE_BY_PAIR[pair]
+      : stateKey === "sunny-return"
+      ? SUNNY_RETURN_BY_PAIR[pair]
+      : PET_DIALOGUES_BY_PAIR[pair][stateKey];
 
-export const PET_DIALOGUES: Record<RoomVoiceKey, DialoguePair> = {
-  treat: {
-    a: {
-      en: "Ooh, yummy treats! Can I have the first bite?",
-      zh: "好香呀，我要先尝一口小鱼干！",
-    },
-    b: {
-      en: "So crunchy and good! Save a piece for me too!",
-      zh: "哇真好吃，记得给我留一块哦！",
-    },
-    sfxLabel: { en: "Happy chirp & crunch", zh: "开心小叫与嚼零食声" },
-  },
-  pat: {
-    a: {
-      en: "Mmm, gentle chin scratches feel so cozy.",
-      zh: "呼噜呼噜，摸下巴也太舒服啦。",
-    },
-    b: {
-      en: "Now I am getting sleepy too. Let us curl up for a nap.",
-      zh: "我也好困呀，一起窝着打个盹吧。",
-    },
-    sfxLabel: { en: "Soft purr & sigh", zh: "温柔呼噜声" },
-  },
-  play: {
-    a: {
-      en: "Look at that bouncy feather! Come chase it with me!",
-      zh: "羽毛飘起来啦，快来一起追呀！",
-    },
-    b: {
-      en: "Haha, I am right behind you! Watch this pounce!",
-      zh: "哈哈好呀，看我一个飞扑接住它！",
-    },
-    sfxLabel: { en: "Playful trill & bounce", zh: "雀跃追逐声" },
-  },
-  rainy: {
-    a: {
-      en: "Listen to the soft rain tapping on the window.",
-      zh: "窗外下起小雨了，滴答滴答真好听。",
-    },
-    b: {
-      en: "The warm lamp is glowing now. Stay snug, I am right here.",
-      zh: "暖灯亮起来啦，别怕，我一直陪着你。",
-    },
-    sfxLabel: { en: "Warm lamp click & rain chime", zh: "暖灯轻响与雨滴声" },
-  },
-  "rainy-off": {
-    a: {
-      en: "Lights out now, and the rain outside sounds so peaceful.",
-      zh: "灯关上啦，窗外的雨声听起来好安静。",
-    },
-    b: {
-      en: "Goodnight. Let's listen to the rain and drift off to sleep.",
-      zh: "晚安呀，窝在一起听着雨声慢慢睡吧。",
-    },
-    sfxLabel: { en: "Quiet twilight purr", zh: "静谧雨夜呼噜声" },
-  },
-};
+  // For cat-dog, raw.a is always the Cat line and raw.b is always the Dog line.
+  // If Speaker A (user's pet) is a Dog and Speaker B is a Cat, swap so each pet speaks its own species line!
+  if (pair === "cat-dog" && speciesA === "dog" && speciesB === "cat") {
+    return {
+      a: raw.b,
+      b: raw.a,
+      sfxLabel: raw.sfxLabel,
+    };
+  }
+  return raw;
+}
 
 export interface PlayInteractionOptions {
   soundEnabled: boolean;
   speciesA?: Species;
+  speciesB?: Species;
   onSpeakerChange?: (speaker: "a" | "b" | null) => void;
 }
 
@@ -194,10 +405,6 @@ class PetAudioEngine {
     }
   }
 
-  /**
-   * Gentle, low-volume synthesized pet sound cue used when optional `/media/sfx/*.mp3`
-   * assets are not yet present (guarantees zero 404 network errors).
-   */
   private playSynthSfx(
     scene: RoomVoiceKey,
     species: Species,
@@ -215,84 +422,21 @@ class PetAudioEngine {
       master.connect(ctx.destination);
       this.activeNodes.push(master);
 
-      if (scene === "treat") {
-        // Playful two-note chirp (higher for cat, warmer for dog)
-        const base = species === "cat" ? 560 : 340;
-        const osc = ctx.createOscillator();
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(base, now);
-        osc.frequency.exponentialRampToValueAtTime(base * 1.38, now + 0.11);
-        osc.frequency.exponentialRampToValueAtTime(base * 1.15, now + 0.24);
-        master.gain.linearRampToValueAtTime(0.08, now + 0.03);
-        master.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
-        osc.connect(master);
-        osc.start(now);
-        osc.stop(now + 0.28);
-        this.activeNodes.push(osc);
-        return this.wait(280, token);
-      }
-
-      if (scene === "pat") {
-        // Soft warm purr / content hum
-        const osc = ctx.createOscillator();
-        const lfo = ctx.createOscillator();
-        const lfoGain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(species === "cat" ? 118 : 96, now);
-        lfo.frequency.setValueAtTime(22, now);
-        lfoGain.gain.setValueAtTime(0.025, now);
-        lfo.connect(lfoGain);
-        lfoGain.connect(master.gain);
-        master.gain.linearRampToValueAtTime(0.06, now + 0.08);
-        master.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
-        osc.connect(master);
-        osc.start(now);
-        lfo.start(now);
-        osc.stop(now + 0.38);
-        lfo.stop(now + 0.38);
-        this.activeNodes.push(osc, lfo, lfoGain);
-        return this.wait(360, token);
-      }
-
-      if (scene === "play") {
-        // Bouncy rising trill
-        const notes = species === "cat" ? [523, 659, 784] : [330, 440, 523];
-        notes.forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          const g = ctx.createGain();
-          const t0 = now + idx * 0.075;
-          osc.type = "sine";
-          osc.frequency.setValueAtTime(freq, t0);
-          g.gain.setValueAtTime(0.001, t0);
-          g.gain.linearRampToValueAtTime(0.07, t0 + 0.02);
-          g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.1);
-          osc.connect(g);
-          g.connect(ctx.destination);
-          osc.start(t0);
-          osc.stop(t0 + 0.11);
-          this.activeNodes.push(osc, g);
-        });
-        return this.wait(270, token);
-      }
-
-      // Rainy evening warm lamp click + soft chime
-      const notes = [440, 554.37];
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        const t0 = now + idx * 0.11;
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, t0);
-        g.gain.setValueAtTime(0.001, t0);
-        g.gain.linearRampToValueAtTime(0.055, t0 + 0.025);
-        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
-        osc.connect(g);
-        g.connect(ctx.destination);
-        osc.start(t0);
-        osc.stop(t0 + 0.26);
-        this.activeNodes.push(osc, g);
-      });
-      return this.wait(310, token);
+      const base = species === "cat" ? 560 : 340;
+      const osc = ctx.createOscillator();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(base, now);
+      osc.frequency.exponentialRampToValueAtTime(
+        scene === "pat" ? base * 0.85 : base * 1.32,
+        now + 0.16
+      );
+      master.gain.linearRampToValueAtTime(0.07, now + 0.03);
+      master.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.connect(master);
+      osc.start(now);
+      osc.stop(now + 0.26);
+      this.activeNodes.push(osc);
+      return this.wait(260, token);
     } catch {
       return this.wait(120, token);
     }
@@ -331,15 +475,18 @@ class PetAudioEngine {
       this.activeTimerIds.push(safetyTimer);
 
       audio.addEventListener("ended", () => finish(true), { once: true });
-      audio.addEventListener("error", () => {
-        const id = window.setTimeout(() => finish(true), fallbackDurationMs);
-        this.activeTimerIds.push(id);
-      }, { once: true });
+      audio.addEventListener(
+        "error",
+        () => {
+          const id = window.setTimeout(() => finish(true), fallbackDurationMs);
+          this.activeTimerIds.push(id);
+        },
+        { once: true }
+      );
 
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === "function") {
         playPromise.catch(() => {
-          // Graceful fallback if browser autoplay policy or headless mute blocks audio.play()
           const id = window.setTimeout(() => finish(true), fallbackDurationMs);
           this.activeTimerIds.push(id);
         });
@@ -347,13 +494,6 @@ class PetAudioEngine {
     });
   }
 
-  /**
-   * Plays an interaction sequence:
-   * 1. Interrupts any previous interaction cleanly (rapid clicks never overlap).
-   * 2. If `soundEnabled` is true: plays optional SFX (real MP3 when ready, gentle WebAudio cue otherwise),
-   *    then plays pre-generated dual-voice clips A -> B synced with `onSpeakerChange`.
-   * 3. If `soundEnabled` is false (default): keeps silent and paces bubble highlights cleanly A -> B.
-   */
   public async playInteraction(
     scene: RoomVoiceKey,
     locale: Locale,
@@ -361,7 +501,8 @@ class PetAudioEngine {
   ): Promise<void> {
     this.stopAll();
     const token = this.playToken;
-    const { soundEnabled, speciesA = "cat", onSpeakerChange } = options;
+    const { soundEnabled, speciesA = "cat", speciesB = "cat", onSpeakerChange } = options;
+    const pair = resolveSpeciesPair(speciesA, speciesB);
 
     if (!soundEnabled) {
       onSpeakerChange?.("a");
@@ -374,9 +515,9 @@ class PetAudioEngine {
       return;
     }
 
-    // 1. Real CC0 pet SFX cue (falls back to gentle WebAudio cue if disabled/unavailable)
+    // 1. Species-accurate CC0 pet SFX cue
     if (R5_SFX_READY) {
-      const sfxId = selectSfxClip(scene, speciesA);
+      const sfxId = selectSfxClip(scene, pair, speciesA);
       const okSfx = await this.playUrlClip(R5_SFX_SLOTS[sfxId], token, 800, 0.52);
       if (!okSfx) return;
     } else {
@@ -384,19 +525,21 @@ class PetAudioEngine {
       if (!okSfx) return;
     }
 
-    // 2. Speaker A pre-generated voice clip
-    const voicePair = R5_VOICE_SLOTS[locale][scene];
+    // 2. Species-pair voice clips (swap cat/dog clips when userPet is Dog and buddy is Cat)
+    const rawVoice = resolveVoicePairUrls(locale, scene, pair);
+    const swapRoles = pair === "cat-dog" && speciesA === "dog" && speciesB === "cat";
+    const clipA = swapRoles ? rawVoice.b : rawVoice.a;
+    const clipB = swapRoles ? rawVoice.a : rawVoice.b;
+
     onSpeakerChange?.("a");
-    const okA = await this.playUrlClip(voicePair.a, token, 1800);
+    const okA = await this.playUrlClip(clipA, token, 1800);
     if (!okA) return;
 
-    // Brief conversational pause between Speaker A and Speaker B
     const okGap = await this.wait(140, token);
     if (!okGap) return;
 
-    // 3. Speaker B pre-generated voice clip
     onSpeakerChange?.("b");
-    const okB = await this.playUrlClip(voicePair.b, token, 1900);
+    const okB = await this.playUrlClip(clipB, token, 1900);
     if (!okB) return;
 
     onSpeakerChange?.(null);

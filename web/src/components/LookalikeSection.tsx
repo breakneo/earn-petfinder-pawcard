@@ -5,7 +5,9 @@ interface LookalikeSectionProps {
   matches: MatchedShelterBuddy[];
   selectedBuddyId: string;
   extraFundingByBuddy: Record<string, number>;
+  allowCrossSpecies: boolean;
   locale: Locale;
+  onToggleCrossSpecies: () => void;
   onSelectBuddy: (id: string) => void;
   onJumpToSupport: () => void;
   onJumpToRoom: () => void;
@@ -15,7 +17,9 @@ export function LookalikeSection({
   matches,
   selectedBuddyId,
   extraFundingByBuddy,
+  allowCrossSpecies,
   locale,
+  onToggleCrossSpecies,
   onSelectBuddy,
   onJumpToSupport,
   onJumpToRoom,
@@ -52,32 +56,62 @@ export function LookalikeSection({
           </h1>
           <p className="pane-subtitle">
             {locale === "zh"
-              ? "根据毛色与性格相近度，优先把大龄、深色毛发或等待更久的小伙伴带到你眼前。"
-              : "Matched by coat warmth and personality, giving extra visibility to senior and dark-coated pets who wait longest."}
+              ? "默认严格按同物种、毛色与性格优先匹配，把大龄、深色毛发或等待更久的小伙伴带到你眼前。"
+              : "Same-species priority by default, matching coat warmth and temperament to spotlight senior and long-stay shelter companions."}
           </p>
         </div>
 
-        <div
-          className="segmented-control compact"
-          role="radiogroup"
-          aria-label={locale === "zh" ? "最契合的收容所小伙伴" : "Top shelter matches"}
-        >
-          {topThree.map((m) => {
-            const isSelected = m.buddy.id === buddy.id;
-            return (
-              <button
-                key={m.buddy.id}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                className={`segment-item ${isSelected ? "is-active" : ""}`}
-                onClick={() => onSelectBuddy(m.buddy.id)}
-              >
-                {locale === "zh" ? m.buddy.nameZh : m.buddy.name} ·{" "}
-                <span className="tabular-num">{Math.round(m.matchScore * 100)}%</span>
-              </button>
-            );
-          })}
+        <div className="lookalike-header-controls">
+          <button
+            type="button"
+            className={`cross-species-btn ${allowCrossSpecies ? "is-on" : ""}`}
+            aria-pressed={allowCrossSpecies}
+            data-testid="cross-species-toggle"
+            onClick={onToggleCrossSpecies}
+          >
+            <span className="cross-species-dot" aria-hidden="true" />
+            {locale === "zh"
+              ? allowCrossSpecies
+                ? "跨物种找伴：已开启"
+                : "跨物种找伴：关"
+              : allowCrossSpecies
+              ? "Cross-species: On"
+              : "Same species only"}
+          </button>
+
+          <div
+            className="segmented-control compact"
+            role="radiogroup"
+            aria-label={locale === "zh" ? "最契合的收容所小伙伴" : "Top shelter matches"}
+          >
+            {topThree.map((m) => {
+              const isSelected = m.buddy.id === buddy.id;
+              const spTag =
+                m.buddy.species === "cat"
+                  ? locale === "zh"
+                    ? "猫"
+                    : "Cat"
+                  : locale === "zh"
+                  ? "狗"
+                  : "Dog";
+              return (
+                <button
+                  key={m.buddy.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  data-buddy-id={m.buddy.id}
+                  data-buddy-species={m.buddy.species}
+                  className={`segment-item ${isSelected ? "is-active" : ""}`}
+                  onClick={() => onSelectBuddy(m.buddy.id)}
+                >
+                  {locale === "zh" ? m.buddy.nameZh : m.buddy.name}
+                  <span className="chip-species-tag">{spTag}</span>
+                  <span className="tabular-num">{Math.round(m.matchScore * 100)}%</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -151,8 +185,8 @@ export function LookalikeSection({
           <div className="lookalike-room-link">
             <button type="button" className="btn-secondary" onClick={onJumpToRoom}>
               {locale === "zh"
-                ? `去迷你云客厅陪 ${buddy.nameZh} 玩一会儿`
-                : `Visit ${buddy.name} in the Living Room`}
+                ? `去迷你云客厅陪 ${buddy.nameZh} 玩一会儿 →`
+                : `Visit ${buddy.name} in the Living Room →`}
             </button>
           </div>
         </div>

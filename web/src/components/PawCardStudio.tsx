@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { PET_PRESETS } from "../data/companions";
+import { PET_MEDIA_SLOTS } from "../data/mediaSlots";
 import type {
   Locale,
   MatchedShelterBuddy,
@@ -27,6 +28,9 @@ interface PawCardStudioProps {
   onChangePhotoFrameStyle: (style: PhotoFrameStyle) => void;
   onRestorePresetPhoto: () => void;
   onExportPng: () => void;
+  onJumpToLookalikes: () => void;
+  onJumpToRoom: () => void;
+  onJumpToSupport: () => void;
 }
 
 export function PawCardStudio({
@@ -45,6 +49,9 @@ export function PawCardStudio({
   onChangePhotoFrameStyle,
   onRestorePresetPhoto,
   onExportPng,
+  onJumpToLookalikes,
+  onJumpToRoom,
+  onJumpToSupport,
 }: PawCardStudioProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -54,34 +61,68 @@ export function PawCardStudio({
     onUploadPhoto(files[0]);
   };
 
+  const buddyDisplayName = topMatch
+    ? locale === "zh"
+      ? topMatch.buddy.nameZh
+      : topMatch.buddy.name
+    : "";
+  const buddyThumb = topMatch ? PET_MEDIA_SLOTS[topMatch.buddy.id]?.portraitUrl : null;
+  const buddyMatchPct = topMatch ? Math.round(topMatch.matchScore * 100) : 0;
+
   return (
     <section id="studio" className="studio-pane" aria-labelledby="studio-heading">
-      <div className="pane-header">
-        <div>
+      <div className="pane-header studio-hero-head">
+        <div className="studio-hero-copy">
           <h1 id="studio-heading" className="pane-title">
             {locale === "zh"
-              ? "把你家毛孩做成活体藏卡"
-              : "Craft a living pet keepsake card"}
+              ? "1 张照片做成活体纪念卡，让等待最久的流浪伙伴被看见"
+              : "1 photo → a living keepsake → spotlighting shelter pets waiting longest"}
           </h1>
           <p className="pane-subtitle">
             {locale === "zh"
-              ? "照片仅留在浏览器本地处理，零上传。调一调性格滑块，即刻更新你的写实藏卡与寻亲缘分。"
-              : "Drop any local pet photo or pick a studio companion. Everything stays privately on your device."}
+              ? "全程在浏览器本地提取毛色与性格，照片零上传，立刻为你匹配最需要关注的同款待领养伙伴。"
+              : "Your pet's coat and personality stay privately on your device while pairing with a long-stay shelter lookalike."}
           </p>
         </div>
+
+        {/* 3-Step Mission Journey Bar connecting all 4 tabs */}
+        <nav
+          className="mission-journey-bar"
+          aria-label={locale === "zh" ? "体验流程引导" : "PawCard journey"}
+        >
+          <span className="journey-step is-current">
+            {locale === "zh" ? "1. 活体藏卡" : "1. Living Card"}
+          </span>
+          <span className="journey-arrow" aria-hidden="true">
+            →
+          </span>
+          <button type="button" className="journey-step is-link" onClick={onJumpToLookalikes}>
+            {locale === "zh" ? "2. 寻亲同款" : "2. Shelter Twin"}
+          </button>
+          <span className="journey-arrow" aria-hidden="true">
+            →
+          </span>
+          <button type="button" className="journey-step is-link" onClick={onJumpToRoom}>
+            {locale === "zh" ? "3. 云客厅" : "3. Cozy Room"}
+          </button>
+          <span className="journey-arrow" aria-hidden="true">
+            →
+          </span>
+          <button type="button" className="journey-step is-link" onClick={onJumpToSupport}>
+            {locale === "zh" ? "4. 守护支持" : "4. Care Perks"}
+          </button>
+        </nav>
       </div>
 
       <div className="studio-grid">
-        {/* Left: Live Collectible Card + Single Primary CTA */}
+        {/* Left: Live Collectible Card + Guided Next-Step Actions */}
         <div className="studio-card-col">
           <LivePetCard
             pet={pet}
             locale={locale}
             unlockedTiers={unlockedTiers}
             photoFrameStyle={photoFrameStyle}
-            matchedBuddyName={
-              topMatch ? (locale === "zh" ? topMatch.buddy.nameZh : topMatch.buddy.name) : undefined
-            }
+            matchedBuddyName={buddyDisplayName || undefined}
           />
           {(pet.photoDataUrl || pet.videoObjectUrl) && (
             <div
@@ -122,14 +163,35 @@ export function PawCardStudio({
               </button>
             </div>
           )}
+
           <div className="card-action-bar">
-            <button type="button" className="btn-primary" onClick={onExportPng}>
-              {locale === "zh" ? "保存高清纪念卡" : "Save PNG keepsake card"}
+            <button
+              type="button"
+              className="btn-primary studio-next-btn"
+              data-testid="studio-next-lookalikes"
+              onClick={onJumpToLookalikes}
+            >
+              {locale === "zh"
+                ? `下一步：寻找同款流浪伙伴 ${buddyDisplayName} →`
+                : `Next: Meet shelter twin ${buddyDisplayName} →`}
             </button>
+            <div className="card-secondary-actions">
+              <button type="button" className="btn-secondary compact-btn" onClick={onExportPng}>
+                {locale === "zh" ? "保存高清纪念卡" : "Save PNG card"}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary compact-btn"
+                data-testid="studio-jump-room"
+                onClick={onJumpToRoom}
+              >
+                {locale === "zh" ? "进入迷你云客厅 →" : "Enter Cozy Room →"}
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Right: Studio Controls */}
+        {/* Right: Studio Controls + Live Matched Shelter Twin Hook */}
         <div className="studio-controls-col">
           {/* Quick Presets Segmented Control (4-across on desktop) */}
           <div className="control-block">
@@ -257,7 +319,7 @@ export function PawCardStudio({
             </div>
           </div>
 
-          {/* 3 Personality Sliders (compact 3-col grid on desktop) */}
+          {/* 3 Personality Sliders */}
           <div className="control-block">
             <span className="control-label">
               {locale === "zh"
@@ -309,6 +371,42 @@ export function PawCardStudio({
               ))}
             </ul>
           </div>
+
+          {/* Inline Matched Shelter Twin Spotlight (gives Screen 1 unmistakable shelter mission & fills tall screens cleanly) */}
+          {topMatch && (
+            <div className="studio-twin-spotlight" data-testid="studio-twin-spotlight">
+              {buddyThumb && (
+                <img
+                  src={buddyThumb}
+                  alt={locale === "zh" ? `${buddyDisplayName} 的头像` : `${buddyDisplayName} portrait`}
+                  className="twin-spotlight-thumb"
+                />
+              )}
+              <div className="twin-spotlight-copy">
+                <p className="twin-spotlight-eyebrow">
+                  {locale === "zh"
+                    ? `同款待领养伙伴 · 契合度 ${buddyMatchPct}%`
+                    : `Matched shelter twin · ${buddyMatchPct}% match`}
+                </p>
+                <p className="twin-spotlight-title">
+                  <strong>{buddyDisplayName}</strong>
+                  <span>
+                    {" · "}
+                    {locale === "zh"
+                      ? `${topMatch.buddy.coatNoteZh} · 已等待 ${topMatch.buddy.waitDays} 天`
+                      : `${topMatch.buddy.coatNoteEn} · Waiting ${topMatch.buddy.waitDays} days`}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary compact-btn"
+                onClick={onJumpToLookalikes}
+              >
+                {locale === "zh" ? "看看它的故事 →" : "View story →"}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </section>

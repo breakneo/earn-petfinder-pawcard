@@ -247,10 +247,52 @@ export async function analyzeLocalPetPhoto(
       compPixels[i * 3 + 2] = rawPixels[idx + 2] * alpha + WARM_PAPER_RGB[2] * (1 - alpha);
     }
 
-    let sumR = 0;
-    let sumG = 0;
-    let sumB = 0;
-    let weightCenter = 0;
+    // Estimate outer border background color so light walls/curtains don't wash out dark-coated pets.
+    // Only engage background suppression when the perimeter is predominantly opaque (preserving transparent cutouts).
+    let borderR = 0;
+    let borderG = 0;
+    let borderB = 0;
+    let borderOpaqueCount = 0;
+    let borderTotalCount = 0;
+    const borderMargin = 5;
+
+    for (let y = 0; y < sampleSize; y++) {
+      for (let x = 0; x < sampleSize; x++) {
+        const isBorder =
+          x < borderMargin ||
+          x >= sampleSize - borderMargin ||
+          y < borderMargin ||
+          y >= sampleSize - borderMargin;
+        if (!isBorder) continue;
+        borderTotalCount += 1;
+        const rawIdx = (y * sampleSize + x) * 4;
+        const alpha = rawPixels[rawIdx + 3] / 255;
+        if (alpha >= 0.5) {
+          borderR += rawPixels[rawIdx];
+          borderG += rawPixels[rawIdx + 1];
+          borderB += rawPixels[rawIdx + 2];
+          borderOpaqueCount += 1;
+        }
+      }
+    }
+
+    const useBgSuppression = borderOpaqueCount >= borderTotalCount * 0.25;
+    const bgR = borderOpaqueCount > 0 ? borderR / borderOpaqueCount : 240;
+    const bgG = borderOpaqueCount > 0 ? borderG / borderOpaqueCount : 235;
+    const bgB = borderOpaqueCount > 0 ? borderB / borderOpaqueCount : 225;
+
+    interface ColorSample {
+      r: number;
+      g: number;
+      b: number;
+      lum: number;
+      w: number;
+      isForeground: boolean;
+    }
+
+    const colorSamples: ColorSample[] = [];
+    let fgTotalWeight = 0;
+    let allTotalWeight = 0;
     const lums: number[] = [];
 
     let edgeTotal = 0;
@@ -269,17 +311,33 @@ export async function analyzeLocalPetPhoto(
         const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
         lums.push(lum);
 
-        // Weight center more heavily and respect alpha so transparent cutouts sample actual pet fur
-        const dx = (x - sampleSize / 2) / (sampleSize / 2);
-        const dy = (y - sampleSize / 2) / (sampleSize / 2);
+        // Weight pet body center (slightly below vertical midpoint) and suppress background wall bleed
+        const dx = (x - sampleSize * 0.5) / (sampleSize * 0.5);
+        const dy = (y - sampleSize * 0.54) / (sampleSize * 0.5);
         const dist = Math.sqrt(dx * dx + dy * dy);
-        const spatialW = dist < 0.65 ? 2.4 : 0.4;
+        const spatialW = dist < 0.58 ? 2.6 : dist < 0.78 ? 1.05 : 0.22;
+
         if (alpha >= 0.15) {
-          const w = spatialW * alpha;
-          sumR += rawPixels[rawIdx] * w;
-          sumG += rawPixels[rawIdx + 1] * w;
-          sumB += rawPixels[rawIdx + 2] * w;
-          weightCenter += w;
+          const rawR = rawPixels[rawIdx];
+          const rawG = rawPixels[rawIdx + 1];
+          const rawB = rawPixels[rawIdx + 2];
+          const rawLum = (0.299 * rawR + 0.587 * rawG + 0.114 * rawB) / 255;
+          const bgDist = Math.hypot(rawR - bgR, rawG - bgG, rawB - bgB);
+          const isForeground = !useBgSuppression || bgDist > 42;
+          let fgMultiplier = 1;
+          if (useBgSuppression) {
+            if (bgDist > 42) {
+              fgMultiplier = 1 + clamp((bgDist - 36) / 55, 0, 4.5);
+            } else if (bgDist > 26) {
+              fgMultiplier = 0.65;
+            } else {
+              fgMultiplier = 0.08;
+            }
+          }
+          const w = spatialW * alpha * fgMultiplier;
+          colorSamples.push({ r: rawR, g: rawG, b: rawB, lum: rawLum, w, isForeground });
+          allTotalWeight += w;
+          if (isForeground) fgTotalWeight += w;
         }
 
         if (x > 0 && y > 0) {
@@ -302,6 +360,32 @@ export async function analyzeLocalPetPhoto(
       }
     }
 
+    // Prefer isolated foreground samples when clearly separated from the border background
+    const activeSamples =
+      useBgSuppression && fgTotalWeight >= allTotalWeight * 0.18
+        ? colorSamples.filter((s) => s.isForeground)
+        : colorSamples;
+
+    let darkWeight = 0;
+    let activeWeight = 0;
+    for (const s of activeSamples) {
+      activeWeight += s.w;
+      if (s.lum < 0.28) darkWeight += s.w;
+    }
+    const isDarkCoatDominant = activeWeight > 1e-3 && darkWeight / activeWeight >= 0.42;
+
+    let sumR = 0;
+    let sumG = 0;
+    let sumB = 0;
+    let weightCenter = 0;
+    for (const s of activeSamples) {
+      const coatW = isDarkCoatDominant ? (s.lum < 0.36 ? s.w * 2.4 : s.w * 0.25) : s.w;
+      sumR += s.r * coatW;
+      sumG += s.g * coatW;
+      sumB += s.b * coatW;
+      weightCenter += coatW;
+    }
+
     const avgLum = lums.reduce((a, b) => a + b, 0) / Math.max(1, lums.length);
     const variance = lums.reduce((a, l) => a + (l - avgLum) ** 2, 0) / Math.max(1, lums.length);
     const rmsContrast = clamp(Math.sqrt(variance) * 2.6, 0, 1);
@@ -317,9 +401,9 @@ export async function analyzeLocalPetPhoto(
     const baseRgb: [number, number, number] =
       weightCenter > 1e-3
         ? [
-            clamp(sumR / weightCenter, 28, 232),
-            clamp(sumG / weightCenter, 28, 224),
-            clamp(sumB / weightCenter, 28, 218),
+            clamp(sumR / weightCenter, 22, 236),
+            clamp(sumG / weightCenter, 22, 228),
+            clamp(sumB / weightCenter, 22, 222),
           ]
         : [232, 224, 218];
     const lightRgb = mixRgb(baseRgb, [249, 241, 228], 0.55);
