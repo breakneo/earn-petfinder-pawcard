@@ -178,6 +178,7 @@ export function CozyLivingRoom({
   const prefersReduced = usePrefersReducedMotion();
   const [backdropVideoFailed, setBackdropVideoFailed] = useState(false);
   const [activeSpeaker, setActiveSpeaker] = useState<"a" | "b" | null>(null);
+  const [dismissedTooltip, setDismissedTooltip] = useState<RoomInteractionKey | null>(null);
 
   const isKeepsakeMode = viewMode === "keepsake";
   const hasDecor = unlockedTiers.has("cozy_decor");
@@ -306,8 +307,8 @@ export function CozyLivingRoom({
     if (interactionCount === 0) {
       return isKeepsakeMode
         ? locale === "zh"
-          ? "画面中 100% 展示你的真毛孩与同款流浪伙伴，点击下方按钮喂零食、轻抚、逗玩，或点右下角图标切换晴雨光影。"
-          : "100% your real pet beside your shelter twin—use the controls below or the bottom-right sun/moon toggle."
+          ? "点击下方图标喂零食、轻抚、逗玩，或点右下角图标切换晴雨光影。"
+          : "Use the icons below to treat, pat, or play, or tap the corner toggle for sunny/rainy lighting."
         : locale === "zh"
         ? "点击画面中的食盆、毛线球、抱枕或落地暖灯，即可触发示范短片互动与对话。"
         : "Click the treat bowl, companions, cushion, or floor lamp to preview sample moments.";
@@ -1000,8 +1001,8 @@ export function CozyLivingRoom({
             <p className="room-mode-note is-authentic" data-testid="keepsake-authentic-note">
               <span className="authentic-dot" aria-hidden="true" />
               {locale === "zh"
-                ? "100% 展示你的真实毛孩与匹配伙伴 · 浏览器本地免费运行"
-                : "100% your real pet & matched buddy · Free local keepsake"}
+                ? "你的毛孩与同款待领养伙伴同框 · 浏览器本地免费运行"
+                : "Your companion framed beside your shelter buddy · Free local keepsake"}
             </p>
           ) : (
             <p className="room-mode-note is-sample-notice" data-testid="sample-reel-notice">
@@ -1441,7 +1442,7 @@ export function CozyLivingRoom({
                   aria-hidden="true"
                   focusable="false"
                 >
-                  <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.2" />
+                  <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.25" />
                   <line x1="12" y1="2" x2="12" y2="4.5" />
                   <line x1="12" y1="19.5" x2="12" y2="22" />
                   <line x1="4.93" y1="4.93" x2="6.7" y2="6.7" />
@@ -1468,7 +1469,7 @@ export function CozyLivingRoom({
                   <path
                     d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
                     fill="currentColor"
-                    fillOpacity="0.16"
+                    fillOpacity="0.24"
                   />
                 </svg>
               )}
@@ -1514,40 +1515,139 @@ export function CozyLivingRoom({
 
         {isKeepsakeMode && renderDialogueBubbles("room-dialogue-strip")}
 
-        {/* Compact Bottom Action Toolbar + Single-line Moment Status */}
+        {/* Compact Bottom Action Toolbar (Inline SVG Icons + Hover/Focus Tooltips) + Single-line Moment Status */}
         <div className="room-bottom-bar">
           <div
             className="room-toolbar"
             role="toolbar"
             aria-label={locale === "zh" ? "纪念室互动操作" : "Keepsake room actions"}
           >
-            <button
-              type="button"
-              className={`room-tool-btn ${
-                activeInteraction === "treat" && interactionCount > 0 && !isActionSettled ? "is-recent" : ""
-              }`}
-              onClick={() => handleAction("treat", "toolbar")}
-            >
-              {locale === "zh" ? "投喂小零食" : "Offer treat"}
-            </button>
-            <button
-              type="button"
-              className={`room-tool-btn ${
-                activeInteraction === "pat" && interactionCount > 0 && !isActionSettled ? "is-recent" : ""
-              }`}
-              onClick={() => handleAction("pat", "toolbar")}
-            >
-              {locale === "zh" ? "轻抚安睡" : "Gentle pat"}
-            </button>
-            <button
-              type="button"
-              className={`room-tool-btn ${
-                activeInteraction === "play" && interactionCount > 0 && !isActionSettled ? "is-recent" : ""
-              }`}
-              onClick={() => handleAction("play", "toolbar")}
-            >
-              {locale === "zh" ? "毛线球逗玩" : "Roll yarn ball"}
-            </button>
+            {(
+              [
+                {
+                  key: "treat" as const,
+                  labelZh: "投喂",
+                  labelEn: "Treat",
+                  icon: (
+                    <svg
+                      className="room-tool-icon"
+                      viewBox="0 0 24 24"
+                      width="20"
+                      height="20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path
+                        d="M3.5 13h17l-1.5 5.4a2.2 2.2 0 0 1-2.1 1.6H7.1A2.2 2.2 0 0 1 5 18.4L3.5 13Z"
+                        fill="currentColor"
+                        fillOpacity="0.12"
+                      />
+                      <path d="M6.8 13a3.2 3.2 0 0 1 5.2-2.2A3.2 3.2 0 0 1 17.2 13" />
+                      <circle cx="9.6" cy="7.4" r="1" fill="currentColor" stroke="none" />
+                      <circle cx="14.4" cy="7.4" r="1" fill="currentColor" stroke="none" />
+                      <circle cx="12" cy="5.5" r="1" fill="currentColor" stroke="none" />
+                    </svg>
+                  ),
+                },
+                {
+                  key: "pat" as const,
+                  labelZh: "轻抚",
+                  labelEn: "Pat",
+                  icon: (
+                    <svg
+                      className="room-tool-icon"
+                      viewBox="0 0 24 24"
+                      width="20"
+                      height="20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <path
+                        d="M12 6.6c.75-1.3 2.55-1.55 3.55-.45.95 1.05.78 2.65-.35 3.7L12 12.7l-3.2-2.85c-1.13-1.05-1.3-2.65-.35-3.7 1-1.1 2.8-.85 3.55.45Z"
+                        fill="currentColor"
+                        fillOpacity="0.16"
+                      />
+                      <path d="M4 15.8h3.4l2.4 1.5h4.9a1.6 1.6 0 0 1 0 3.2H9.2L4 18.7" />
+                      <path d="M4 14.5v5.5" />
+                    </svg>
+                  ),
+                },
+                {
+                  key: "play" as const,
+                  labelZh: "逗玩",
+                  labelEn: "Play",
+                  icon: (
+                    <svg
+                      className="room-tool-icon"
+                      viewBox="0 0 24 24"
+                      width="20"
+                      height="20"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                      focusable="false"
+                    >
+                      <circle cx="11.2" cy="11.2" r="7.2" fill="currentColor" fillOpacity="0.1" />
+                      <path d="M5.6 8.2c2.8 1.5 6.3 1.7 10.6.4" />
+                      <path d="M4.4 12.6c3.4-1.5 7.2-1.2 11.4 1.1" />
+                      <path d="M8.6 17.8c1.1-3.2 2.9-5.9 6.3-8.4" />
+                      <path d="M16.5 16.2c1.4 1.2 2.8 2 4.3 1.2.6-.3.9-.9.8-1.5" />
+                    </svg>
+                  ),
+                },
+              ] as const
+            ).map((tool) => {
+              const label = locale === "zh" ? tool.labelZh : tool.labelEn;
+              const isRecent =
+                activeInteraction === tool.key && interactionCount > 0 && !isActionSettled;
+              const isDismissed = dismissedTooltip === tool.key;
+              return (
+                <button
+                  key={tool.key}
+                  type="button"
+                  className={`room-tool-btn is-icon-btn ${isRecent ? "is-recent" : ""} ${
+                    isDismissed ? "is-tooltip-dismissed" : ""
+                  }`}
+                  data-testid={`room-tool-${tool.key}`}
+                  data-tool-action={tool.key}
+                  aria-label={label}
+                  title={label}
+                  onClick={() => handleAction(tool.key, "toolbar")}
+                  onMouseEnter={() => {
+                    if (dismissedTooltip === tool.key) setDismissedTooltip(null);
+                  }}
+                  onMouseLeave={() => {
+                    if (dismissedTooltip === tool.key) setDismissedTooltip(null);
+                  }}
+                  onBlur={() => {
+                    if (dismissedTooltip === tool.key) setDismissedTooltip(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setDismissedTooltip(tool.key);
+                    }
+                  }}
+                >
+                  {tool.icon}
+                  <span className="room-tool-tooltip" aria-hidden="true">
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <p className="room-moment-caption" aria-live="polite">

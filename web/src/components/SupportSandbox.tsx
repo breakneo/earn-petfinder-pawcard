@@ -420,6 +420,33 @@ export function SupportSandbox({
               </table>
             )}
           </div>
+
+          <div className="shelter-trust-note" data-testid="shelter-trust-note">
+            <svg
+              className="shelter-trust-icon"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <p className="shelter-trust-copy">
+              <strong>
+                {locale === "zh" ? "资金直达救助站保障：" : "Direct-to-Shelter Safeguard: "}
+              </strong>
+              {locale === "zh"
+                ? "所有守护对象均属经机构核验的合作救助站，绝不流入个人私账户；正式版经持牌支付分账直达救助站子账户，伙伴领养后自动关闭守护入口并公开脱敏拨款回执。当前体验版为无真实扣款的模拟沙盒。"
+                : "Featured buddies belong strictly to verified shelters—never personal accounts. Production checkout uses licensed payment splits straight into each shelter's sub-account, auto-closes pledges upon adoption, and publishes redacted payout receipts. This preview is a no-charge sandbox."}
+            </p>
+          </div>
         </div>
       </div>
     </section>
