@@ -9,9 +9,9 @@ import { chromium } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const DEFAULT_R7_2_SHOTS =
-  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r7-2-shots";
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R7_2_SHOTS;
+const DEFAULT_R7_3_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r7-3-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R7_3_SHOTS;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -201,12 +201,211 @@ function assertNoForbiddenTerms(text, contextLabel) {
       `Forbidden To-C technical/AI term leaked (${contextLabel}): ${forbiddenMatches.join(", ")}`
     );
   }
-  const removedDialogTerms = ["Impact & Cost", "成本与透明面板", "查看成本与防刷说明", "人工智能"];
+  const removedDialogTerms = [
+    "Impact & Cost",
+    "成本与透明面板",
+    "查看成本与防刷说明",
+    "人工智能",
+    "100% 展示你的真毛孩",
+    "100% 展示你的真实毛孩",
+    "100% your real pet",
+  ];
   for (const term of removedDialogTerms) {
     if (text.includes(term)) {
-      throw new Error(`Forbidden internal/AI term visible (${contextLabel}): "${term}"`);
+      throw new Error(`Forbidden internal/AI/boastful term visible (${contextLabel}): "${term}"`);
     }
   }
+}
+
+function parseRgb(colorStr) {
+  const m = (colorStr || "").match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+function relativeLuminance(rgb) {
+  const [r, g, b] = rgb.map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(rgbA, rgbB) {
+  const l1 = relativeLuminance(rgbA);
+  const l2 = relativeLuminance(rgbB);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+async function auditWeatherToggleContrast(page, expectedState, label) {
+  const style = await page.evaluate(() => {
+    const btn = document.querySelector('[data-testid="room-weather-toggle"]');
+    if (!btn) return null;
+    const cs = getComputedStyle(btn);
+    return {
+      icon: btn.getAttribute("data-weather-icon"),
+      color: cs.color,
+      bg: cs.backgroundColor,
+    };
+  });
+  if (!style) throw new Error(`Weather toggle missing at ${label}`);
+  const fg = parseRgb(style.color);
+  const bg = parseRgb(style.bg);
+  if (!fg || !bg) {
+    throw new Error(`Could not parse weather toggle colors at ${label}: ${JSON.stringify(style)}`);
+  }
+  const fgLum = relativeLuminance(fg);
+  const bgLum = relativeLuminance(bg);
+  const ratio = contrastRatio(fg, bg);
+  if (ratio < 4.5) {
+    throw new Error(
+      `Weather toggle contrast < 4.5:1 at ${label}: ratio=${ratio.toFixed(2)} fg=${style.color} bg=${style.bg}`
+    );
+  }
+  if (expectedState === "sunny") {
+    // Sunny state shows Moon icon on deep indigo night sky bg + bright silver/pale-gold moon icon
+    if (style.icon !== "moon" || bgLum >= 0.12 || bg[2] <= bg[0] || fgLum <= 0.65) {
+      throw new Error(
+        `Sunny weather toggle palette inverted at ${label}: icon=${style.icon} bg=${style.bg} (lum=${bgLum.toFixed(3)}) fg=${style.color} (lum=${fgLum.toFixed(3)})`
+      );
+    }
+  } else {
+    // Rainy state shows Sun icon on warm sunlit cream/amber bg + warm orange sun icon
+    if (style.icon !== "sun" || bgLum <= 0.75 || bg[0] < bg[1] || bg[1] <= bg[2] || fgLum >= 0.25 || fg[0] <= fg[1] || fg[1] <= fg[2]) {
+      throw new Error(
+        `Rainy weather toggle palette inverted at ${label}: icon=${style.icon} bg=${style.bg} (lum=${bgLum.toFixed(3)}) fg=${style.color} (lum=${fgLum.toFixed(3)})`
+      );
+    }
+  }
+  return { ratio: Number(ratio.toFixed(2)), fg: style.color, bg: style.bg };
+}
+
+async function auditRoomIconToolbar(page, locale, label) {
+  const expected =
+    locale === "zh"
+      ? [
+          { key: "treat", text: "投喂" },
+          { key: "pat", text: "轻抚" },
+          { key: "play", text: "逗玩" },
+        ]
+      : [
+          { key: "treat", text: "Treat" },
+          { key: "pat", text: "Pat" },
+          { key: "play", text: "Play" },
+        ];
+
+  const baseAudit = await page.evaluate(() => {
+    return ["treat", "pat", "play"].map((key) => {
+      const btn = document.querySelector(`[data-testid="room-tool-${key}"]`);
+      const svg = btn?.querySelector("svg");
+      const tip = btn?.querySelector(".room-tool-tooltip");
+      const r = btn?.getBoundingClientRect();
+      return {
+        key,
+        exists: Boolean(btn),
+        hasSvg: Boolean(svg),
+        svgAriaHidden: svg?.getAttribute("aria-hidden"),
+        ariaLabel: btn?.getAttribute("aria-label") || "",
+        title: btn?.getAttribute("title") || "",
+        w: r ? Math.round(r.width) : 0,
+        h: r ? Math.round(r.height) : 0,
+        tipText: tip?.textContent?.trim() || "",
+        tipRestOpacity: tip ? getComputedStyle(tip).opacity : "missing",
+        tipRestVis: tip ? getComputedStyle(tip).visibility : "missing",
+      };
+    });
+  });
+
+  for (let i = 0; i < expected.length; i++) {
+    const exp = expected[i];
+    const got = baseAudit[i];
+    if (
+      !got.exists ||
+      !got.hasSvg ||
+      got.svgAriaHidden !== "true" ||
+      got.ariaLabel !== exp.text ||
+      got.title !== exp.text ||
+      got.tipText !== exp.text ||
+      got.w < 44 ||
+      got.h < 44 ||
+      got.tipRestOpacity !== "0"
+    ) {
+      throw new Error(`R7.3 icon toolbar base audit failed (${label}, ${exp.key}): ${JSON.stringify(got)}`);
+    }
+  }
+
+  // Hover check on treat button: tooltip becomes visible, stays inside viewport & does not overlap Polaroid cards
+  const treatBtn = page.getByTestId("room-tool-treat");
+  await treatBtn.hover();
+  await page.waitForTimeout(220);
+  const hoverAudit = await page.evaluate(() => {
+    const tip = document.querySelector('[data-testid="room-tool-treat"] .room-tool-tooltip');
+    const leftCard = document.querySelector('[data-testid="keepsake-left-frame"]')?.getBoundingClientRect();
+    const rightCard = document.querySelector('[data-testid="keepsake-right-frame"]')?.getBoundingClientRect();
+    const tRect = tip?.getBoundingClientRect();
+    const cs = tip ? getComputedStyle(tip) : null;
+    const overlap = (a, b) => {
+      if (!a || !b) return 0;
+      return (
+        Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+        Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+      );
+    };
+    return {
+      opacity: cs?.opacity || "0",
+      visibility: cs?.visibility || "hidden",
+      left: tRect ? Math.round(tRect.left) : -1,
+      right: tRect ? Math.round(tRect.right) : 9999,
+      vw: window.innerWidth,
+      overlapLeftCard: overlap(tRect, leftCard),
+      overlapRightCard: overlap(tRect, rightCard),
+    };
+  });
+  if (
+    hoverAudit.opacity !== "1" ||
+    hoverAudit.visibility !== "visible" ||
+    hoverAudit.left < 0 ||
+    hoverAudit.right > hoverAudit.vw ||
+    hoverAudit.overlapLeftCard > 0 ||
+    hoverAudit.overlapRightCard > 0
+  ) {
+    throw new Error(`R7.3 hover tooltip audit failed (${label}): ${JSON.stringify(hoverAudit)}`);
+  }
+
+  // Keyboard focus-visible check on pat button (via Tab from treat button)
+  await treatBtn.focus();
+  await page.keyboard.press("Tab");
+  await page.waitForTimeout(200);
+  const focusAudit = await page.evaluate(() => {
+    const patBtn = document.querySelector('[data-testid="room-tool-pat"]');
+    const tip = patBtn?.querySelector(".room-tool-tooltip");
+    const cs = tip ? getComputedStyle(tip) : null;
+    return {
+      isFocused: document.activeElement === patBtn,
+      matchesFocusVisible: Boolean(patBtn?.matches(":focus-visible")),
+      opacity: cs?.opacity || "0",
+      visibility: cs?.visibility || "hidden",
+    };
+  });
+  if (!focusAudit.isFocused || focusAudit.opacity !== "1" || focusAudit.visibility !== "visible") {
+    throw new Error(`R7.3 focus-visible tooltip audit failed (${label}): ${JSON.stringify(focusAudit)}`);
+  }
+
+  // Escape dismisses tooltip cleanly (WCAG 1.4.13)
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(180);
+  const escapedOpacity = await page.evaluate(() => {
+    const tip = document.querySelector('[data-testid="room-tool-pat"] .room-tool-tooltip');
+    return tip ? getComputedStyle(tip).opacity : "missing";
+  });
+  if (escapedOpacity !== "0") {
+    throw new Error(`R7.3 Escape did not dismiss tooltip (${label}): opacity=${escapedOpacity}`);
+  }
+  await page.mouse.move(10, 10);
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  await page.waitForTimeout(120);
 }
 
 async function auditLanguageIsolation(page, mode, contextLabel) {
@@ -676,15 +875,32 @@ async function run() {
     if (/\b(bowl|cushion|lamp)\b/i.test(defaultKeepsakeAudit.dialogueText)) {
       throw new Error(`BUG-R7-03 Keepsake Room EN idle dialogue still mentions non-existent props: ${defaultKeepsakeAudit.dialogueText}`);
     }
-    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-sunny-en.png") });
+    const sunnyContrastEn = await auditWeatherToggleContrast(page, "sunny", "EN 1440x900 Keepsake Sunny");
+    await auditRoomIconToolbar(page, "en", "EN 1440x900 Keepsake Sunny");
+    await page.getByTestId("room-tool-treat").hover();
+    await page.waitForTimeout(200);
+    if (axeSource) {
+      await runAxeIfAvailable(page, axeSource, "EN 1440x900 Keepsake Sunny + Hover Tooltip");
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-sunny-hover-en.png") });
+    await page.mouse.move(10, 10);
+    await page.waitForTimeout(120);
+    r7Checks.push(
+      `R7.3 en-sunny-moon-contrast=${sunnyContrastEn.ratio}:1 (${sunnyContrastEn.fg} on ${sunnyContrastEn.bg})`
+    );
+    r7Checks.push("R7.3 en-svg-toolbar: 3x 44x44 inline SVG icons + hover/focus/Escape tooltip + 0 overlap");
     r7Checks.push("R7.2 en-mode-tabs-clean: Keepsake Room / Sample Film (zero parentheticals)");
     r7Checks.push("BUG-R7-03 keepsake-idle-en: clean keepsake/postcard dialogue (zero bowl/cushion/lamp)");
 
-    // Test Keepsake Room interactions (Offer treat, bottom-right sun/moon toggle) + zero indoor stripes
-    await page.getByRole("button", { name: "Offer treat" }).click();
+    // Test Keepsake Room interactions (Treat icon button, bottom-right sun/moon toggle) + zero indoor stripes
+    await page.getByTestId("room-tool-treat").click();
     await page.waitForTimeout(220);
     await page.getByTestId("room-weather-toggle").click();
     await page.waitForTimeout(280);
+    const rainyContrastEn = await auditWeatherToggleContrast(page, "rainy", "EN 1440x900 Keepsake Rainy");
+    r7Checks.push(
+      `R7.3 en-rainy-sun-contrast=${rainyContrastEn.ratio}:1 (${rainyContrastEn.fg} on ${rainyContrastEn.bg})`
+    );
     const keepsakeRainyCheck = await page.evaluate(() => {
       const stage = document.querySelector(".room-stage-frame");
       const weatherBtn = document.querySelector('[data-testid="room-weather-toggle"]');
@@ -755,16 +971,25 @@ async function run() {
     await page.locator('[data-tier-btn="cozy_decor"]').click();
     await page.locator('[data-tier-btn="guardian_seal"]').click();
     await page.waitForTimeout(200);
-    const supportOk = await page.evaluate(() => ({
-      seal: document.querySelectorAll('[data-testid="support-preview-seal"]').length === 1,
-      roomBadge: document.querySelectorAll('[data-testid="support-preview-room-badge"]').length === 1,
-      lampAura: document.querySelectorAll('[data-testid="support-preview-lamp-aura"]').length === 1,
-      ledger: document.querySelectorAll('[data-testid="live-ledger-table"]').length === 1,
-    }));
-    if (!supportOk.seal || !supportOk.roomBadge || !supportOk.lampAura || !supportOk.ledger) {
-      throw new Error(`Support live preview/ledger check failed: ${JSON.stringify(supportOk)}`);
+    const supportOk = await page.evaluate(() => {
+      const trustText = document.querySelector('[data-testid="shelter-trust-note"]')?.textContent || "";
+      return {
+        seal: document.querySelectorAll('[data-testid="support-preview-seal"]').length === 1,
+        roomBadge: document.querySelectorAll('[data-testid="support-preview-room-badge"]').length === 1,
+        lampAura: document.querySelectorAll('[data-testid="support-preview-lamp-aura"]').length === 1,
+        ledger: document.querySelectorAll('[data-testid="live-ledger-table"]').length === 1,
+        trustNoteOk:
+          /verified shelter/i.test(trustText) &&
+          /licensed payment split/i.test(trustText) &&
+          /upon adoption/i.test(trustText) &&
+          /sandbox/i.test(trustText),
+      };
+    });
+    if (!supportOk.seal || !supportOk.roomBadge || !supportOk.lampAura || !supportOk.ledger || !supportOk.trustNoteOk) {
+      throw new Error(`Support live preview/ledger/trust-note check failed: ${JSON.stringify(supportOk)}`);
     }
-    r7Checks.push("support-tab: $2/$3/$5 unlocks + real-photo mini keepsake preview + transparent ledger verified");
+    await page.screenshot({ path: path.join(SHOTS_DIR, "support-tab-en.png") });
+    r7Checks.push("support-tab: $2/$3/$5 unlocks + real-photo mini keepsake preview + transparent ledger + direct-to-shelter trust note verified");
 
     // Verify neutral name in ZH ("我的毛孩", NEVER "麻薯") + clean ZH keepsake idle dialogue (BUG-R7-03) + R7.2 ZH clean tabs & red heart!
     await page.locator('[role="tab"][data-tab="room"]').click();
@@ -811,11 +1036,18 @@ async function run() {
     }
     await auditLanguageIsolation(page, "zh", "ZH 1440x900 Keepsake Room (Black Cat neutral auto-name)");
     await auditDesktopSymmetryAndNoScroll(page, "ZH 1440x900 Keepsake Room (Black Cat)");
+    await auditWeatherToggleContrast(page, "sunny", "ZH 1440x900 Keepsake Sunny");
+    await auditRoomIconToolbar(page, "zh", "ZH 1440x900 Keepsake Sunny");
+    await page.getByTestId("room-tool-treat").hover();
+    await page.waitForTimeout(200);
     if (axeSource) {
-      await runAxeIfAvailable(page, axeSource, "ZH 1440x900 Keepsake Room (Black Cat)");
+      await runAxeIfAvailable(page, axeSource, "ZH 1440x900 Keepsake Room (Black Cat + Hover Tooltip)");
     }
-    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-sunny-zh.png") });
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-sunny-hover-zh.png") });
+    await page.mouse.move(10, 10);
+    await page.waitForTimeout(120);
     r7Checks.push(`R7.2 zh-tabs+red-heart: 同框纪念室/示范短片, heart=${zhAutoRoomAudit.heartColor}, dockOverlap=0`);
+    r7Checks.push("R7.3 zh-svg-toolbar: 3x 44x44 inline SVG icons (投喂/轻抚/逗玩) + hover/focus/Escape tooltip");
     r7Checks.push("BUG-R7-02+03 zh-blackcat-neutral: left=我的毛孩 (no 麻薯) + clean ZH keepsake dialogue");
 
     // Now test BUG-R7-02 Part 2: User manually renames uploaded black cat to "Midnight" in EN -> switch to ZH -> MUST preserve "Midnight"!
@@ -928,11 +1160,29 @@ async function run() {
       throw new Error(`ZH Keepsake Room rainy toggle expected sun icon, got ${zhRainyIcon}`);
     }
     await auditLanguageIsolation(page, "zh", "ZH 1440x900 Keepsake Room Rainy");
+    await auditWeatherToggleContrast(page, "rainy", "ZH 1440x900 Keepsake Rainy");
     if (axeSource) {
       await runAxeIfAvailable(page, axeSource, "ZH 1440x900 Keepsake Room Rainy");
     }
     await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-rainy-zh.png") });
     await page.getByTestId("room-weather-toggle").click();
+    await page.waitForTimeout(200);
+
+    // Capture ZH Support tab with Direct-to-Shelter Safeguard verification
+    await page.locator('[role="tab"][data-tab="support"]').click();
+    await page.waitForTimeout(220);
+    const zhTrustText = await page.getByTestId("shelter-trust-note").innerText();
+    if (
+      !zhTrustText.includes("机构核验") ||
+      !zhTrustText.includes("持牌支付分账") ||
+      !zhTrustText.includes("领养后自动关闭") ||
+      !zhTrustText.includes("模拟沙盒")
+    ) {
+      throw new Error(`ZH shelter trust note missing required points: ${zhTrustText}`);
+    }
+    await auditLanguageIsolation(page, "zh", "ZH 1440x900 Support Tab Trust Note");
+    await page.screenshot({ path: path.join(SHOTS_DIR, "support-tab-zh.png") });
+    await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(200);
 
     // Verify ZH Sample Film Preview notice & strict ZH isolation
@@ -1320,7 +1570,7 @@ async function run() {
     if (failedResponses.length > 0) throw new Error(`HTTP >=400 responses: ${failedResponses.join("; ")}`);
     if (errors.length > 0) throw new Error(`Browser runtime errors: ${errors.join("; ")}`);
 
-    console.log("R7_2_SMOKE_PASS");
+    console.log("R7_3_SMOKE_PASS");
     console.log("MEDIA_HTTP200:", JSON.stringify(mediaAudit));
     console.log("R7_CHECKS:", JSON.stringify(r7Checks));
     console.log("SYMMETRY_ALL_PASS:", symmetryReport.length, "checks (all 0px diff, 0px overflow)");

@@ -18,6 +18,7 @@ A 1,500-trial Monte Carlo simulation compares PawCard's `$2/$3/$5` funnel (inclu
 Built-in anti-fraud and compliance safeguards:
 - **64-bit Perceptual dHash Guard:** Photos hash locally in-browser; exact or near-duplicates (Hamming distance `<=6`) are blocked alongside a token-bucket limiter (six mints per ten minutes).
 - **Rule 4b Compliance:** Official Kaggle starter datasets remain strictly inside offline Kaggle Notebook training and evaluation. The public demo bundles zero competition photos or raw rows; all shelter profiles are original illustrative companions. PawCard never scrapes `PetFinder.my` and routes payouts only to verified rescuer manifests.
+- **Direct-to-Shelter Fund Routing:** Featured pets belong strictly to verified shelter institutions—never personal accounts. Production checkout uses licensed payment splits straight into each shelter's sub-account, auto-closes pledges upon adoption, and publishes redacted payout receipts; the public demo runs as a no-charge preview sandbox.
 
 ## 2. Data Science Rigor, Calibration & Fairness Audit (30% Data Science)
 
