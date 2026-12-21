@@ -1604,6 +1604,8 @@ body {
   position: absolute;
   inline-size: 48px;
   block-size: 48px;
+  left: clamp(24px, var(--cx, 50%), calc(100% - 24px));
+  top: clamp(24px, var(--cy, 50%), calc(100% - 24px));
   transform: translate(-50%, -50%);
   border-radius: 50%;
   border: none;
@@ -2426,6 +2428,8 @@ body {
   .room-hotspot {
     inline-size: 44px;
     block-size: 44px;
+    left: clamp(22px, var(--cx, 50%), calc(100% - 22px));
+    top: clamp(22px, var(--cy, 50%), calc(100% - 22px));
   }
 
   .hotspot-label {

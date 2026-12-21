@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { PET_PRESETS } from "../data/companions";
 import {
   MEDIA_ASSETS_ENABLED,
@@ -704,15 +704,19 @@ export function CozyLivingRoom({
                   className={`room-hotspot hotspot-${spot.id} ${
                     spot.tooltipAlign === "left" ? "tooltip-left" : "tooltip-top"
                   } ${isActive ? "is-active" : ""}`}
-                  style={{
-                    left: `${spot.cxPct}%`,
-                    top: `${spot.cyPct}%`,
-                    zIndex: spot.zIndex,
-                  }}
+                  style={
+                    {
+                      "--cx": `${spot.cxPct}%`,
+                      "--cy": `${spot.cyPct}%`,
+                      zIndex: spot.zIndex,
+                    } as CSSProperties
+                  }
                   aria-label={accessibleLabel}
                   aria-pressed={isLamp ? lampOn : undefined}
                   data-hotspot={spot.id}
                   data-action={spot.action}
+                  data-cx={spot.cxPct}
+                  data-cy={spot.cyPct}
                   onClick={() => handleAction(spot.action, "hotspot")}
                 >
                   <span className="hotspot-beacon" aria-hidden="true" />
