@@ -1,9 +1,12 @@
+import { useState } from "react";
+import { MEDIA_ASSETS_ENABLED, PET_MEDIA_SLOTS } from "../data/mediaSlots";
 import type { CoatPalette, Locale, PersonalityTraits, PetProfile, PhotoFrameStyle, Species, TierId } from "../types";
 
 interface PetSvgProps {
   species: Species;
   palette: CoatPalette;
   traits: PersonalityTraits;
+  locale?: Locale;
   animated?: boolean;
   className?: string;
 }
@@ -12,6 +15,7 @@ export function PetIllustrationSvg({
   species,
   palette,
   traits,
+  locale = "en",
   animated = true,
   className = "",
 }: PetSvgProps) {
@@ -25,7 +29,13 @@ export function PetIllustrationSvg({
       viewBox="0 0 280 280"
       className={`pet-avatar-svg ${animated ? "is-living" : ""} ${className}`}
       role="img"
-      aria-label={`${species} companion illustration`}
+      aria-label={
+        locale === "zh"
+          ? species === "cat"
+            ? "猫咪动态立绘"
+            : "狗狗动态立绘"
+          : `${species} companion illustration`
+      }
     >
       {/* Sunlit botanical backdrop circle */}
       <circle cx="140" cy="148" r="108" fill={palette.secondary} opacity="0.65" />
@@ -154,6 +164,87 @@ export function PetIllustrationSvg({
   );
 }
 
+interface PetMediaAvatarProps {
+  petId: string;
+  name: string;
+  species: Species;
+  palette: CoatPalette;
+  traits: PersonalityTraits;
+  locale: Locale;
+  eager?: boolean;
+  className?: string;
+}
+
+/**
+ * Drop-in photorealistic pet media slot:
+ * Renders a looping muted photorealistic portrait video (with WebP poster & reduced-motion
+ * respect) when `MEDIA_ASSETS_ENABLED` is enabled and asset files exist under `web/public/media/`,
+ * falling back seamlessly to `PetIllustrationSvg`.
+ */
+export function PetMediaAvatar({
+  petId,
+  name,
+  species,
+  palette,
+  traits,
+  locale,
+  eager = false,
+  className = "",
+}: PetMediaAvatarProps) {
+  const [failed, setFailed] = useState(false);
+  const slot = MEDIA_ASSETS_ENABLED ? PET_MEDIA_SLOTS[petId] : undefined;
+
+  if (slot && !failed) {
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReduced) {
+      return (
+        <img
+          src={slot.portraitUrl}
+          alt={locale === "zh" ? `${name} 的实拍肖像` : `${name} portrait`}
+          width={slot.width}
+          height={slot.height}
+          loading={eager ? undefined : "lazy"}
+          className={`pet-media-visual ${className}`}
+          onError={() => setFailed(true)}
+        />
+      );
+    }
+
+    return (
+      <video
+        className={`pet-media-visual ${className}`}
+        width={slot.width}
+        height={slot.height}
+        poster={slot.portraitUrl}
+        autoPlay
+        loop
+        muted
+        playsInline
+        preload="metadata"
+        {...(!eager ? ({ loading: "lazy" } as Record<string, string>) : {})}
+        aria-label={locale === "zh" ? `${name} 的动态肖像` : `${name} living portrait`}
+        onError={() => setFailed(true)}
+      >
+        <source src={slot.loopWebmUrl} type="video/webm" />
+        <source src={slot.loopMp4Url} type="video/mp4" />
+      </video>
+    );
+  }
+
+  return (
+    <PetIllustrationSvg
+      species={species}
+      palette={palette}
+      traits={traits}
+      locale={locale}
+      className={className}
+    />
+  );
+}
+
 interface LivePetCardProps {
   pet: PetProfile;
   locale: Locale;
@@ -230,11 +321,24 @@ export function LivePetCard({
               />
             </div>
             <div className="pawcard-avatar-medallion">
-              <PetIllustrationSvg species={pet.species} palette={pet.palette} traits={pet.traits} />
+              <PetIllustrationSvg
+                species={pet.species}
+                palette={pet.palette}
+                traits={pet.traits}
+                locale={locale}
+              />
             </div>
           </div>
         ) : (
-          <PetIllustrationSvg species={pet.species} palette={pet.palette} traits={pet.traits} />
+          <PetMediaAvatar
+            petId={pet.id}
+            name={displayName}
+            species={pet.species}
+            palette={pet.palette}
+            traits={pet.traits}
+            locale={locale}
+            eager
+          />
         )}
 
         {hasGuardian && (

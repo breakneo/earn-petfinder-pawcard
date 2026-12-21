@@ -55,20 +55,7 @@ export function PawCardStudio({
   };
 
   return (
-    <section id="studio" className="studio-section" aria-labelledby="studio-heading">
-      <div className="studio-intro">
-        <h1 id="studio-heading" className="hero-title">
-          {locale === "zh"
-            ? "把你家毛孩做成活体藏卡，点亮它的同款流浪小伙伴"
-            : "Turn your pet into a living keepsake card for a shelter lookalike"}
-        </h1>
-        <p className="hero-subtitle">
-          {locale === "zh"
-            ? "照片全程留在你的浏览器里，零上传。调一调性格滑块，认识等待已久的同款小伙伴，一起住进迷你云客厅。"
-            : "Drop any pet photo or try a studio preset below. Everything stays privately on your device while helping overlooked shelter companions shine."}
-        </p>
-      </div>
-
+    <section id="studio" className="studio-pane" aria-labelledby="studio-heading">
       <div className="studio-grid">
         {/* Left: Live Collectible Card + Single Primary CTA */}
         <div className="studio-card-col">
@@ -118,7 +105,7 @@ export function PawCardStudio({
           )}
           <div className="card-action-bar">
             <button type="button" className="btn-primary" onClick={onExportPng}>
-              {locale === "zh" ? "导出高清 PNG 纪念卡" : "Save PNG keepsake card"}
+              {locale === "zh" ? "保存高清纪念卡" : "Save PNG keepsake card"}
             </button>
           </div>
         </div>
@@ -197,7 +184,7 @@ export function PawCardStudio({
               </span>
               <span className="dropzone-hint">
                 {locale === "zh"
-                  ? "支持 PNG / JPG / WebP · 浏览器本地取色与构图分析"
+                  ? "支持常见图片格式 · 浏览器本地取色与构图分析"
                   : "PNG, JPG, or WebP · Instant local coat palette & framing check"}
               </span>
             </div>

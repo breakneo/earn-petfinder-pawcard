@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ILLUSTRATIVE_SHELTER_BUDDIES } from "../data/companions";
+import { ILLUSTRATIVE_SHELTER_BUDDIES, PET_PRESETS } from "../data/companions";
 import type {
   BilingualText,
   CoatPalette,
@@ -254,8 +254,16 @@ export function CozyLivingRoom({
   const portraitMetaRef = useRef({ userPet, matchedBuddy });
   portraitMetaRef.current = { userPet, matchedBuddy };
 
-  const userPetNameEn = userPet.name || "Mochi";
-  const userPetNameZh = userPet.name || "麻薯";
+  const matchedPreset = PET_PRESETS.find((p) => p.id === userPet.id);
+  const isPresetDefaultName =
+    matchedPreset &&
+    (userPet.name === matchedPreset.name || userPet.name === matchedPreset.nameZh);
+  const userPetNameEn = isPresetDefaultName
+    ? matchedPreset.name
+    : userPet.name || "Mochi";
+  const userPetNameZh = isPresetDefaultName
+    ? matchedPreset.nameZh ?? matchedPreset.name
+    : userPet.name || "麻薯";
 
   const [moments, setMoments] = useState<BilingualText[]>([
     {
@@ -264,8 +272,19 @@ export function CozyLivingRoom({
     },
   ]);
 
+  useEffect(() => {
+    setMoments((prev) => {
+      const greeting: BilingualText = {
+        en: `${userPetNameEn} stepped into the cozy living room to say hello to ${matchedBuddy.name}.`,
+        zh: `${userPetNameZh} 刚搬进迷你云客厅，正和 ${matchedBuddy.nameZh} 互相嗅嗅打招呼。`,
+      };
+      if (prev.length <= 1) return [greeting];
+      return [prev[0], ...prev.slice(1, 3)];
+    });
+  }, [userPetNameEn, userPetNameZh, matchedBuddy.name, matchedBuddy.nameZh]);
+
   const pushMoment = (msg: BilingualText) => {
-    setMoments((prev) => [msg, ...prev].slice(0, 4));
+    setMoments((prev) => [msg, ...prev].slice(0, 3));
   };
 
   // Sync pets whenever userPet, matchedBuddy, or locale changes
@@ -1793,23 +1812,23 @@ export function CozyLivingRoom({
   }, [userPet.palette.primary, matchedBuddy.palette.primary]);
 
   return (
-    <section id="room" className="content-section" aria-labelledby="room-heading">
-      <div className="section-head">
+    <section id="room" className="room-pane" aria-labelledby="room-heading">
+      <div className="room-pane-head">
         <div>
-          <h2 id="room-heading" className="section-title">
+          <h2 id="room-heading" className="room-pane-title">
             {locale === "zh"
-              ? "迷你云客厅：和你家毛孩及同款小伙伴一起发呆"
+              ? "迷你云客厅"
               : "Mini Cozy Living Room"}
           </h2>
-          <p className="section-desc">
+          <p className="room-pane-desc">
             {locale === "zh"
-              ? "你的毛孩分身已经和同款流浪小伙伴搬进同一间阳光客厅。试着投喂、摸头、丢逗猫球，或点亮雨夜暖灯。"
-              : "Your pet avatar hangs out right alongside your matched shelter buddy and roommates. Offer treats, toss a toy, or switch to a rainy evening."}
+              ? `你家毛孩正和同款伙伴 ${matchedBuddy.nameZh} 住在一起，试试投喂、摸头、丢逗猫球或切换雨夜暖灯。`
+              : `Your pet hangs out live with matched buddy ${matchedBuddy.name}. Offer treats, toss a toy, or switch on the rainy evening lamp.`}
           </p>
         </div>
 
-        <button type="button" className="btn-secondary" onClick={handleSnapPostcard}>
-          {locale === "zh" ? "保存客厅合照 PNG" : "Snap room postcard"}
+        <button type="button" className="btn-secondary compact-btn" onClick={handleSnapPostcard}>
+          {locale === "zh" ? "保存客厅合照" : "Snap room postcard"}
         </button>
       </div>
 
@@ -1847,7 +1866,7 @@ export function CozyLivingRoom({
             {isRainy
               ? locale === "zh"
                 ? "切换午后阳光"
-                : "Switch to sunny afternoon"
+                : "Sunny afternoon"
               : locale === "zh"
               ? "切换雨夜暖灯"
               : "Rainy evening lamp"}

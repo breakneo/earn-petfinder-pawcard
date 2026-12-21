@@ -12,7 +12,8 @@
 - [`docs/PRD.md`](docs/PRD.md) — Product requirements, core fundraising loop, `$0.05–$0.35 / 1,000 MAU` unit economics, 5-judge mapping, and `<= 3:00` demo video storyboard.
 - [`docs/SUBMISSION_CHECKLIST.md`](docs/SUBMISSION_CHECKLIST.md) — Deliverables checklist, `<= 1,500`-word Kaggle Writeup budget, open-source plan, and Superteam Earn Proof of Work draft.
 - [`ml/`](ml/) — Leakage-safe `GroupKFold(RescuerID)` training/evaluation pipeline (`train_eval.py`), schema-aligned synthetic smoke fixtures (`synthetic_data.py`), Kaggle Notebook generator (`build_notebook.py` → `ml/notebooks/pawcard_training_eval.ipynb`), lightweight exported browser weights (`ml/artifacts/pawcard_weights.json`), and unit tests (`ml/tests/test_pipeline.py`).
-- [`web/`](web/) — Zero-backend Vite + React + TypeScript MVP vertical slice (PawCard Studio, Lookalike Shelter Buddy, Mini Cozy Living Room, `$2/$3/$5` digital sandbox ledger, and `Impact & Cost` modal) plus headless Chromium smoke test (`web/scripts/smoke_check.mjs`).
+- [`docs/ULTRA_MEDIA_MANIFEST.md`](docs/ULTRA_MEDIA_MANIFEST.md) — Photorealistic media asset manifest mapping all 12 original pet characters (portraits + 3–4s seamless loops), 2 living room backdrops, and 6 transparent prop overlays under `web/public/media/`.
+- [`web/`](web/) — Zero-backend Vite + React + TypeScript full-width desktop workbench (PawCard Studio, Mini Cozy Living Room, Lookalike Shelter Buddy, and `$2/$3/$5` digital keepsake preview) plus headless Chromium smoke test (`web/scripts/smoke_check.mjs`).
 
 ## Quickstart
 

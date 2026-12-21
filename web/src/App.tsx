@@ -1,6 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CozyLivingRoom } from "./components/CozyLivingRoom";
-import { ImpactDialog } from "./components/ImpactDialog";
 import { LookalikeSection } from "./components/LookalikeSection";
 import { PawCardStudio } from "./components/PawCardStudio";
 import { SupportSandbox } from "./components/SupportSandbox";
@@ -28,7 +27,6 @@ export default function App() {
   const [unlockedTiers, setUnlockedTiers] = useState<Set<TierId>>(() => new Set());
   const [ledger, setLedger] = useState<SandboxLedgerEntry[]>([]);
   const [extraFundingByBuddy, setExtraFundingByBuddy] = useState<Record<string, number>>({});
-  const [impactOpen, setImpactOpen] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<{
     text: BilingualText;
     tone: "info" | "error";
@@ -41,6 +39,15 @@ export default function App() {
     maxMintsPerWindow: 6,
     lastAlert: null,
   });
+
+  // Synchronize HTML lang and document title for strict bilingual isolation
+  useEffect(() => {
+    document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
+    document.title =
+      locale === "zh"
+        ? "爪迹藏卡 — 活体宠物纪念卡与迷你云客厅"
+        : "PawCard — Living Pet Keepsakes & Cozy Shelter Room";
+  }, [locale]);
 
   const matches = useMemo(
     () => matchShelterBuddies(pet, ILLUSTRATIVE_SHELTER_BUDDIES),
@@ -69,7 +76,7 @@ export default function App() {
         tone: "error",
         text: {
           en: "Unsupported file type. Please choose a PNG, JPG, or WebP pet photo (your current keepsake was kept safe).",
-          zh: "不支持的文件格式：请选择 PNG、JPG 或 WebP 宠物照片（当前藏卡未受影响）。",
+          zh: "不支持的文件格式：请选择常见的宠物照片图片文件（当前藏卡未受影响）。",
         },
       });
       return;
@@ -90,7 +97,7 @@ export default function App() {
       if (analyzed.metrics.isDuplicate) {
         const dupMsg: BilingualText = {
           en: `Local duplicate guard flagged this photo (distance ${analyzed.metrics.duplicateDistance} <= 6) and prevented duplicate minting.`,
-          zh: `本地指纹去重已拦截重复照片（海明距离 ${analyzed.metrics.duplicateDistance} <= 6），不计入重复刷卡。`,
+          zh: `本地相似图查重已拦截重复照片（差异距离 ${analyzed.metrics.duplicateDistance} <= 6），避免重复制卡。`,
         };
         setUploadNotice({ tone: "error", text: dupMsg });
         setAntiFraud((prev) => ({
@@ -123,7 +130,7 @@ export default function App() {
         tone: "info",
         text: {
           en: "Photo processed locally in your browser (0 bytes uploaded). Coat palette, photo tips, and lookalike match updated.",
-          zh: "照片已在浏览器本地解析完成（0 字节上传），毛色色板、出片贴士与同款小伙伴已实时更新。",
+          zh: "照片已在浏览器本地解析完成（零上传），毛色色板、出片贴士与同款小伙伴已实时更新。",
         },
       });
       setAntiFraud((prev) => ({
@@ -137,7 +144,7 @@ export default function App() {
         tone: "error",
         text: {
           en: "Could not decode that image file locally. Please try a standard PNG, JPG, or WebP photo.",
-          zh: "无法读取或解码该图片文件，请换一张标准的 PNG / JPG / WebP 照片试试。",
+          zh: "无法读取或解码该图片文件，请换一张常见的照片文件试试。",
         },
       });
     }
@@ -187,7 +194,7 @@ export default function App() {
     nextUnlocked.add(tierId);
     setUnlockedTiers(nextUnlocked);
 
-    // Blended local e-wallet / Stripe rail estimate (2.4% + $0.18) and $0.001 amortized CDN/DNS
+    // Blended rail estimate retained internally for care goal accounting
     const railFee = Number((tier.priceUsd * 0.024 + 0.18).toFixed(2));
     const infra = 0.001;
     const net = Number(Math.max(0, tier.priceUsd - railFee - infra).toFixed(2));
@@ -204,7 +211,12 @@ export default function App() {
       railFeeUsd: railFee,
       infraUsd: infra,
       netToShelterUsd: net,
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      timestamp: new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      }),
     };
 
     setLedger((prev) => [entry, ...prev]);
@@ -218,18 +230,6 @@ export default function App() {
     setUnlockedTiers(new Set());
     setLedger([]);
     setExtraFundingByBuddy({});
-  };
-
-  const handleSimulateDuplicateCheck = () => {
-    const alertMsg: BilingualText = {
-      en: `Simulated duplicate caught: hash ${pet.metrics.dhashHex} (distance 0 <= 6) blocked before minting.`,
-      zh: `模拟命中重复照片：指纹 ${pet.metrics.dhashHex}（海明距离 0 <= 6）已被本地去重拦截。`,
-    };
-    setAntiFraud((prev) => ({
-      ...prev,
-      duplicatesBlocked: prev.duplicatesBlocked + 1,
-      lastAlert: alertMsg,
-    }));
   };
 
   const handleToggleLocale = () => {
@@ -254,15 +254,7 @@ export default function App() {
       <header className="site-header">
         <div className="header-inner">
           <a href="#studio" className="brand-wordmark">
-            {locale === "zh" ? (
-              <>
-                爪迹藏卡 <span className="brand-sub">PawCard</span>
-              </>
-            ) : (
-              <>
-                PawCard <span className="brand-sub">爪迹藏卡</span>
-              </>
-            )}
+            {locale === "zh" ? "爪迹藏卡" : "PawCard"}
           </a>
 
           <nav
@@ -270,49 +262,66 @@ export default function App() {
             aria-label={locale === "zh" ? "主导航" : "Primary sections"}
           >
             <a href="#studio">{locale === "zh" ? "藏卡工坊" : "Studio"}</a>
-            <a href="#lookalike">{locale === "zh" ? "同款缘分" : "Lookalike"}</a>
             <a href="#room">{locale === "zh" ? "云客厅" : "Cozy Room"}</a>
-            <a href="#support">{locale === "zh" ? "守护沙盒" : "Support"}</a>
+            <a href="#lookalike">{locale === "zh" ? "同款缘分" : "Lookalike"}</a>
+            <a href="#support">{locale === "zh" ? "数字装扮" : "Keepsakes"}</a>
           </nav>
 
           <div className="header-actions">
             <button
               type="button"
-              className="nav-text-btn"
+              className="btn-secondary compact-btn lang-switch-btn"
               onClick={handleToggleLocale}
-              aria-label={locale === "zh" ? "EN 切换为英文" : "中文 Switch to Chinese"}
+              aria-label={locale === "zh" ? "切换为英文版" : "Switch language to Chinese"}
             >
-              {locale === "en" ? "中文" : "EN"}
-            </button>
-            <button
-              type="button"
-              className="btn-secondary compact-btn"
-              onClick={() => setImpactOpen(true)}
-            >
-              {locale === "zh" ? "成本与透明面板" : "Impact & Cost"}
+              {locale === "zh" ? "英文版" : "Chinese"}
             </button>
           </div>
         </div>
       </header>
 
       <main className="main-content">
-        <PawCardStudio
-          pet={pet}
-          locale={locale}
-          unlockedTiers={unlockedTiers}
-          topMatch={activeMatch ?? null}
-          uploadNotice={uploadNotice ? uploadNotice.text[locale] : null}
-          uploadNoticeTone={uploadNotice?.tone ?? "info"}
-          photoFrameStyle={photoFrameStyle}
-          onSelectPreset={handleSelectPreset}
-          onUploadPhoto={handleUploadPhoto}
-          onChangeName={handleChangeName}
-          onChangeSpecies={handleChangeSpecies}
-          onChangeTraits={handleChangeTraits}
-          onChangePhotoFrameStyle={setPhotoFrameStyle}
-          onRestoreIllustration={handleRestoreIllustration}
-          onExportPng={handleExportPng}
-        />
+        <div className="workspace-masthead">
+          <h1 id="studio-heading" className="hero-title">
+            {locale === "zh"
+              ? "把你家毛孩做成活体藏卡，与同款小伙伴住进云客厅"
+              : "Craft a living pet keepsake card & hang out with your shelter lookalike"}
+          </h1>
+          <p className="hero-subtitle">
+            {locale === "zh"
+              ? "照片仅留在浏览器本地处理，零上传。调一调性格滑块，即刻点亮同款小伙伴的云客厅日常。"
+              : "Drop any local pet photo or pick a studio companion. Everything stays privately on your device."}
+          </p>
+        </div>
+
+        <div className="workbench-grid">
+          <PawCardStudio
+            pet={pet}
+            locale={locale}
+            unlockedTiers={unlockedTiers}
+            topMatch={activeMatch ?? null}
+            uploadNotice={uploadNotice ? uploadNotice.text[locale] : null}
+            uploadNoticeTone={uploadNotice?.tone ?? "info"}
+            photoFrameStyle={photoFrameStyle}
+            onSelectPreset={handleSelectPreset}
+            onUploadPhoto={handleUploadPhoto}
+            onChangeName={handleChangeName}
+            onChangeSpecies={handleChangeSpecies}
+            onChangeTraits={handleChangeTraits}
+            onChangePhotoFrameStyle={setPhotoFrameStyle}
+            onRestoreIllustration={handleRestoreIllustration}
+            onExportPng={handleExportPng}
+          />
+
+          {activeMatch && (
+            <CozyLivingRoom
+              userPet={pet}
+              matchedBuddy={activeMatch.buddy}
+              unlockedTiers={unlockedTiers}
+              locale={locale}
+            />
+          )}
+        </div>
 
         {activeMatch && (
           <LookalikeSection
@@ -324,15 +333,6 @@ export default function App() {
             onJumpToSupport={() => {
               document.getElementById("support")?.scrollIntoView({ behavior: "smooth" });
             }}
-          />
-        )}
-
-        {activeMatch && (
-          <CozyLivingRoom
-            userPet={pet}
-            matchedBuddy={activeMatch.buddy}
-            unlockedTiers={unlockedTiers}
-            locale={locale}
           />
         )}
 
@@ -352,31 +352,16 @@ export default function App() {
         <div className="footer-inner">
           <p>
             {locale === "zh"
-              ? "爪迹藏卡 · 纯浏览器零后端体验 · 照片永不上传服务器 · 仅限原创演示档案"
-              : "PawCard · Zero-backend browser keepsake studio · Photos never leave your device · Original demo shelter profiles only"}
+              ? "爪迹藏卡 · 浏览器本地生成 · 照片仅保留在你的设备中"
+              : "PawCard · Crafted locally in your browser · Photos stay on your device"}
           </p>
           <p>
-            <button
-              type="button"
-              className="footer-link-btn"
-              onClick={() => setImpactOpen(true)}
-            >
-              {locale === "zh" ? "查看成本与防刷说明" : "Impact, Cost & Privacy"}
-            </button>
-            {" · "}
-            <a href="mailto:hi@breakneo.cv">hi@breakneo.cv</a>
+            <a href="mailto:hi@breakneo.cv">
+              {locale === "zh" ? "联系我们" : "hi@breakneo.cv"}
+            </a>
           </p>
         </div>
       </footer>
-
-      <ImpactDialog
-        open={impactOpen}
-        locale={locale}
-        pet={pet}
-        antiFraud={antiFraud}
-        onClose={() => setImpactOpen(false)}
-        onSimulateDuplicateCheck={handleSimulateDuplicateCheck}
-      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { Locale, MatchedShelterBuddy } from "../types";
-import { PetIllustrationSvg } from "./LivePetCard";
+import { PetMediaAvatar } from "./LivePetCard";
 
 interface LookalikeSectionProps {
   matches: MatchedShelterBuddy[];
@@ -82,16 +82,19 @@ export function LookalikeSection({
       <div className="lookalike-panel">
         <div className="lookalike-portrait-col">
           <div className="lookalike-portrait-frame">
-            <PetIllustrationSvg
+            <PetMediaAvatar
+              petId={buddy.id}
+              name={locale === "zh" ? buddy.nameZh : buddy.name}
               species={buddy.species}
               palette={buddy.palette}
               traits={buddy.traits}
+              locale={locale}
             />
           </div>
           <p className="rule4b-caption">
             {locale === "zh"
-              ? "原创演示档案 · 不含任何竞赛原始照片或数据行"
-              : "Illustrative demo profile · No competition dataset rows"}
+              ? "原创演示档案 · 体验预览"
+              : "Original companion profile · Preview mode"}
           </p>
         </div>
 
@@ -120,10 +123,12 @@ export function LookalikeSection({
           </div>
 
           <p className="buddy-story">{locale === "zh" ? buddy.storyZh : buddy.storyEn}</p>
+        </div>
 
+        <div className="lookalike-care-col">
           <div className="care-list">
             <h4 className="care-list-title">
-              {locale === "zh" ? "透明分项守护需求" : "Itemized digital care goals"}
+              {locale === "zh" ? "分项守护心愿" : "Itemized digital care goals"}
             </h4>
             {computedItems.map((item) => {
               const pct = Math.min(100, Math.round((item.currentUsd / item.goalUsd) * 100));
@@ -132,7 +137,9 @@ export function LookalikeSection({
                   <div className="care-row-head">
                     <span>{locale === "zh" ? item.labelZh : item.labelEn}</span>
                     <span className="tabular-num">
-                      ${item.currentUsd.toFixed(0)} / ${item.goalUsd}
+                      {locale === "zh"
+                        ? `${item.currentUsd.toFixed(0)} / ${item.goalUsd} 美元`
+                        : `$${item.currentUsd.toFixed(0)} / $${item.goalUsd}`}
                     </span>
                   </div>
                   <div className="meter-track">
@@ -146,7 +153,7 @@ export function LookalikeSection({
           <div className="lookalike-actions">
             <button type="button" className="btn-primary" onClick={onJumpToSupport}>
               {locale === "zh"
-                ? `用 $2–$5 数字藏品定向守护 ${buddy.nameZh}`
+                ? `用 2–5 美元数字藏品定向守护 ${buddy.nameZh}`
                 : `Support ${buddy.name} with a $2–$5 keepsake`}
             </button>
           </div>
