@@ -312,18 +312,19 @@ export function LivePetCard({
       <div className="pawcard-header">
         <div>
           <p className="pawcard-subtitle">
-            {locale === "zh" ? "爪迹活体藏卡" : "Living Keepsake"} · {traitSummary}
+            {locale === "zh" ? "爪迹活体藏卡" : "Keepsake"} · {traitSummary}
           </p>
           <h2 className="pawcard-pet-name">{displayName}</h2>
         </div>
 
         <div
           className="swatch-row"
+          role="img"
           aria-label={locale === "zh" ? "提取的毛色色板" : "Extracted coat palette"}
         >
-          <span className="swatch-dot" style={{ backgroundColor: pet.palette.primary }} />
-          <span className="swatch-dot" style={{ backgroundColor: pet.palette.secondary }} />
-          <span className="swatch-dot" style={{ backgroundColor: pet.palette.accent }} />
+          <span className="swatch-dot" aria-hidden="true" style={{ backgroundColor: pet.palette.primary }} />
+          <span className="swatch-dot" aria-hidden="true" style={{ backgroundColor: pet.palette.secondary }} />
+          <span className="swatch-dot" aria-hidden="true" style={{ backgroundColor: pet.palette.accent }} />
         </div>
       </div>
 
@@ -357,14 +358,6 @@ export function LivePetCard({
                 className="pawcard-user-photo"
               />
             </div>
-            <div className="pawcard-avatar-medallion">
-              <PetIllustrationSvg
-                species={pet.species}
-                palette={pet.palette}
-                traits={pet.traits}
-                locale={locale}
-              />
-            </div>
           </div>
         ) : (
           <PetMediaAvatar
@@ -383,8 +376,8 @@ export function LivePetCard({
             className="guardian-wax-seal"
             aria-label={locale === "zh" ? "已解锁 30 天守护印章" : "30-Day Guardian Seal unlocked"}
           >
-            <span>{locale === "zh" ? "守护" : "30-DAY"}</span>
-            <strong>{locale === "zh" ? "印章" : "GUARDIAN"}</strong>
+            <span>{locale === "zh" ? "30天" : "30-DAY"}</span>
+            <strong>{locale === "zh" ? "守护印章" : "GUARDIAN"}</strong>
           </div>
         )}
       </div>

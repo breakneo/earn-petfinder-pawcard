@@ -381,17 +381,26 @@ export function CozyLivingRoom({
     const next = !isRainy;
     setIsRainy(next);
     if (next) {
-      petsRef.current.forEach((p) => {
-        if (p.traits.cuddly > 60 || p.traits.shy > 55) {
-          p.state = "nap";
-          p.stateTimer = 7;
-          p.bubble = { en: "zZz", zh: "打个盹~" };
-          p.bubbleTimer = 3.5;
+      const rainyReactions: Array<{ state: PetActionState; bubble: BilingualText; timer: number }> = [
+        { state: "nap", bubble: { en: "Cozy nap~", zh: "窝着打个盹~" }, timer: 2.9 },
+        { state: "window_watch", bubble: { en: "Listening to rain...", zh: "听窗外小雨..." }, timer: 3.4 },
+        { state: "nap", bubble: { en: "Warm lamp ♡", zh: "暖灯好舒服 ♡" }, timer: 2.5 },
+        { state: "wander", bubble: { en: "Snug rug!", zh: "地毯暖洋洋~" }, timer: 3.1 },
+      ];
+      petsRef.current.forEach((p, idx) => {
+        const reaction = rainyReactions[idx % rainyReactions.length];
+        p.state = reaction.state;
+        p.stateTimer = 5.5 + idx * 0.8;
+        p.bubble = reaction.bubble;
+        p.bubbleTimer = reaction.timer;
+        if (reaction.state === "window_watch") {
+          p.targetX = 635;
+          p.targetY = 338;
         }
       });
       pushMoment({
         en: "Soft rain began tapping the window; the warm floor lamp clicked on as everyone curled up.",
-        zh: "窗外飘起温柔小雨，落地暖灯亮了起来，大家窝在地毯上打起盹。",
+        zh: "窗外飘起温柔小雨，落地暖灯亮了起来，大家窝在地毯上听雨小憩。",
       });
     } else {
       pushMoment({

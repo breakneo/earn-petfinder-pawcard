@@ -433,13 +433,13 @@ export async function renderPawCardCanvas(
     if (img) {
       if (photoFrameStyle === "circle") {
         // Soft sunlit backdrop behind centered circular cameo portrait
-        const cx = 315;
+        const cx = width / 2;
         const cy = 436;
-        const radius = 178;
+        const radius = 192;
 
         ctx.save();
         ctx.fillStyle = pet.palette.secondary;
-        ctx.globalAlpha = 0.45;
+        ctx.globalAlpha = 0.42;
         ctx.beginPath();
         ctx.arc(cx, cy, radius + 24, 0, Math.PI * 2);
         ctx.fill();
@@ -467,11 +467,11 @@ export async function renderPawCardCanvas(
         ctx.stroke();
         ctx.restore();
       } else {
-        // Rounded stationery photo frame with crisp mat border
-        const fx = 112;
-        const fy = 238;
-        const fw = 380;
-        const fh = 396;
+        // Full-bleed rounded stationery photo frame cleanly centered inside stage
+        const fx = 104;
+        const fy = 228;
+        const fw = width - 208;
+        const fh = 416;
 
         ctx.save();
         drawRoundedRect(ctx, fx - 8, fy - 8, fw + 16, fh + 16, 30);
@@ -486,9 +486,6 @@ export async function renderPawCardCanvas(
         drawCoverImage(ctx, img, fx, fy, fw, fh);
         ctx.restore();
       }
-
-      // Live illustrated companion medallion beside the user's photo
-      drawIllustratedPet(ctx, 668, 430, pet, 0.8);
     } else {
       drawIllustratedPet(ctx, width / 2, 428, pet, 1);
     }
@@ -536,7 +533,7 @@ export async function renderPawCardCanvas(
     ctx.textAlign = "center";
     if (locale === "zh") {
       ctx.font = "700 14px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText("30天守护", sealX, sealY - 4, 82);
+      ctx.fillText("30天", sealX, sealY - 5, 82);
       ctx.fillText("守护印章", sealX, sealY + 15, 82);
     } else {
       ctx.font = "700 12.5px 'Plus Jakarta Sans', sans-serif";

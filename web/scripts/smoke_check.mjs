@@ -460,6 +460,7 @@ async function run() {
   try {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
+      locale: "en-US",
       acceptDownloads: true,
     });
     // Mandatory TTS silence patch
@@ -572,11 +573,14 @@ async function run() {
       throw new Error(`Expected local zero-upload notice after warm PNG upload, got: ${warmNotice}`);
     }
 
-    // Toggle to circular portrait frame and capture desktop-uploaded-photo.png
+    // Toggle to circular portrait frame and verify ZERO cartoon medallion SVG on uploaded photo
     await page.getByRole("radio", { name: "Circle portrait" }).click();
     await page.waitForTimeout(200);
     if ((await page.locator(".pawcard-photo-frame.is-circle").count()) !== 1) {
       throw new Error("Circle portrait frame toggle did not activate .is-circle class.");
+    }
+    if ((await page.locator(".pawcard-avatar-medallion, .pet-avatar-svg").count()) !== 0) {
+      throw new Error("Cartoon SVG avatar or medallion still present after local photo upload!");
     }
     await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-uploaded-photo.png") });
 
@@ -641,11 +645,14 @@ async function run() {
       throw new Error(`Old success notice remained after invalid .txt upload: ${invalidNoticeText}`);
     }
 
-    // 3f. Restore illustration
-    await page.getByRole("button", { name: "Restore illustration" }).click();
-    await page.waitForTimeout(150);
+    // 3f. Restore preset photo (must restore real photographic preset, zero cartoon SVG)
+    await page.getByRole("button", { name: "Restore preset photo" }).click();
+    await page.waitForTimeout(200);
     if ((await page.locator(".pawcard-user-photo").count()) !== 0) {
-      throw new Error("Restore illustration did not clear uploaded photo preview.");
+      throw new Error("Restore preset photo did not clear uploaded photo preview.");
+    }
+    if ((await page.locator(".pet-avatar-svg").count()) !== 0) {
+      throw new Error("Restore preset photo fell back to cartoon SVG instead of photorealistic preset!");
     }
 
     // 4. Switch preset to Soot, unlock ALL $2/$3/$5 tiers, verify care record + card & room PNG exports
@@ -724,7 +731,10 @@ async function run() {
     await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-sandbox.png") });
 
     // 5. Mobile 390x844 graceful fallback check (EN & ZH)
-    const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobileContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      locale: "en-US",
+    });
     await mobileContext.addInitScript(() => {
       if ("speechSynthesis" in window && window.speechSynthesis) {
         window.speechSynthesis.speak = (u) => {
@@ -773,6 +783,7 @@ async function run() {
     // 6. Reduced-Motion Static Fallback Audit (prefers-reduced-motion: reduce)
     const reducedContext = await browser.newContext({
       viewport: { width: 1440, height: 900 },
+      locale: "en-US",
       reducedMotion: "reduce",
     });
     await reducedContext.addInitScript(() => {
@@ -805,6 +816,28 @@ async function run() {
     mediaSummary.push(`Reduced-Motion: imgs=${reducedMedia.imgResults.length} videos=${reducedMedia.videoResults.length}`);
     await rPage.screenshot({ path: path.join(SHOTS_DIR, "desktop-reduced-motion.png") });
     await reducedContext.close();
+
+    // 7. Auto-detect zh-CN default language on first paint
+    const zhAutoContext = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      locale: "zh-CN",
+    });
+    await zhAutoContext.addInitScript(() => {
+      if ("speechSynthesis" in window && window.speechSynthesis) {
+        window.speechSynthesis.speak = (u) => {
+          if (u && typeof u.onend === "function") setTimeout(() => u.onend(new Event("end")), 0);
+        };
+      }
+    });
+    const zhAutoPage = await zhAutoContext.newPage();
+    await zhAutoPage.goto(url, { waitUntil: "networkidle" });
+    await zhAutoPage.waitForTimeout(300);
+    const autoLang = await zhAutoPage.evaluate(() => document.documentElement.lang);
+    if (autoLang !== "zh-CN") {
+      throw new Error(`Expected navigator.language=zh-CN to initialize in zh-CN, got lang=${autoLang}`);
+    }
+    await auditLanguageIsolation(zhAutoPage, "zh", "Auto-detected ZH 1440x900");
+    await zhAutoContext.close();
 
     if (failedResponses.length > 0) {
       throw new Error(`HTTP >=400 / 404 responses detected:\n${failedResponses.join("\n")}`);

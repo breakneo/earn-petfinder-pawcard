@@ -9,8 +9,8 @@
   --ink-primary: #182a22;
   --ink-muted: #4a5d53;
 
-  --accent-coral: #d95b38;
-  --accent-coral-hover: #bf4a2a;
+  --accent-coral: #be4927;
+  --accent-coral-hover: #a13a1c;
   --accent-meadow: #2f7a54;
   --accent-honey: #d99326;
 
@@ -246,10 +246,11 @@ body {
 }
 
 .pawcard-subtitle {
-  font-size: var(--text-sm);
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--ink-muted);
   margin: 0 0 0.1rem;
+  white-space: nowrap;
 }
 
 .pawcard-pet-name {
@@ -342,19 +343,6 @@ body {
   z-index: 3;
   pointer-events: none;
   filter: drop-shadow(0 2px 6px rgba(138, 86, 62, 0.16));
-}
-
-.pawcard-avatar-medallion {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  width: 34%;
-  aspect-ratio: 1 / 1;
-  background: rgba(251, 251, 247, 0.96);
-  border-radius: 50%;
-  border: 3px solid var(--bg-surface);
-  box-shadow: 0 8px 20px rgba(24, 42, 34, 0.18);
-  padding: 3px;
 }
 
 .photo-frame-bar {

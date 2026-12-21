@@ -19,9 +19,25 @@ import type {
   TierId,
 } from "./types";
 
+function detectInitialLocale(): Locale {
+  if (typeof navigator !== "undefined" && /^zh\b/i.test(navigator.language || "")) {
+    return "zh";
+  }
+  return "en";
+}
+
 export default function App() {
-  const [locale, setLocale] = useState<Locale>("en");
-  const [pet, setPet] = useState<PetProfile>(PET_PRESETS[0]);
+  const [locale, setLocale] = useState<Locale>(() => detectInitialLocale());
+  const [lastPresetId, setLastPresetId] = useState<string>(PET_PRESETS[0].id);
+  const [pet, setPet] = useState<PetProfile>(() => {
+    const initialLocale = detectInitialLocale();
+    const base = PET_PRESETS[0];
+    return {
+      ...base,
+      name: initialLocale === "zh" ? base.nameZh ?? base.name : base.name,
+      tips: generatePhotoTips(base.metrics, initialLocale),
+    };
+  });
   const [photoFrameStyle, setPhotoFrameStyle] = useState<PhotoFrameStyle>("rounded");
   const [selectedBuddyId, setSelectedBuddyId] = useState<string>("");
   const [unlockedTiers, setUnlockedTiers] = useState<Set<TierId>>(() => new Set());
@@ -61,6 +77,7 @@ export default function App() {
   const handleSelectPreset = (preset: PetProfile) => {
     setUploadNotice(null);
     setSelectedBuddyId("");
+    setLastPresetId(preset.id);
     setPet({
       ...preset,
       name: locale === "zh" ? preset.nameZh ?? preset.name : preset.name,
@@ -150,18 +167,25 @@ export default function App() {
     }
   };
 
-  const handleRestoreIllustration = () => {
-    setPet((prev) => ({
-      ...prev,
-      photoDataUrl: null,
-      sourceLabel: "Studio Illustration · Custom Coat",
-      sourceLabelZh: "工坊立绘 · 自定义毛色",
-    }));
+  const handleRestorePresetPhoto = () => {
+    setPet((prev) => {
+      const preferredPreset =
+        PET_PRESETS.find((p) => p.id === lastPresetId && p.species === prev.species) ??
+        PET_PRESETS.find((p) => p.species === prev.species) ??
+        PET_PRESETS[0];
+      return {
+        ...prev,
+        id: preferredPreset.id,
+        photoDataUrl: null,
+        sourceLabel: "Studio Portrait · Custom Coat",
+        sourceLabelZh: "工坊实拍 · 自定义毛色",
+      };
+    });
     setUploadNotice({
       tone: "info",
       text: {
-        en: "Restored the living illustrated avatar while keeping your extracted coat palette and personality sliders.",
-        zh: "已恢复动态手绘立绘，同时保留刚才提取的毛色色板与性格滑块设置。",
+        en: "Restored the studio preset portrait while keeping your extracted coat palette and personality sliders.",
+        zh: "已恢复工坊默认照片，同时保留刚才提取的毛色色板与性格滑块设置。",
       },
     });
   };
@@ -309,7 +333,7 @@ export default function App() {
             onChangeSpecies={handleChangeSpecies}
             onChangeTraits={handleChangeTraits}
             onChangePhotoFrameStyle={setPhotoFrameStyle}
-            onRestoreIllustration={handleRestoreIllustration}
+            onRestorePresetPhoto={handleRestorePresetPhoto}
             onExportPng={handleExportPng}
           />
 
