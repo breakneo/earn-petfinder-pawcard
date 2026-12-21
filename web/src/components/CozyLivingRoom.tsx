@@ -193,10 +193,10 @@ export function CozyLivingRoom({
     (userPet.name === matchedPreset.name || userPet.name === matchedPreset.nameZh);
   const userPetNameEn = isPresetDefaultName
     ? matchedPreset.name
-    : userPet.name || "Mochi";
+    : userPet.name || "My Companion";
   const userPetNameZh = isPresetDefaultName
     ? matchedPreset.nameZh ?? matchedPreset.name
-    : userPet.name || "麻薯";
+    : userPet.name || "我的毛孩";
 
   const displayUserName = locale === "zh" ? userPetNameZh : userPetNameEn;
   const displayBuddyName = locale === "zh" ? matchedBuddy.nameZh : matchedBuddy.name;
@@ -249,7 +249,7 @@ export function CozyLivingRoom({
     return activeInteraction;
   })();
 
-  const dialogue = getRoomDialogue(dialogueStateKey, userPet.species, matchedBuddy.species);
+  const dialogue = getRoomDialogue(dialogueStateKey, userPet.species, matchedBuddy.species, viewMode);
   const isDogPair = speciesPair === "dog-dog";
 
   const showcaseBadgeText = (() => {

@@ -290,7 +290,7 @@ export function LivePetCard({
   const hasSeasonal = unlockedTiers.has("seasonal_frame");
   const hasDecor = unlockedTiers.has("cozy_decor");
   const hasGuardian = unlockedTiers.has("guardian_seal");
-  const displayName = pet.name || (locale === "zh" ? "麻薯" : "Mochi");
+  const displayName = pet.name || (locale === "zh" ? "我的毛孩" : "My Companion");
   const sourceCaption = locale === "zh" ? pet.sourceLabelZh ?? pet.sourceLabel : pet.sourceLabel;
   const isLocalVideo = pet.mediaType === "video" && Boolean(pet.videoObjectUrl);
   const isLocalGif = pet.mediaType === "gif" && Boolean(pet.videoObjectUrl);

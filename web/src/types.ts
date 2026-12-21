@@ -57,6 +57,7 @@ export interface PhotoMetrics {
 export interface PetProfile {
   id: string;
   name: string;
+  nameEn?: string;
   nameZh?: string;
   species: Species;
   palette: CoatPalette;

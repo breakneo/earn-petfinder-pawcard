@@ -9,9 +9,9 @@ import { chromium } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const DEFAULT_R7_SHOTS =
-  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r7-shots";
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R7_SHOTS;
+const DEFAULT_R7_1_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r7-1-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R7_1_SHOTS;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -110,7 +110,7 @@ function createSyntheticFixtures(tmpDir) {
   const zhPhotoPath = path.join(tmpDir, "Mochi-Sunny.png");
   const invalidTxtPath = path.join(tmpDir, "not_an_image.txt");
   const localClipPath = path.join(tmpDir, "Mochi-Live.mp4");
-  const blackCatPath = path.join(tmpDir, "Midnight-Soot.webp");
+  const blackCatPath = path.join(tmpDir, "test_real_soot_upload.webp");
   fs.writeFileSync(warmPath, encodePngRgba(size, size, warmBuf));
 
   const zhBuf = Buffer.from(warmBuf);
@@ -592,7 +592,7 @@ async function run() {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(150);
 
-    // 2. Verify DEFAULT Tab 3 = Keepsake Room (100% real pet + matched buddy dual Polaroids)
+    // 2. Verify DEFAULT Tab 3 = Keepsake Room (100% real pet + matched buddy dual Polaroids + BUG-R7-03 clean dialogue)
     await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(350);
     const defaultKeepsakeAudit = await page.evaluate(() => {
@@ -602,6 +602,7 @@ async function run() {
       const waitBadge = document.querySelector('[data-testid="keepsake-wait-badge"]');
       const modeBtn = document.querySelector('[data-room-mode="keepsake"]');
       const sampleVideo = document.querySelector("video.room-backdrop-media");
+      const dialogueText = document.querySelector('[data-testid="room-dialogue-bubbles"]')?.textContent || "";
       return {
         viewMode: stage?.getAttribute("data-view-mode"),
         keepsakeChecked: modeBtn?.getAttribute("aria-checked"),
@@ -609,6 +610,7 @@ async function run() {
         hasRightFrame: Boolean(rightFrame),
         waitText: waitBadge?.textContent?.trim() || "",
         hasSampleVideo: Boolean(sampleVideo),
+        dialogueText,
       };
     });
     if (
@@ -621,8 +623,11 @@ async function run() {
     ) {
       throw new Error(`R7 default Keepsake Room check failed: ${JSON.stringify(defaultKeepsakeAudit)}`);
     }
+    if (/\b(bowl|cushion|lamp)\b/i.test(defaultKeepsakeAudit.dialogueText)) {
+      throw new Error(`BUG-R7-03 Keepsake Room EN idle dialogue still mentions non-existent props: ${defaultKeepsakeAudit.dialogueText}`);
+    }
     await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-en.png") });
-    r7Checks.push("default-keepsake-room-en: dual real-photo frames + wait-days badge verified");
+    r7Checks.push("BUG-R7-03 keepsake-idle-en: clean keepsake/postcard dialogue (zero bowl/cushion/lamp)");
 
     // Test Keepsake Room interactions (Offer treat, Rainy evening lamp) + zero indoor stripes
     await page.getByRole("button", { name: "Offer treat" }).click();
@@ -646,7 +651,7 @@ async function run() {
     await page.getByRole("button", { name: "Sunny afternoon" }).click();
     await page.waitForTimeout(200);
 
-    // 3. Upload REAL Black Cat photo -> appears 100% live in Keepsake Room Left Frame + Export Keepsake Postcard PNG!
+    // 3. BUG-R7-02: Upload long-named Black Cat (test_real_soot_upload.webp) -> neutral "My Companion" / "我的毛孩" (NEVER Mochi/麻薯!)
     await page.locator('[role="tab"][data-tab="studio"]').click();
     await page.waitForTimeout(200);
     await page.getByRole("radio", { name: "Mochi" }).click();
@@ -654,6 +659,11 @@ async function run() {
     await page.locator("#pet-photo-upload").setInputFiles(blackCatPath);
     await page.locator("img.pawcard-user-photo.is-ken-burns").waitFor({ state: "visible" });
     await page.waitForTimeout(220);
+
+    const autoEnName = await page.locator("#pet-name-input").inputValue();
+    if (autoEnName !== "My Companion" || /Mochi/i.test(autoEnName)) {
+      throw new Error(`BUG-R7-02 upload fallback leaked preset name in EN: got "${autoEnName}"`);
+    }
 
     // Confirm same-species black cat match in Lookalikes
     await page.locator('[role="tab"][data-tab="lookalikes"]').click();
@@ -669,7 +679,7 @@ async function run() {
       throw new Error(`Black cat mis-matched! Got ${JSON.stringify(blackCatTop)}`);
     }
 
-    // Unlock $3 & $5 perks so black cat keepsake room & exported postcard show the paired badge + silky lamp halo!
+    // Unlock $2/$3/$5 perks
     await page.locator('[role="tab"][data-tab="support"]').click();
     await page.waitForTimeout(220);
     await page.locator('[data-tier-btn="seasonal_frame"]').click();
@@ -687,11 +697,44 @@ async function run() {
     }
     r7Checks.push("support-tab: $2/$3/$5 unlocks + real-photo mini keepsake preview + transparent ledger verified");
 
-    // Enter Keepsake Room -> verify uploaded black cat REAL photo is in Left Frame + $5 aura has boxShadow=none!
+    // Verify neutral name in ZH ("我的毛孩", NEVER "麻薯") + clean ZH keepsake idle dialogue (BUG-R7-03)!
     await page.locator('[role="tab"][data-tab="room"]').click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(260);
+    await page.getByRole("button", { name: "Switch language to Chinese" }).click();
+    await page.waitForTimeout(260);
+    const zhAutoRoomAudit = await page.evaluate(() => {
+      const leftName = document.querySelector('[data-testid="keepsake-left-frame"] .keepsake-pet-name')?.textContent?.trim() || "";
+      const dialogueText = document.querySelector('[data-testid="room-dialogue-bubbles"]')?.textContent || "";
+      return { leftName, dialogueText };
+    });
+    if (zhAutoRoomAudit.leftName !== "我的毛孩" || zhAutoRoomAudit.leftName.includes("麻薯")) {
+      throw new Error(`BUG-R7-02 ZH neutral upload fallback failed: got "${zhAutoRoomAudit.leftName}"`);
+    }
+    if (/(食盆|抱枕|落地暖灯|落地灯|软垫)/.test(zhAutoRoomAudit.dialogueText)) {
+      throw new Error(`BUG-R7-03 Keepsake Room ZH idle dialogue still mentions non-existent props: ${zhAutoRoomAudit.dialogueText}`);
+    }
+    await auditLanguageIsolation(page, "zh", "ZH 1440x900 Keepsake Room (Black Cat neutral auto-name)");
+    await auditDesktopSymmetryAndNoScroll(page, "ZH 1440x900 Keepsake Room (Black Cat)");
+    if (axeSource) {
+      await runAxeIfAvailable(page, axeSource, "ZH 1440x900 Keepsake Room (Black Cat)");
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-blackcat-zh.png") });
+    r7Checks.push("BUG-R7-02+03 zh-blackcat-neutral: left=我的毛孩 (no 麻薯) + clean ZH keepsake dialogue");
+
+    // Now test BUG-R7-02 Part 2: User manually renames uploaded black cat to "Midnight" in EN -> switch to ZH -> MUST preserve "Midnight"!
+    await page.getByRole("button", { name: "切换为英文版" }).click();
+    await page.waitForTimeout(180);
+    await page.locator('[role="tab"][data-tab="studio"]').click();
+    await page.waitForTimeout(180);
+    await page.locator("#pet-name-input").fill("Midnight");
+    await page.waitForTimeout(120);
+
+    // Export Keepsake Postcard PNG with custom name "Midnight" & clean keepsake dialogue
+    await page.locator('[role="tab"][data-tab="room"]').click();
+    await page.waitForTimeout(260);
     const blackCatRoomAudit = await page.evaluate(() => {
       const img = document.querySelector('[data-testid="keepsake-left-frame"] img[data-testid="keepsake-user-photo"]');
+      const leftName = document.querySelector('[data-testid="keepsake-left-frame"] .keepsake-pet-name')?.textContent?.trim() || "";
       const aura = document.querySelector('[data-testid="room-lamp-aura"]');
       const badge = document.querySelector('[data-testid="room-paired-badge"]');
       const dialogue = document.querySelector('[data-testid="room-dialogue-bubbles"]');
@@ -699,6 +742,7 @@ async function run() {
         hasRealUploadedImg: Boolean(img),
         srcIsDataUrl: Boolean(img?.getAttribute("src")?.startsWith("data:image/")),
         naturalWidth: img ? img.naturalWidth : 0,
+        leftName,
         auraShadow: aura ? getComputedStyle(aura).boxShadow : "missing",
         hasPairedBadge: Boolean(badge),
         dialogueScene: dialogue?.getAttribute("data-dialogue-scene"),
@@ -708,15 +752,14 @@ async function run() {
       !blackCatRoomAudit.hasRealUploadedImg ||
       !blackCatRoomAudit.srcIsDataUrl ||
       blackCatRoomAudit.naturalWidth <= 0 ||
+      blackCatRoomAudit.leftName !== "Midnight" ||
       blackCatRoomAudit.auraShadow !== "none" ||
       !blackCatRoomAudit.hasPairedBadge ||
       blackCatRoomAudit.dialogueScene !== "idle"
     ) {
       throw new Error(`Black cat Keepsake Room audit failed: ${JSON.stringify(blackCatRoomAudit)}`);
     }
-    r7Checks.push("blackcat-keepsake-room: real uploaded photo rendered in left frame + paired badge + silky lamp halo");
 
-    // Export real Keepsake Postcard PNG and verify magic bytes + size > 50KB
     const downloadPromise = page.waitForEvent("download");
     await page.getByTestId("room-export-postcard").click();
     const download = await downloadPromise;
@@ -734,18 +777,25 @@ async function run() {
     }
     r7Checks.push(`keepsake-postcard-png: exported valid 1920x1080 PNG (${Math.round(pngBytes.length / 1024)} KB)`);
 
-    // Switch to ZH while black cat is uploaded -> verify strict ZH isolation + axe-core + capture keepsake-room-blackcat-zh.png!
+    // Switch to ZH with manual custom name "Midnight" -> MUST preserve "Midnight"!
     await page.getByRole("button", { name: "Switch language to Chinese" }).click();
-    await page.waitForTimeout(260);
-    await auditLanguageIsolation(page, "zh", "ZH 1440x900 Keepsake Room (Black Cat)");
-    await auditDesktopSymmetryAndNoScroll(page, "ZH 1440x900 Keepsake Room (Black Cat)");
-    if (axeSource) {
-      await runAxeIfAvailable(page, axeSource, "ZH 1440x900 Keepsake Room (Black Cat)");
+    await page.waitForTimeout(220);
+    const preservedInZh = await page.locator('[data-testid="keepsake-left-frame"] .keepsake-pet-name').innerText();
+    if (preservedInZh.trim() !== "Midnight") {
+      throw new Error(`BUG-R7-02 manual custom name "Midnight" was lost on EN->ZH toggle! Got "${preservedInZh}"`);
     }
-    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-blackcat-zh.png") });
-    r7Checks.push("keepsake-room-blackcat-zh: real black cat photo + strict ZH isolation + 0 axe violations");
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-custom-name-zh.png") });
+    r7Checks.push("BUG-R7-02 custom-name-preserved: manual 'Midnight' preserved across EN->ZH switch");
 
-    // Also verify ZH Sample Film Preview notice & strict ZH isolation
+    // Reset back to neutral ZH preset before running strict ZH isolation sweep across all 4 tabs
+    await page.locator('[role="tab"][data-tab="studio"]').click();
+    await page.waitForTimeout(160);
+    await page.getByRole("radio", { name: "小煤球" }).click();
+    await page.waitForTimeout(160);
+    await page.locator('[role="tab"][data-tab="room"]').click();
+    await page.waitForTimeout(200);
+
+    // Verify ZH Sample Film Preview notice & strict ZH isolation
     await page.locator('[data-room-mode="sample-reel"]').click();
     await page.waitForTimeout(300);
     const zhSampleNotice = await page.getByTestId("sample-reel-notice").innerText();
@@ -886,7 +936,7 @@ async function run() {
     await page.waitForTimeout(200);
     await auditLanguageIsolation(page, "zh", "ZH Studio after static photo upload");
 
-    // 5. Mobile 390x844: Default Keepsake Room zero overflow + Sample Film Preview hotspots inside stage!
+    // 5. BUG-R7-01: Mobile 390x844 & 375x667 ALL 4 TABS (EN + ZH) 0px horizontal overflow + Support preview unclipped!
     const mobileContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
       locale: "en-US",
@@ -902,17 +952,82 @@ async function run() {
 
     await mPage.goto(url, { waitUntil: "networkidle" });
     await mPage.waitForTimeout(300);
+
+    for (const loc of ["en", "zh"]) {
+      if (loc === "zh") {
+        await mPage.getByRole("button", { name: "Switch language to Chinese" }).click();
+        await mPage.waitForTimeout(200);
+      }
+      for (const t of tabs) {
+        await mPage.locator(`[role="tab"][data-tab="${t}"]`).click();
+        await mPage.waitForTimeout(260);
+        const mOverflow = await mPage.evaluate(() => ({
+          sw: document.documentElement.scrollWidth,
+          cw: document.documentElement.clientWidth,
+        }));
+        if (mOverflow.sw > mOverflow.cw) {
+          throw new Error(
+            `BUG-R7-01 Mobile 390x844 ${loc.toUpperCase()} #${t} horizontal overflow: scrollWidth=${mOverflow.sw} > clientWidth=${mOverflow.cw}`
+          );
+        }
+        if (t === "support") {
+          const supportBounds = await mPage.evaluate(() => {
+            const vw = document.documentElement.clientWidth;
+            const els = [
+              ".support-live-preview",
+              ".mini-card-preview",
+              ".mini-room-preview",
+              ".ledger-panel",
+            ];
+            return els.map((sel) => {
+              const r = document.querySelector(sel)?.getBoundingClientRect();
+              return { sel, right: r ? Math.round(r.right) : 0, vw };
+            });
+          });
+          for (const b of supportBounds) {
+            if (b.right > b.vw + 1) {
+              throw new Error(`BUG-R7-01 Mobile 390x844 ${loc.toUpperCase()} Support clipped: ${JSON.stringify(b)}`);
+            }
+          }
+          await mPage.screenshot({
+            path: path.join(SHOTS_DIR, `mobile-390x844-support-${loc}.png`),
+            fullPage: true,
+          });
+        }
+        if (loc === "en" && t === "room") {
+          await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-390x844.png") });
+        }
+      }
+    }
+
+    // Also verify 375x667 Support Tab zero overflow (EN & ZH)
+    await mPage.setViewportSize({ width: 375, height: 667 });
+    await mPage.waitForTimeout(200);
+    await mPage.locator('[role="tab"][data-tab="support"]').click();
+    await mPage.waitForTimeout(200);
+    const seOverflowZh = await mPage.evaluate(() => ({
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+    }));
+    if (seOverflowZh.sw > seOverflowZh.cw) {
+      throw new Error(`BUG-R7-01 Mobile 375x667 ZH #support overflow: ${JSON.stringify(seOverflowZh)}`);
+    }
+    await mPage.getByRole("button", { name: "切换为英文版" }).click();
+    await mPage.waitForTimeout(200);
+    const seOverflowEn = await mPage.evaluate(() => ({
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+    }));
+    if (seOverflowEn.sw > seOverflowEn.cw) {
+      throw new Error(`BUG-R7-01 Mobile 375x667 EN #support overflow: ${JSON.stringify(seOverflowEn)}`);
+    }
+    r7Checks.push("BUG-R7-01 mobile-all-4-tabs: 390x844 (EN+ZH) & 375x667 Support 0px overflow + unclipped previews");
+
+    // Restore 390x844 & verify Sample Film Preview 4 hotspots inside stage bounds + 0px header overlap
+    await mPage.setViewportSize({ width: 390, height: 844 });
+    await mPage.waitForTimeout(180);
     await mPage.locator('[role="tab"][data-tab="room"]').click();
-    await mPage.waitForTimeout(400);
-
-    const mobileKeepsakeOverflow = await mPage.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
-    );
-    if (mobileKeepsakeOverflow) throw new Error("Mobile 390x844 Keepsake Room horizontal overflow detected!");
-    await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-390x844.png") });
-    r7Checks.push("mobile-390x844-keepsake: 0px horizontal overflow verified");
-
-    // Switch mobile to Sample Film Preview -> verify 4 hotspots inside stage bounds + 0px header overlap
+    await mPage.waitForTimeout(260);
     await mPage.locator('[data-room-mode="sample-reel"]').click();
     await mPage.waitForTimeout(400);
     const mobileHotspotAudit = await mPage.evaluate(() => {
@@ -974,7 +1089,7 @@ async function run() {
     if (failedResponses.length > 0) throw new Error(`HTTP >=400 responses: ${failedResponses.join("; ")}`);
     if (errors.length > 0) throw new Error(`Browser runtime errors: ${errors.join("; ")}`);
 
-    console.log("R7_SMOKE_PASS");
+    console.log("R7_1_SMOKE_PASS");
     console.log("MEDIA_HTTP200:", JSON.stringify(mediaAudit));
     console.log("R7_CHECKS:", JSON.stringify(r7Checks));
     console.log("SYMMETRY_ALL_PASS:", symmetryReport.length, "checks (all 0px diff, 0px overflow)");

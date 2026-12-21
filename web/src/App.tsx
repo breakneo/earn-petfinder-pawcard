@@ -53,22 +53,38 @@ function detectInitialLocale(): Locale {
  * Turns a raw uploaded filename like `buddy-charcoal.webp` or `Marmalade-Warm.png`
  * into a clean human-friendly pet name without leaking generic prefixes or raw camera IDs.
  */
-function formatUploadedPetName(fileName: string, fallbackName: string, locale: Locale): string {
-  const stem = fileName
-    .replace(/\.[^.]+$/, "")
+function formatUploadedPetName(fileName: string, locale: Locale): string {
+  const neutralFallback = locale === "zh" ? "我的毛孩" : "My Companion";
+  const rawStem = fileName.replace(/\.[^.]+$/, "").trim();
+  if (
+    !rawStem ||
+    rawStem.length > 18 ||
+    /\d{3,}/.test(rawStem) ||
+    /(^|[-_ ])(upload|test|sample|demo|image|photo|pic|camera|wechat|mmexport|dcim|screenshot|screen|video|clip|file|download|export)([-_ ]|$)/i.test(
+      rawStem
+    )
+  ) {
+    return neutralFallback;
+  }
+
+  const stem = rawStem
     .replace(/^(buddy|preset|img|photo|dsc|pxl|screenshot)[-_ ]+/i, "")
     .replace(/[_-]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 
   if (!stem || stem.length < 2 || stem.length > 18 || /^\d+$/.test(stem)) {
-    return fallbackName || (locale === "zh" ? "小伙伴" : "Buddy");
+    return neutralFallback;
   }
 
   const hasCjk = /[\u4e00-\u9fff]/.test(stem);
   if (locale === "zh" && !hasCjk) {
-    // Keep strict ZH isolation when user uploads an English-named local file in Chinese mode
-    return fallbackName || "小伙伴";
+    // Keep strict ZH isolation when auto-deriving a name from an English filename
+    return neutralFallback;
+  }
+  if (locale === "en" && hasCjk) {
+    // Keep strict EN isolation when auto-deriving a name from a Chinese filename
+    return neutralFallback;
   }
 
   return stem
@@ -90,6 +106,7 @@ export default function App() {
   });
 
   const [lastPresetId, setLastPresetId] = useState<string>(PET_PRESETS[0].id);
+  const [hasCustomName, setHasCustomName] = useState<boolean>(false);
   const [pet, setPet] = useState<PetProfile>(() => {
     const initialLocale = detectInitialLocale();
     const base = PET_PRESETS[0];
@@ -248,11 +265,14 @@ export default function App() {
     setUploadNotice(null);
     setSelectedBuddyId("");
     setLastPresetId(preset.id);
+    setHasCustomName(false);
     setPet({
       ...preset,
       mediaType: "image",
       videoObjectUrl: null,
       name: locale === "zh" ? preset.nameZh ?? preset.name : preset.name,
+      nameEn: preset.name,
+      nameZh: preset.nameZh ?? preset.name,
       tips: generatePhotoTips(preset.metrics, locale),
     });
   };
@@ -301,7 +321,9 @@ export default function App() {
     }
 
     try {
-      const friendlyName = formatUploadedPetName(file.name, pet.name, locale);
+      const autoNameEn = formatUploadedPetName(file.name, "en");
+      const autoNameZh = formatUploadedPetName(file.name, "zh");
+      const friendlyName = locale === "zh" ? autoNameZh : autoNameEn;
 
       if (isVideoFile) {
         const analyzed = await analyzeLocalPetVideo(file, antiFraud.seenHashes, locale);
@@ -309,11 +331,13 @@ export default function App() {
         revokeActiveObjectUrl();
         activeObjectUrlRef.current = nextUrl;
 
+        setHasCustomName(false);
         setPet((prev) => ({
           ...prev,
           id: `upload-${Date.now()}`,
           name: friendlyName,
-          nameZh: formatUploadedPetName(file.name, prev.nameZh || "小伙伴", "zh"),
+          nameEn: autoNameEn,
+          nameZh: autoNameZh,
           palette: analyzed.palette,
           photoDataUrl: analyzed.photoDataUrl,
           mediaType: "video",
@@ -370,11 +394,13 @@ export default function App() {
         revokeActiveObjectUrl();
       }
 
+      setHasCustomName(false);
       setPet((prev) => ({
         ...prev,
         id: `upload-${Date.now()}`,
         name: friendlyName,
-        nameZh: formatUploadedPetName(file.name, prev.nameZh || "小伙伴", "zh"),
+        nameEn: autoNameEn,
+        nameZh: autoNameZh,
         palette: analyzed.palette,
         photoDataUrl: analyzed.photoDataUrl,
         mediaType: isGifFile ? "gif" : "image",
@@ -441,6 +467,7 @@ export default function App() {
   };
 
   const handleChangeName = (name: string) => {
+    setHasCustomName(name.trim().length > 0);
     setPet((prev) => ({ ...prev, name }));
   };
 
@@ -623,14 +650,24 @@ export default function App() {
     const next: Locale = locale === "en" ? "zh" : "en";
     setLocale(next);
     setPet((prev) => {
+      // Strictly preserve any user-edited custom name across EN <-> ZH toggles (BUG-R7-02)
+      if (hasCustomName && prev.name.trim().length > 0) {
+        return {
+          ...prev,
+          tips: generatePhotoTips(prev.metrics, next),
+        };
+      }
+
       const matchedPreset = PET_PRESETS.find((p) => p.id === prev.id);
       let nextName = prev.name;
       if (matchedPreset && (prev.name === matchedPreset.name || prev.name === matchedPreset.nameZh)) {
         nextName = next === "zh" ? matchedPreset.nameZh ?? matchedPreset.name : matchedPreset.name;
+      } else if (prev.id.startsWith("upload-")) {
+        nextName = next === "zh" ? prev.nameZh || "我的毛孩" : prev.nameEn || "My Companion";
       } else if (next === "zh" && /^[A-Za-z0-9 _-]+$/.test(prev.name.trim())) {
-        nextName = prev.nameZh && /[\u4e00-\u9fff]/.test(prev.nameZh) ? prev.nameZh : "小伙伴";
+        nextName = prev.nameZh && /[\u4e00-\u9fff]/.test(prev.nameZh) ? prev.nameZh : "我的毛孩";
       } else if (next === "en" && /[\u4e00-\u9fff]/.test(prev.name)) {
-        nextName = "Buddy";
+        nextName = prev.nameEn || "My Companion";
       }
       return {
         ...prev,
@@ -757,7 +794,10 @@ export default function App() {
                 interactionCount={interactionCount}
                 isActionSettled={isActionSettled}
                 postcardSaved={postcardSaved}
-                onChangeViewMode={setRoomViewMode}
+                onChangeViewMode={(nextMode) => {
+                  setRoomViewMode(nextMode);
+                  setPostcardSaved(false);
+                }}
                 onToggleSound={() => setSoundEnabled((prev) => !prev)}
                 onTriggerInteraction={handleRoomInteraction}
                 onPostcardSaved={() => setPostcardSaved(true)}

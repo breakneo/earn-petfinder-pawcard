@@ -56,7 +56,7 @@ export function SupportSandbox({
   const hasDecor = unlockedTiers.has("cozy_decor");
   const hasGuardian = unlockedTiers.has("guardian_seal");
 
-  const displayUserName = userPet.name || (locale === "zh" ? "麻薯" : "Mochi");
+  const displayUserName = userPet.name || (locale === "zh" ? "我的毛孩" : "My Companion");
   const displayBuddyName = locale === "zh" ? matchedBuddy.nameZh : matchedBuddy.name;
 
   const userThumb = userPet.photoDataUrl ?? PET_MEDIA_SLOTS[userPet.id]?.portraitUrl ?? null;
