@@ -1,4 +1,14 @@
+import { MEDIA_ASSETS_ENABLED, PET_MEDIA_SLOTS, ROOM_PROP_SLOTS } from "../data/mediaSlots";
 import type { Locale, MatchedShelterBuddy, PetProfile, PhotoFrameStyle, TierId } from "../types";
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => resolve(null);
+    el.src = src;
+  });
+}
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -291,7 +301,8 @@ function drawCoverImage(
   dx: number,
   dy: number,
   dw: number,
-  dh: number
+  dh: number,
+  focusY = 0.5
 ) {
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
@@ -307,7 +318,7 @@ function drawCoverImage(
     sx = (iw - sw) / 2;
   } else {
     sh = iw / dstRatio;
-    sy = (ih - sh) / 2;
+    sy = (ih - sh) * focusY;
   }
   ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
 }
@@ -418,12 +429,7 @@ export async function renderPawCardCanvas(
   }
 
   if (pet.photoDataUrl) {
-    const img = await new Promise<HTMLImageElement | null>((resolve) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => resolve(null);
-      el.src = pet.photoDataUrl!;
-    });
+    const img = await loadImage(pet.photoDataUrl);
     if (img) {
       if (photoFrameStyle === "circle") {
         // Soft sunlit backdrop behind centered circular cameo portrait
@@ -487,7 +493,29 @@ export async function renderPawCardCanvas(
       drawIllustratedPet(ctx, width / 2, 428, pet, 1);
     }
   } else {
-    drawIllustratedPet(ctx, width / 2, 428, pet, 1);
+    const presetSlot = MEDIA_ASSETS_ENABLED ? PET_MEDIA_SLOTS[pet.id] : undefined;
+    const presetImg = presetSlot ? await loadImage(presetSlot.portraitUrl) : null;
+    if (presetImg) {
+      ctx.save();
+      drawRoundedRect(ctx, 76, 206, width - 152, 460, 28);
+      ctx.clip();
+      drawCoverImage(ctx, presetImg, 76, 206, width - 152, 460, 0.12);
+      ctx.restore();
+    } else {
+      drawIllustratedPet(ctx, width / 2, 428, pet, 1);
+    }
+  }
+
+  // Real pressed sakura & matte-gold frame overlay when $2 Seasonal Blossom Frame is unlocked
+  if (hasSeasonal && MEDIA_ASSETS_ENABLED && ROOM_PROP_SLOTS["prop-blossom-frame"]) {
+    const blossomImg = await loadImage(ROOM_PROP_SLOTS["prop-blossom-frame"].imageUrl);
+    if (blossomImg) {
+      ctx.save();
+      drawRoundedRect(ctx, 76, 206, width - 152, 460, 28);
+      ctx.clip();
+      ctx.drawImage(blossomImg, -36, 138, width + 72, 596);
+      ctx.restore();
+    }
   }
 
   // Guardian Wax Seal if unlocked (generous inner cream ring margin around text)

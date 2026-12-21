@@ -1,13 +1,11 @@
 /**
  * Photorealistic drop-in media asset slot manifest.
  *
- * Keep `MEDIA_ASSETS_ENABLED = false` until generated photorealistic assets
- * (portraits, 3-4s seamless loops, living room backdrops, and transparent props)
- * are placed under `web/public/media/`. When flipped to `true`, components
- * automatically prefer these real photographic assets and fall back gracefully
- * to the built-in vector/canvas illustrations on any missing file.
+ * All 48 production assets (12 portraits, 24 seamless pet loops, 2 room backdrops,
+ * 4 ambient room loops, and 6 transparent prop overlays) are served from `web/public/media/`.
+ * Components prefer these real photographic assets and fall back gracefully on any missing file.
  */
-export const MEDIA_ASSETS_ENABLED = false;
+export const MEDIA_ASSETS_ENABLED = true;
 
 export interface PetMediaSlot {
   id: string;
