@@ -107,7 +107,8 @@ export function CozyLivingRoom({
     sceneMedia.needsTwilightGrade || (isRainyActionOverlay && !lampOn);
   const needsRainyWarmGrade = isRainyActionOverlay && lampOn;
   const showRainStreakVeil = isRainy && (needsTwilightGrade || needsRainyWarmGrade);
-  const showLampAura = (isRainy && lampOn) || hasGuardian;
+  const showLampDimmer = isRainy && !lampOn && sceneMedia.needsTwilightGrade;
+  const showLampAura = (isRainy && lampOn) || (hasGuardian && (!isRainy || lampOn));
 
   useEffect(() => {
     setBackdropVideoFailed(false);
@@ -173,14 +174,9 @@ export function CozyLivingRoom({
         ? `示范陪伴剧场 · ${displayUserName} 与 ${displayBuddyName}`
         : `Showcase theater · ${displayUserName} & ${displayBuddyName}`;
     }
-    if (speciesPair === "cat-cat") {
-      return locale === "zh"
-        ? "样片预览 · 示范剧场（双猫实景待合入）"
-        : "Sample preview · Showcase duo (cat-pair pack ready)";
-    }
     return locale === "zh"
-      ? "样片预览 · 示范剧场（双狗实景待合入）"
-      : "Sample preview · Showcase duo (dog-pair pack ready)";
+      ? "样片预览 · 示范陪伴剧场"
+      : "Sample preview · Showcase theater";
   })();
 
   const momentCaption = (() => {
@@ -559,12 +555,17 @@ export function CozyLivingRoom({
               </video>
             ))}
 
-          {/* Rainy night atmospheric veil (keeps rainy actions dark & removes sunny glare on lamp-off) */}
+          {/* Rainy night soft ambient twilight wash (zero indoor diagonal rain stripes) */}
           {showRainStreakVeil && (
             <div
               className={`room-rain-veil ${needsTwilightGrade ? "is-dark-night" : "is-warm-rain"}`}
               aria-hidden="true"
             />
+          )}
+
+          {/* Soft feathered lamp-extinguish dimmer for cc/dd lamp-off so lampshade clearly turns dark */}
+          {showLampDimmer && (
+            <div className="room-lamp-dimmer" data-testid="room-lamp-dimmer" aria-hidden="true" />
           )}
 
           {/* $3 Golden Sunbeam Wash (clearly visible golden window shaft in sunny, warm hearth tint in rainy) */}

@@ -9,9 +9,9 @@ import { chromium } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const DEFAULT_R6_1_SHOTS =
-  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r6-1-shots";
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R6_1_SHOTS;
+const DEFAULT_R6_2_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r6-2-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R6_2_SHOTS;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -380,9 +380,39 @@ async function auditAllR6_1MediaHttp200(baseUrl) {
     throw new Error(`Legacy static dead image room-rainy-lamp-off.webp still served! status=${deadRes.status}`);
   }
 
+  const petIds = [
+    "preset-mochi",
+    "preset-soot",
+    "preset-biscuit",
+    "preset-pebble",
+    "buddy-charcoal",
+    "buddy-marmalade",
+    "buddy-maple",
+    "buddy-misty",
+    "buddy-shadow",
+    "buddy-sesame",
+    "buddy-clover",
+    "buddy-nutmeg",
+  ];
+  const petAndPropFiles = ["/media/props/prop-blossom-frame.png"];
+  for (const id of petIds) {
+    petAndPropFiles.push(`/media/pets/${id}.webp`);
+    petAndPropFiles.push(`/media/loops/${id}.mp4`);
+    petAndPropFiles.push(`/media/loops/${id}.webm`);
+  }
+
   let roomBytes = 0;
   let sfxBytes = 0;
   let voiceBytes = 0;
+  let petBytes = 0;
+
+  for (const rel of petAndPropFiles) {
+    const res = await fetch(`${baseUrl}${rel}`);
+    if (res.status !== 200) throw new Error(`Pet/prop media failed HTTP 200: ${rel} -> ${res.status}`);
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength < 1000) throw new Error(`Pet/prop media empty: ${rel}`);
+    petBytes += buf.byteLength;
+  }
 
   for (const rel of roomFiles) {
     const res = await fetch(`${baseUrl}${rel}`);
@@ -409,7 +439,9 @@ async function auditAllR6_1MediaHttp200(baseUrl) {
   }
 
   return {
-    totalFilesHttp200: roomFiles.length + sfxFiles.length + voiceFiles.length,
+    totalFilesHttp200: petAndPropFiles.length + roomFiles.length + sfxFiles.length + voiceFiles.length,
+    petAndPropCount: petAndPropFiles.length,
+    petBytes,
     roomCount: roomFiles.length,
     roomBytes,
     sfxCount: sfxFiles.length,
@@ -595,18 +627,50 @@ async function run() {
     await page.screenshot({ path: path.join(SHOTS_DIR, "cc-sunny-idle.png") });
     r6Checks.push("cc-sunny-idle: native video + pets(43,74)");
 
-    // Click lamp -> cc-rainy-idle
+    // Click lamp #1 -> cc-rainy-idle
     await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
     await page.waitForTimeout(400);
     await assertRoomVideoAndHotspots(page, "cc-rainy-idle", 47, 76, "cc-rainy-idle");
     await page.screenshot({ path: path.join(SHOTS_DIR, "cc-rainy-idle.png") });
     r6Checks.push("cc-rainy-idle: native video + pets(47,76)");
 
-    // Toggle rainy back to sunny via toolbar
-    await page.getByRole("button", { name: "Sunny afternoon" }).click();
-    await page.waitForTimeout(300);
+    // BUG-R6-01: Click lamp #2 -> cc-rainy-lamp-off: NO indoor repeating-linear-gradient stripes + lamp dimmer active!
+    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
+    await page.waitForTimeout(350);
+    const ccLampOffAudit = await page.evaluate(() => {
+      const veil = document.querySelector(".room-rain-veil");
+      const bg = veil ? getComputedStyle(veil).backgroundImage : "";
+      const dimmer = document.querySelector('[data-testid="room-lamp-dimmer"]');
+      return {
+        hasStripes: bg.includes("repeating-linear-gradient"),
+        hasLampDimmer: Boolean(dimmer),
+      };
+    });
+    if (ccLampOffAudit.hasStripes || !ccLampOffAudit.hasLampDimmer) {
+      throw new Error(`BUG-R6-01 cc-rainy-lamp-off failed: ${JSON.stringify(ccLampOffAudit)}`);
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "cc-rainy-lamp-off.png") });
+    r6Checks.push("BUG-R6-01 cc-rainy-lamp-off: zero indoor stripes + feathered lamp dimmer active");
 
-    // 3. Verify dog-dog (Biscuit + Maple/Clover/Nutmeg) native videos + INVENTORY.md hotspots + screenshots
+    // Rainy treat on cat-cat -> zero indoor stripes!
+    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
+    await page.waitForTimeout(220);
+    await page.locator('button.room-hotspot[data-hotspot="bowl"]').click();
+    await page.waitForTimeout(320);
+    const rainyTreatStripes = await page.evaluate(() => {
+      const veil = document.querySelector(".room-rain-veil");
+      return veil ? getComputedStyle(veil).backgroundImage.includes("repeating-linear-gradient") : false;
+    });
+    if (rainyTreatStripes) {
+      throw new Error("BUG-R6-01 rainy treat still contains repeating-linear-gradient stripes!");
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "cc-rainy-treat.png") });
+
+    // Toggle rainy back to sunny via toolbar (creates "rain cleared up" dialogue to test BUG-R6-04 reset on pet switch!)
+    await page.getByRole("button", { name: "Sunny afternoon" }).click();
+    await page.waitForTimeout(260);
+
+    // 3. Verify dog-dog (Biscuit) -> BUG-R6-04 reset to idle + dd-rainy-lamp-off dimmer + dd-sunny-treat
     await page.locator('[role="tab"][data-tab="studio"]').click();
     await page.waitForTimeout(200);
     await page.locator('.species-toggle [role="radio"]', { hasText: "Dog" }).click();
@@ -618,9 +682,33 @@ async function run() {
 
     await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(400);
+    const ddResetCheck = await page.evaluate(() => {
+      const bubbles = document.querySelector('[data-testid="room-dialogue-bubbles"]');
+      return {
+        scene: bubbles?.getAttribute("data-dialogue-scene"),
+        text: bubbles?.textContent || "",
+      };
+    });
+    if (ddResetCheck.scene !== "idle" || /rain cleared up/i.test(ddResetCheck.text)) {
+      throw new Error(`BUG-R6-04 stale dialogue leaked after pet switch: ${JSON.stringify(ddResetCheck)}`);
+    }
+    r6Checks.push("BUG-R6-04 pet-switch reset: dialogue cleanly reset to idle");
     await assertRoomVideoAndHotspots(page, "dd-sunny-idle", 45, 72, "dd-sunny-idle");
     await page.screenshot({ path: path.join(SHOTS_DIR, "dd-sunny-idle.png") });
     r6Checks.push("dd-sunny-idle: native video + pets(45,72)");
+
+    // Check dd-rainy-lamp-off dimmer & zero stripes
+    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
+    await page.waitForTimeout(260);
+    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
+    await page.waitForTimeout(320);
+    const ddLampDimmer = await page.locator('[data-testid="room-lamp-dimmer"]').count();
+    if (ddLampDimmer !== 1) {
+      throw new Error("BUG-R6-01 dd-rainy-lamp-off missing feathered lamp dimmer!");
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "dd-rainy-lamp-off.png") });
+    await page.getByRole("button", { name: "Sunny afternoon" }).click();
+    await page.waitForTimeout(260);
 
     // Trigger treat -> dd-sunny-treat
     await page.locator('button.room-hotspot[data-hotspot="bowl"]').click();
@@ -723,12 +811,15 @@ async function run() {
       throw new Error(`Black cat mis-matched! Got ${JSON.stringify(blackCatTop)}`);
     }
 
-    // Custom upload in Living Room still shows honest Showcase theater badge
+    // Custom upload in Living Room shows honest Showcase theater badge AND reset idle dialogue (BUG-R6-04)
     await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(260);
-    const showcaseBadge = await page.getByTestId("room-showcase-badge").innerText();
-    if (!/Showcase theater/i.test(showcaseBadge)) {
-      throw new Error(`Expected honest Showcase theater badge for custom upload, got "${showcaseBadge}"`);
+    const uploadRoomAudit = await page.evaluate(() => ({
+      badge: document.querySelector('[data-testid="room-showcase-badge"]')?.textContent || "",
+      scene: document.querySelector('[data-testid="room-dialogue-bubbles"]')?.getAttribute("data-dialogue-scene"),
+    }));
+    if (!/Showcase theater/i.test(uploadRoomAudit.badge) || uploadRoomAudit.scene !== "idle") {
+      throw new Error(`Custom upload room audit failed: ${JSON.stringify(uploadRoomAudit)}`);
     }
 
     await page.locator('[role="tab"][data-tab="studio"]').click();
@@ -761,6 +852,19 @@ async function run() {
     if (!supportOk.seal || !supportOk.roomBadge || !supportOk.lampAura || !supportOk.ledger) {
       throw new Error(`Support live preview/ledger check failed: ${JSON.stringify(supportOk)}`);
     }
+
+    // BUG-R6-02: Verify $5 Guardian lamp aura has ZERO hard inset box-shadow ring in sunny Living Room
+    await page.locator('[role="tab"][data-tab="room"]').click();
+    await page.waitForTimeout(300);
+    const auraShadow = await page.evaluate(() => {
+      const aura = document.querySelector('[data-testid="room-lamp-aura"]');
+      return aura ? getComputedStyle(aura).boxShadow : "missing";
+    });
+    if (auraShadow !== "none") {
+      throw new Error(`BUG-R6-02 guardian lamp aura still has box-shadow edge: ${auraShadow}`);
+    }
+    r6Checks.push("BUG-R6-02 guardian-aura: boxShadow=none (silky feathered radial)");
+    await page.screenshot({ path: path.join(SHOTS_DIR, "room-guardian-sunny.png") });
 
     // 6. Strict ZH isolation + Dog-Dog ZH dialogue check + axe-core ZH
     await page.getByRole("button", { name: "Switch language to Chinese" }).click();
@@ -888,7 +992,7 @@ async function run() {
     if (failedResponses.length > 0) throw new Error(`HTTP >=400 responses: ${failedResponses.join("; ")}`);
     if (errors.length > 0) throw new Error(`Browser runtime errors: ${errors.join("; ")}`);
 
-    console.log("R6_1_SMOKE_PASS");
+    console.log("R6_2_SMOKE_PASS");
     console.log("MEDIA_HTTP200:", JSON.stringify(mediaAudit));
     console.log("R6_1_CHECKS:", JSON.stringify(r6Checks));
     console.log("SYMMETRY_ALL_PASS:", symmetryReport.length, "checks (all 0px diff, 0px overflow)");

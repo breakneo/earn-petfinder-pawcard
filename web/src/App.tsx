@@ -223,6 +223,24 @@ export default function App() {
     return matches.find((m) => m.buddy.id === selectedBuddyId) ?? matches[0];
   }, [matches, selectedBuddyId]);
 
+  // BUG-R6-04: Reset stale Living Room weather/dialogue bubbles whenever the user switches pet, uploads a new photo, or changes matched buddy
+  const activePairKey = `${pet.id}::${activeMatch?.buddy.id ?? ""}`;
+  const prevPairKeyRef = useRef<string>(activePairKey);
+  useEffect(() => {
+    if (prevPairKeyRef.current !== activePairKey) {
+      prevPairKeyRef.current = activePairKey;
+      clearActionSettleTimer();
+      petAudio.stopAll();
+      setIsRainy(false);
+      setLampOn(false);
+      setRoomScene("room-sunny-idle");
+      setActiveInteraction("treat");
+      setInteractionCount(0);
+      setIsActionSettled(false);
+      setPostcardSaved(false);
+    }
+  }, [activePairKey, clearActionSettleTimer]);
+
   const handleSelectPreset = (preset: PetProfile) => {
     revokeActiveObjectUrl();
     setUploadNotice(null);
