@@ -286,10 +286,13 @@ export function LivePetCard({
   matchedBuddyName,
   photoFrameStyle = "rounded",
 }: LivePetCardProps) {
+  const prefersReduced = usePrefersReducedMotion();
   const hasSeasonal = unlockedTiers.has("seasonal_frame");
   const hasGuardian = unlockedTiers.has("guardian_seal");
   const displayName = pet.name || (locale === "zh" ? "麻薯" : "Mochi");
   const sourceCaption = locale === "zh" ? pet.sourceLabelZh ?? pet.sourceLabel : pet.sourceLabel;
+  const isLocalVideo = pet.mediaType === "video" && Boolean(pet.videoObjectUrl);
+  const isLocalGif = pet.mediaType === "gif" && Boolean(pet.videoObjectUrl);
 
   const traitSummary =
     pet.traits.goofy >= pet.traits.shy && pet.traits.goofy >= pet.traits.cuddly
@@ -349,14 +352,49 @@ export function LivePetCard({
           )
         )}
 
-        {pet.photoDataUrl ? (
+        {isLocalVideo && pet.videoObjectUrl ? (
+          <div className={`pawcard-hybrid-stage is-frame-${photoFrameStyle}`}>
+            <div className={`pawcard-photo-frame is-${photoFrameStyle}`}>
+              {prefersReduced && pet.photoDataUrl ? (
+                <img
+                  src={pet.photoDataUrl}
+                  alt={locale === "zh" ? `${displayName} 的本地短片首帧预览` : `${displayName} local clip still preview`}
+                  className="pawcard-user-photo"
+                />
+              ) : (
+                <video
+                  key={pet.videoObjectUrl}
+                  src={pet.videoObjectUrl}
+                  poster={pet.photoDataUrl ?? undefined}
+                  muted
+                  loop
+                  autoPlay
+                  playsInline
+                  className="pawcard-user-video"
+                  aria-label={locale === "zh" ? `${displayName} 的本地实拍活体短片` : `${displayName} local live pet clip`}
+                />
+              )}
+            </div>
+          </div>
+        ) : isLocalGif && pet.videoObjectUrl ? (
           <div className={`pawcard-hybrid-stage is-frame-${photoFrameStyle}`}>
             <div className={`pawcard-photo-frame is-${photoFrameStyle}`}>
               <img
-                src={pet.photoDataUrl}
-                alt={locale === "zh" ? `${displayName} 的本地照片预览` : `${displayName} local photo preview`}
+                src={prefersReduced && pet.photoDataUrl ? pet.photoDataUrl : pet.videoObjectUrl}
+                alt={locale === "zh" ? `${displayName} 的本地动图预览` : `${displayName} local animated preview`}
                 className="pawcard-user-photo"
               />
+            </div>
+          </div>
+        ) : pet.photoDataUrl ? (
+          <div className={`pawcard-hybrid-stage is-frame-${photoFrameStyle}`}>
+            <div className={`pawcard-photo-frame is-${photoFrameStyle} has-ken-burns`}>
+              <img
+                src={pet.photoDataUrl}
+                alt={locale === "zh" ? `${displayName} 的本地照片预览` : `${displayName} local photo preview`}
+                className="pawcard-user-photo is-ken-burns"
+              />
+              <span className="photo-shimmer-glaze" aria-hidden="true" />
             </div>
           </div>
         ) : (
