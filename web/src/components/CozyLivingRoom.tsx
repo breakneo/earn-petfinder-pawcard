@@ -97,6 +97,40 @@ function drawCoverImage(
   ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
 }
 
+function drawPairedBadgeTitle(
+  ctx: CanvasRenderingContext2D,
+  leftName: string,
+  rightName: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  inkColor = "#182A22",
+  heartColor = "#D11A3B"
+) {
+  const leftPart = `${leftName} `;
+  const heartPart = "♥";
+  const rightPart = ` ${rightName}`;
+
+  const wLeft = ctx.measureText(leftPart).width;
+  const wHeart = ctx.measureText(heartPart).width;
+  const wRight = ctx.measureText(rightPart).width;
+  const totalW = wLeft + wHeart + wRight;
+  const scale = totalW > maxWidth && totalW > 0 ? maxWidth / totalW : 1;
+
+  ctx.save();
+  ctx.translate(x, y);
+  if (scale < 1) {
+    ctx.scale(scale, 1);
+  }
+  ctx.fillStyle = inkColor;
+  ctx.fillText(leftPart, 0, 0);
+  ctx.fillStyle = heartColor;
+  ctx.fillText(heartPart, wLeft, 0);
+  ctx.fillStyle = inkColor;
+  ctx.fillText(rightPart, wLeft + wHeart, 0);
+  ctx.restore();
+}
+
 function describeCoatTone(palette: CoatPalette, locale: Locale): string {
   const [r, g, b] = palette.rgbNormalized;
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -272,8 +306,8 @@ export function CozyLivingRoom({
     if (interactionCount === 0) {
       return isKeepsakeMode
         ? locale === "zh"
-          ? "画面中 100% 展示你的真毛孩与同款流浪伙伴，点击下方按钮即可喂零食、轻抚、逗玩或切换雨夜暖灯。"
-          : "100% your real pet beside your shelter twin—use the controls below for treats, pats, play, or rainy lamp."
+          ? "画面中 100% 展示你的真毛孩与同款流浪伙伴，点击下方按钮喂零食、轻抚、逗玩，或点右下角图标切换晴雨光影。"
+          : "100% your real pet beside your shelter twin—use the controls below or the bottom-right sun/moon toggle."
         : locale === "zh"
         ? "点击画面中的食盆、毛线球、抱枕或落地暖灯，即可触发示范短片互动与对话。"
         : "Click the treat bowl, companions, cushion, or floor lamp to preview sample moments.";
@@ -630,9 +664,15 @@ export function CozyLivingRoom({
         ctx.beginPath();
         ctx.arc(bx + 54, by + badgeH / 2, 10, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#182A22";
         ctx.font = "700 21px 'Plus Jakarta Sans', sans-serif";
-        ctx.fillText(`${displayUserName} ♥ ${displayBuddyName}`, bx + 78, by + 30, badgeW - 96);
+        drawPairedBadgeTitle(
+          ctx,
+          displayUserName,
+          displayBuddyName,
+          bx + 78,
+          by + 30,
+          badgeW - 96
+        );
         ctx.fillStyle = "#8B5A12";
         ctx.font = "600 16px 'Plus Jakarta Sans', sans-serif";
         ctx.fillText(
@@ -732,9 +772,15 @@ export function CozyLivingRoom({
         ctx.beginPath();
         ctx.arc(bx + 58, by + badgeH / 2, 11, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#182A22";
         ctx.font = "700 22px 'Plus Jakarta Sans', sans-serif";
-        ctx.fillText(`${displayUserName} ♥ ${displayBuddyName}`, bx + 84, by + 33, badgeW - 104);
+        drawPairedBadgeTitle(
+          ctx,
+          displayUserName,
+          displayBuddyName,
+          bx + 84,
+          by + 33,
+          badgeW - 104
+        );
         ctx.fillStyle = "#8B5A12";
         ctx.font = "600 17px 'Plus Jakarta Sans', sans-serif";
         ctx.fillText(
@@ -819,6 +865,14 @@ export function CozyLivingRoom({
     </div>
   );
 
+  const weatherToggleLabel = isRainy
+    ? locale === "zh"
+      ? "切换午后阳光"
+      : "Switch to sunny afternoon"
+    : locale === "zh"
+    ? "切换雨夜暖灯"
+    : "Switch to rainy evening lamp";
+
   return (
     <section id="room" className="workbench-pane room-pane" aria-labelledby="room-heading">
       <div className="pane-header room-pane-head">
@@ -829,8 +883,8 @@ export function CozyLivingRoom({
                 ? "同框纪念室"
                 : "Keepsake Room"
               : locale === "zh"
-              ? "示范短片预览"
-              : "Sample Film Preview"}
+              ? "示范短片"
+              : "Sample Film"}
           </h1>
           <p className="pane-subtitle">
             {isKeepsakeMode
@@ -928,7 +982,7 @@ export function CozyLivingRoom({
               className={`segment-item ${isKeepsakeMode ? "is-active" : ""}`}
               onClick={() => onChangeViewMode("keepsake")}
             >
-              {locale === "zh" ? "同框纪念室（我的真照片）" : "Keepsake Room (My Photo)"}
+              {locale === "zh" ? "同框纪念室" : "Keepsake Room"}
             </button>
             <button
               type="button"
@@ -938,7 +992,7 @@ export function CozyLivingRoom({
               className={`segment-item ${!isKeepsakeMode ? "is-active" : ""}`}
               onClick={() => onChangeViewMode("sample-reel")}
             >
-              {locale === "zh" ? "示范短片预览（样片）" : "Sample Film Preview"}
+              {locale === "zh" ? "示范短片" : "Sample Film"}
             </button>
           </div>
 
@@ -1324,35 +1378,102 @@ export function CozyLivingRoom({
             </>
           )}
 
-          {/* $3 Unlocked Paired Keepsake Badge rendered in DOM in BOTH modes */}
-          {hasDecor && (
-            <div
-              className="room-paired-badge"
-              data-testid="room-paired-badge"
-              aria-label={
-                locale === "zh"
-                  ? `专属双宠印记：${displayUserName} 与 ${displayBuddyName}`
-                  : `Paired keepsake badge for ${displayUserName} and ${displayBuddyName}`
-              }
+          {/* Bottom-Right Stage Corner Dock: Optional $3 Paired Keepsake Badge + Sun/Moon Weather Toggle */}
+          <div className="room-corner-dock" data-testid="room-corner-dock">
+            {hasDecor && (
+              <div
+                className="room-paired-badge"
+                data-testid="room-paired-badge"
+                aria-label={
+                  locale === "zh"
+                    ? `专属双宠印记：${displayUserName} 与 ${displayBuddyName}`
+                    : `Paired keepsake badge for ${displayUserName} and ${displayBuddyName}`
+                }
+              >
+                <span className="paired-badge-swatches" aria-hidden="true">
+                  <span
+                    className="paired-badge-dot"
+                    style={{ backgroundColor: userPet.palette.primary }}
+                  />
+                  <span
+                    className="paired-badge-dot"
+                    style={{ backgroundColor: matchedBuddy.palette.primary }}
+                  />
+                </span>
+                <span className="paired-badge-copy">
+                  <strong>
+                    {displayUserName}{" "}
+                    <span
+                      className="paired-badge-heart"
+                      data-testid="paired-badge-heart"
+                      aria-hidden="true"
+                    >
+                      ♥
+                    </span>{" "}
+                    {displayBuddyName}
+                  </strong>
+                  <span>{locale === "zh" ? "专属双宠印记" : "Paired Keepsake"}</span>
+                </span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              className={`room-weather-toggle ${isRainy ? "is-rainy" : "is-sunny"}`}
+              data-testid="room-weather-toggle"
+              data-weather-icon={isRainy ? "sun" : "moon"}
+              aria-pressed={isRainy}
+              aria-label={weatherToggleLabel}
+              title={weatherToggleLabel}
+              onClick={() => handleAction("rainy", "toolbar")}
             >
-              <span className="paired-badge-swatches" aria-hidden="true">
-                <span
-                  className="paired-badge-dot"
-                  style={{ backgroundColor: userPet.palette.primary }}
-                />
-                <span
-                  className="paired-badge-dot"
-                  style={{ backgroundColor: matchedBuddy.palette.primary }}
-                />
-              </span>
-              <span className="paired-badge-copy">
-                <strong>
-                  {displayUserName} ♥ {displayBuddyName}
-                </strong>
-                <span>{locale === "zh" ? "专属双宠印记" : "Paired Keepsake"}</span>
-              </span>
-            </div>
-          )}
+              {isRainy ? (
+                <svg
+                  className="weather-toggle-icon"
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.2" />
+                  <line x1="12" y1="2" x2="12" y2="4.5" />
+                  <line x1="12" y1="19.5" x2="12" y2="22" />
+                  <line x1="4.93" y1="4.93" x2="6.7" y2="6.7" />
+                  <line x1="17.3" y1="17.3" x2="19.07" y2="19.07" />
+                  <line x1="2" y1="12" x2="4.5" y2="12" />
+                  <line x1="19.5" y1="12" x2="22" y2="12" />
+                  <line x1="4.93" y1="19.07" x2="6.7" y2="17.3" />
+                  <line x1="17.3" y1="6.7" x2="19.07" y2="4.93" />
+                </svg>
+              ) : (
+                <svg
+                  className="weather-toggle-icon"
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path
+                    d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
+                    fill="currentColor"
+                    fillOpacity="0.16"
+                  />
+                </svg>
+              )}
+            </button>
+          </div>
 
           {/* Transient interactive visual effects tied to active interaction */}
           {interactionCount > 0 && !isActionSettled && activeInteraction === "treat" && (
@@ -1426,20 +1547,6 @@ export function CozyLivingRoom({
               onClick={() => handleAction("play", "toolbar")}
             >
               {locale === "zh" ? "毛线球逗玩" : "Roll yarn ball"}
-            </button>
-            <button
-              type="button"
-              className={`room-tool-btn ${isRainy ? "is-toggled" : ""}`}
-              aria-pressed={isRainy}
-              onClick={() => handleAction("rainy", "toolbar")}
-            >
-              {isRainy
-                ? locale === "zh"
-                  ? "切换午后阳光"
-                  : "Sunny afternoon"
-                : locale === "zh"
-                ? "切换雨夜暖灯"
-                : "Rainy evening lamp"}
             </button>
           </div>
 

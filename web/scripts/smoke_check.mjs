@@ -9,9 +9,9 @@ import { chromium } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const DEFAULT_R7_1_SHOTS =
-  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r7-1-shots";
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R7_1_SHOTS;
+const DEFAULT_R7_2_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r7-2-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R7_2_SHOTS;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -592,25 +592,49 @@ async function run() {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(150);
 
-    // 2. Verify DEFAULT Tab 3 = Keepsake Room (100% real pet + matched buddy dual Polaroids + BUG-R7-03 clean dialogue)
+    // 2. Verify DEFAULT Tab 3 = Keepsake Room (100% real pet + matched buddy dual Polaroids + BUG-R7-03 + R7.2 clean tabs & bottom-right sun/moon toggle)
     await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(350);
     const defaultKeepsakeAudit = await page.evaluate(() => {
       const stage = document.querySelector(".room-stage-frame");
+      const stageRect = stage?.getBoundingClientRect();
       const leftFrame = document.querySelector('[data-testid="keepsake-left-frame"]');
       const rightFrame = document.querySelector('[data-testid="keepsake-right-frame"]');
       const waitBadge = document.querySelector('[data-testid="keepsake-wait-badge"]');
       const modeBtn = document.querySelector('[data-room-mode="keepsake"]');
+      const sampleBtn = document.querySelector('[data-room-mode="sample-reel"]');
       const sampleVideo = document.querySelector("video.room-backdrop-media");
       const dialogueText = document.querySelector('[data-testid="room-dialogue-bubbles"]')?.textContent || "";
+      const weatherBtn = document.querySelector('[data-testid="room-weather-toggle"]');
+      const weatherRect = weatherBtn?.getBoundingClientRect();
+      const weatherSvg = weatherBtn?.querySelector("svg");
       return {
         viewMode: stage?.getAttribute("data-view-mode"),
         keepsakeChecked: modeBtn?.getAttribute("aria-checked"),
+        keepsakeTabText: modeBtn?.textContent?.trim() || "",
+        sampleTabText: sampleBtn?.textContent?.trim() || "",
         hasLeftFrame: Boolean(leftFrame),
         hasRightFrame: Boolean(rightFrame),
         waitText: waitBadge?.textContent?.trim() || "",
         hasSampleVideo: Boolean(sampleVideo),
         dialogueText,
+        weather: {
+          exists: Boolean(weatherBtn),
+          hasSvg: Boolean(weatherSvg),
+          icon: weatherBtn?.getAttribute("data-weather-icon"),
+          ariaLabel: weatherBtn?.getAttribute("aria-label") || "",
+          title: weatherBtn?.getAttribute("title") || "",
+          w: weatherRect ? Math.round(weatherRect.width) : 0,
+          h: weatherRect ? Math.round(weatherRect.height) : 0,
+          inBottomRight: Boolean(
+            stageRect &&
+              weatherRect &&
+              weatherRect.left >= stageRect.left + stageRect.width / 2 &&
+              weatherRect.top >= stageRect.top + stageRect.height / 2 &&
+              weatherRect.right <= stageRect.right + 1 &&
+              weatherRect.bottom <= stageRect.bottom + 1
+          ),
+        },
       };
     });
     if (
@@ -623,33 +647,78 @@ async function run() {
     ) {
       throw new Error(`R7 default Keepsake Room check failed: ${JSON.stringify(defaultKeepsakeAudit)}`);
     }
+    if (
+      defaultKeepsakeAudit.keepsakeTabText !== "Keepsake Room" ||
+      defaultKeepsakeAudit.sampleTabText !== "Sample Film" ||
+      /[()（）]|My Photo|Preview/i.test(
+        `${defaultKeepsakeAudit.keepsakeTabText} ${defaultKeepsakeAudit.sampleTabText}`
+      )
+    ) {
+      throw new Error(
+        `R7.2 EN mode tab labels still contain parenthetical/internal text: ${JSON.stringify({
+          keepsake: defaultKeepsakeAudit.keepsakeTabText,
+          sample: defaultKeepsakeAudit.sampleTabText,
+        })}`
+      );
+    }
+    if (
+      !defaultKeepsakeAudit.weather.exists ||
+      !defaultKeepsakeAudit.weather.hasSvg ||
+      defaultKeepsakeAudit.weather.icon !== "moon" ||
+      defaultKeepsakeAudit.weather.w < 44 ||
+      defaultKeepsakeAudit.weather.h < 44 ||
+      !defaultKeepsakeAudit.weather.inBottomRight ||
+      !defaultKeepsakeAudit.weather.ariaLabel ||
+      !defaultKeepsakeAudit.weather.title
+    ) {
+      throw new Error(`R7.2 bottom-right weather toggle audit failed (EN sunny): ${JSON.stringify(defaultKeepsakeAudit.weather)}`);
+    }
     if (/\b(bowl|cushion|lamp)\b/i.test(defaultKeepsakeAudit.dialogueText)) {
       throw new Error(`BUG-R7-03 Keepsake Room EN idle dialogue still mentions non-existent props: ${defaultKeepsakeAudit.dialogueText}`);
     }
-    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-en.png") });
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-sunny-en.png") });
+    r7Checks.push("R7.2 en-mode-tabs-clean: Keepsake Room / Sample Film (zero parentheticals)");
     r7Checks.push("BUG-R7-03 keepsake-idle-en: clean keepsake/postcard dialogue (zero bowl/cushion/lamp)");
 
-    // Test Keepsake Room interactions (Offer treat, Rainy evening lamp) + zero indoor stripes
+    // Test Keepsake Room interactions (Offer treat, bottom-right sun/moon toggle) + zero indoor stripes
     await page.getByRole("button", { name: "Offer treat" }).click();
     await page.waitForTimeout(220);
-    await page.getByRole("button", { name: "Rainy evening lamp" }).click();
-    await page.waitForTimeout(260);
+    await page.getByTestId("room-weather-toggle").click();
+    await page.waitForTimeout(280);
     const keepsakeRainyCheck = await page.evaluate(() => {
       const stage = document.querySelector(".room-stage-frame");
+      const weatherBtn = document.querySelector('[data-testid="room-weather-toggle"]');
       const hasStripes = Array.from(document.querySelectorAll(".room-stage-frame *")).some((el) =>
         getComputedStyle(el).backgroundImage.includes("repeating-linear-gradient")
       );
       return {
         rainy: stage?.getAttribute("data-rainy"),
         lampOn: stage?.getAttribute("data-lamp-on"),
+        weatherIcon: weatherBtn?.getAttribute("data-weather-icon"),
+        ariaPressed: weatherBtn?.getAttribute("aria-pressed"),
+        ariaLabel: weatherBtn?.getAttribute("aria-label") || "",
         hasStripes,
       };
     });
-    if (keepsakeRainyCheck.rainy !== "true" || keepsakeRainyCheck.hasStripes) {
+    if (
+      keepsakeRainyCheck.rainy !== "true" ||
+      keepsakeRainyCheck.weatherIcon !== "sun" ||
+      keepsakeRainyCheck.ariaPressed !== "true" ||
+      keepsakeRainyCheck.hasStripes
+    ) {
       throw new Error(`Keepsake Room rainy check failed: ${JSON.stringify(keepsakeRainyCheck)}`);
     }
-    await page.getByRole("button", { name: "Sunny afternoon" }).click();
-    await page.waitForTimeout(200);
+    if (axeSource) {
+      await runAxeIfAvailable(page, axeSource, "EN 1440x900 Keepsake Room Rainy");
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-rainy-en.png") });
+    await page.getByTestId("room-weather-toggle").click();
+    await page.waitForTimeout(220);
+    const backToSunny = await page.locator(".room-stage-frame").getAttribute("data-rainy");
+    if (backToSunny !== "false") {
+      throw new Error(`Weather toggle failed to switch back to sunny: data-rainy=${backToSunny}`);
+    }
+    r7Checks.push("R7.2 corner-sun-moon-toggle: 44x44 SVG bottom-right toggles sunny<->rainy cleanly");
 
     // 3. BUG-R7-02: Upload long-named Black Cat (test_real_soot_upload.webp) -> neutral "My Companion" / "我的毛孩" (NEVER Mochi/麻薯!)
     await page.locator('[role="tab"][data-tab="studio"]').click();
@@ -697,7 +766,7 @@ async function run() {
     }
     r7Checks.push("support-tab: $2/$3/$5 unlocks + real-photo mini keepsake preview + transparent ledger verified");
 
-    // Verify neutral name in ZH ("我的毛孩", NEVER "麻薯") + clean ZH keepsake idle dialogue (BUG-R7-03)!
+    // Verify neutral name in ZH ("我的毛孩", NEVER "麻薯") + clean ZH keepsake idle dialogue (BUG-R7-03) + R7.2 ZH clean tabs & red heart!
     await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(260);
     await page.getByRole("button", { name: "Switch language to Chinese" }).click();
@@ -705,10 +774,37 @@ async function run() {
     const zhAutoRoomAudit = await page.evaluate(() => {
       const leftName = document.querySelector('[data-testid="keepsake-left-frame"] .keepsake-pet-name')?.textContent?.trim() || "";
       const dialogueText = document.querySelector('[data-testid="room-dialogue-bubbles"]')?.textContent || "";
-      return { leftName, dialogueText };
+      const keepsakeTabText = document.querySelector('[data-room-mode="keepsake"]')?.textContent?.trim() || "";
+      const sampleTabText = document.querySelector('[data-room-mode="sample-reel"]')?.textContent?.trim() || "";
+      const heartEl = document.querySelector('[data-testid="paired-badge-heart"]');
+      const heartColor = heartEl ? getComputedStyle(heartEl).color : "";
+      const badgeRect = document.querySelector('[data-testid="room-paired-badge"]')?.getBoundingClientRect();
+      const weatherRect = document.querySelector('[data-testid="room-weather-toggle"]')?.getBoundingClientRect();
+      const dockOverlap =
+        badgeRect && weatherRect
+          ? Math.max(0, Math.min(badgeRect.right, weatherRect.right) - Math.max(badgeRect.left, weatherRect.left)) *
+            Math.max(0, Math.min(badgeRect.bottom, weatherRect.bottom) - Math.max(badgeRect.top, weatherRect.top))
+          : 0;
+      return { leftName, dialogueText, keepsakeTabText, sampleTabText, heartColor, dockOverlap };
     });
     if (zhAutoRoomAudit.leftName !== "我的毛孩" || zhAutoRoomAudit.leftName.includes("麻薯")) {
       throw new Error(`BUG-R7-02 ZH neutral upload fallback failed: got "${zhAutoRoomAudit.leftName}"`);
+    }
+    if (
+      zhAutoRoomAudit.keepsakeTabText !== "同框纪念室" ||
+      zhAutoRoomAudit.sampleTabText !== "示范短片" ||
+      /我的真照片|样片|[()（）]/.test(`${zhAutoRoomAudit.keepsakeTabText} ${zhAutoRoomAudit.sampleTabText}`)
+    ) {
+      throw new Error(
+        `R7.2 ZH mode tab labels invalid: keepsake="${zhAutoRoomAudit.keepsakeTabText}", sample="${zhAutoRoomAudit.sampleTabText}"`
+      );
+    }
+    const heartRgb = zhAutoRoomAudit.heartColor.match(/\d+/g)?.map(Number) || [];
+    if (heartRgb.length < 3 || heartRgb[0] < 180 || heartRgb[1] > 80 || heartRgb[2] > 90) {
+      throw new Error(`R7.2 paired-badge heart computed color is not red: "${zhAutoRoomAudit.heartColor}"`);
+    }
+    if (zhAutoRoomAudit.dockOverlap > 0) {
+      throw new Error(`R7.2 paired-badge overlaps sun/moon toggle! area=${zhAutoRoomAudit.dockOverlap}`);
     }
     if (/(食盆|抱枕|落地暖灯|落地灯|软垫)/.test(zhAutoRoomAudit.dialogueText)) {
       throw new Error(`BUG-R7-03 Keepsake Room ZH idle dialogue still mentions non-existent props: ${zhAutoRoomAudit.dialogueText}`);
@@ -718,7 +814,8 @@ async function run() {
     if (axeSource) {
       await runAxeIfAvailable(page, axeSource, "ZH 1440x900 Keepsake Room (Black Cat)");
     }
-    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-blackcat-zh.png") });
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-sunny-zh.png") });
+    r7Checks.push(`R7.2 zh-tabs+red-heart: 同框纪念室/示范短片, heart=${zhAutoRoomAudit.heartColor}, dockOverlap=0`);
     r7Checks.push("BUG-R7-02+03 zh-blackcat-neutral: left=我的毛孩 (no 麻薯) + clean ZH keepsake dialogue");
 
     // Now test BUG-R7-02 Part 2: User manually renames uploaded black cat to "Midnight" in EN -> switch to ZH -> MUST preserve "Midnight"!
@@ -775,7 +872,35 @@ async function run() {
     if (!isPngMagic) {
       throw new Error(`Exported Keepsake Postcard PNG invalid or too small: ${pngBytes.length} bytes`);
     }
-    r7Checks.push(`keepsake-postcard-png: exported valid 1920x1080 PNG (${Math.round(pngBytes.length / 1024)} KB)`);
+    // Verify exported Keepsake Postcard PNG bottom-right badge contains red heart pixels
+    const exportedBase64 = pngBytes.toString("base64");
+    const pngRedHeartPixels = await page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await new Promise((res, rej) => {
+        img.onload = res;
+        img.onerror = rej;
+      });
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const cx = c.getContext("2d");
+      cx.drawImage(img, 0, 0);
+      // Bottom-right paired badge region: bx = 1920-420-44 = 1456, by = 1080-166-68-18 = 828
+      const data = cx.getImageData(1520, 836, 340, 32).data;
+      let redCount = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        if (r >= 175 && g <= 85 && b <= 95) redCount++;
+      }
+      return redCount;
+    }, exportedBase64);
+    if (pngRedHeartPixels < 10) {
+      throw new Error(`R7.2 exported Keepsake Postcard PNG missing red heart in bottom-right badge! redPixels=${pngRedHeartPixels}`);
+    }
+    r7Checks.push(`keepsake-postcard-png: valid 1920x1080 PNG (${Math.round(pngBytes.length / 1024)} KB) + red heart (${pngRedHeartPixels}px)`);
 
     // Switch to ZH with manual custom name "Midnight" -> MUST preserve "Midnight"!
     await page.getByRole("button", { name: "Switch language to Chinese" }).click();
@@ -793,6 +918,21 @@ async function run() {
     await page.getByRole("radio", { name: "小煤球" }).click();
     await page.waitForTimeout(160);
     await page.locator('[role="tab"][data-tab="room"]').click();
+    await page.waitForTimeout(200);
+
+    // Capture 100% pure ZH 1440x900 Keepsake Room Rainy (with red heart + bottom-right sun icon + strict ZH isolation & axe-core)
+    await page.getByTestId("room-weather-toggle").click();
+    await page.waitForTimeout(280);
+    const zhRainyIcon = await page.getByTestId("room-weather-toggle").getAttribute("data-weather-icon");
+    if (zhRainyIcon !== "sun") {
+      throw new Error(`ZH Keepsake Room rainy toggle expected sun icon, got ${zhRainyIcon}`);
+    }
+    await auditLanguageIsolation(page, "zh", "ZH 1440x900 Keepsake Room Rainy");
+    if (axeSource) {
+      await runAxeIfAvailable(page, axeSource, "ZH 1440x900 Keepsake Room Rainy");
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-rainy-zh.png") });
+    await page.getByTestId("room-weather-toggle").click();
     await page.waitForTimeout(200);
 
     // Verify ZH Sample Film Preview notice & strict ZH isolation
@@ -869,6 +1009,15 @@ async function run() {
     }
     await auditDesktopSymmetryAndNoScroll(page, "EN 1440x900 Sample Film Preview");
     await assertRoomVideoAndHotspots(page, "cc-sunny-idle", 43, 74, "cc-sunny-idle");
+    // Verify bottom-right sun/moon toggle also works cleanly in Sample Film mode
+    await page.getByTestId("room-weather-toggle").click();
+    await page.waitForTimeout(260);
+    const sampleRainyState = await page.locator(".room-stage-frame").getAttribute("data-rainy");
+    if (sampleRainyState !== "true") {
+      throw new Error(`R7.2 Sample Film corner toggle did not switch to rainy: data-rainy=${sampleRainyState}`);
+    }
+    await page.getByTestId("room-weather-toggle").click();
+    await page.waitForTimeout(260);
     await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-sample-reel.png") });
     r7Checks.push("sample-reel-cc: native cc-sunny-idle video + honest $3 disclosure + hotspots(43,74)");
 
@@ -995,7 +1144,49 @@ async function run() {
           });
         }
         if (loc === "en" && t === "room") {
-          await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-390x844.png") });
+          const mobileCornerAudit = await mPage.evaluate(() => {
+            const stage = document.querySelector(".room-stage-frame")?.getBoundingClientRect();
+            const weatherBtn = document.querySelector('[data-testid="room-weather-toggle"]');
+            const wRect = weatherBtn?.getBoundingClientRect();
+            const rightPolaroid = document.querySelector('[data-testid="keepsake-right-frame"]')?.getBoundingClientRect();
+            const heartEl = document.querySelector(".keepsake-heart-connector")?.getBoundingClientRect();
+            const overlap = (a, b) => {
+              if (!a || !b) return 0;
+              return (
+                Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+                Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+              );
+            };
+            return {
+              hasSvg: Boolean(weatherBtn?.querySelector("svg")),
+              w: wRect ? Math.round(wRect.width) : 0,
+              h: wRect ? Math.round(wRect.height) : 0,
+              insideStage: Boolean(
+                stage &&
+                  wRect &&
+                  wRect.left >= stage.left - 1 &&
+                  wRect.right <= stage.right + 1 &&
+                  wRect.top >= stage.top - 1 &&
+                  wRect.bottom <= stage.bottom + 1
+              ),
+              overlapRightPolaroid: overlap(wRect, rightPolaroid),
+              overlapCenterHeart: overlap(wRect, heartEl),
+            };
+          });
+          if (
+            !mobileCornerAudit.hasSvg ||
+            mobileCornerAudit.w < 44 ||
+            mobileCornerAudit.h < 44 ||
+            !mobileCornerAudit.insideStage ||
+            mobileCornerAudit.overlapRightPolaroid > 0 ||
+            mobileCornerAudit.overlapCenterHeart > 0
+          ) {
+            throw new Error(`R7.2 Mobile 390x844 Keepsake corner toggle audit failed: ${JSON.stringify(mobileCornerAudit)}`);
+          }
+          await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-390x844-en.png") });
+        }
+        if (loc === "zh" && t === "room") {
+          await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-390x844-zh.png") });
         }
       }
     }
@@ -1023,11 +1214,51 @@ async function run() {
     }
     r7Checks.push("BUG-R7-01 mobile-all-4-tabs: 390x844 (EN+ZH) & 375x667 Support 0px overflow + unclipped previews");
 
-    // Restore 390x844 & verify Sample Film Preview 4 hotspots inside stage bounds + 0px header overlap
+    // Also verify Mobile 390x844 Keepsake Room WITH $3 Paired Badge unlocked -> zero overlap between badge, red heart, polaroids & sun/moon button!
     await mPage.setViewportSize({ width: 390, height: 844 });
     await mPage.waitForTimeout(180);
+    await mPage.locator('[role="tab"][data-tab="support"]').click();
+    await mPage.waitForTimeout(180);
+    await mPage.locator('[data-tier-btn="cozy_decor"]').click();
+    await mPage.waitForTimeout(160);
     await mPage.locator('[role="tab"][data-tab="room"]').click();
     await mPage.waitForTimeout(260);
+    const mobileBadgeAudit = await mPage.evaluate(() => {
+      const stage = document.querySelector(".room-stage-frame")?.getBoundingClientRect();
+      const wRect = document.querySelector('[data-testid="room-weather-toggle"]')?.getBoundingClientRect();
+      const bRect = document.querySelector('[data-testid="room-paired-badge"]')?.getBoundingClientRect();
+      const pRect = document.querySelector('[data-testid="keepsake-right-frame"]')?.getBoundingClientRect();
+      const heartColor = document.querySelector('[data-testid="paired-badge-heart"]')
+        ? getComputedStyle(document.querySelector('[data-testid="paired-badge-heart"]')).color
+        : "";
+      const overlap = (a, b) => {
+        if (!a || !b) return 0;
+        return (
+          Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+          Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+        );
+      };
+      return {
+        sw: document.documentElement.scrollWidth,
+        cw: document.documentElement.clientWidth,
+        heartColor,
+        badgeInsideStage: Boolean(stage && bRect && bRect.left >= stage.left - 1 && bRect.right <= stage.right + 1 && bRect.bottom <= stage.bottom + 1),
+        badgeOverlapToggle: overlap(bRect, wRect),
+        badgeOverlapPolaroid: overlap(bRect, pRect),
+      };
+    });
+    if (
+      mobileBadgeAudit.sw > mobileBadgeAudit.cw ||
+      !mobileBadgeAudit.badgeInsideStage ||
+      mobileBadgeAudit.badgeOverlapToggle > 0 ||
+      mobileBadgeAudit.badgeOverlapPolaroid > 0
+    ) {
+      throw new Error(`R7.2 Mobile 390x844 Keepsake with $3 badge audit failed: ${JSON.stringify(mobileBadgeAudit)}`);
+    }
+    await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-390x844-keepsake-badge-en.png") });
+    r7Checks.push("R7.2 mobile-390x844-corner-dock: 0px overflow, 44x44 toggle & red-heart badge zero overlap");
+
+    // Restore 390x844 & verify Sample Film Preview 4 hotspots inside stage bounds + 0px header overlap
     await mPage.locator('[data-room-mode="sample-reel"]').click();
     await mPage.waitForTimeout(400);
     const mobileHotspotAudit = await mPage.evaluate(() => {
@@ -1089,7 +1320,7 @@ async function run() {
     if (failedResponses.length > 0) throw new Error(`HTTP >=400 responses: ${failedResponses.join("; ")}`);
     if (errors.length > 0) throw new Error(`Browser runtime errors: ${errors.join("; ")}`);
 
-    console.log("R7_1_SMOKE_PASS");
+    console.log("R7_2_SMOKE_PASS");
     console.log("MEDIA_HTTP200:", JSON.stringify(mediaAudit));
     console.log("R7_CHECKS:", JSON.stringify(r7Checks));
     console.log("SYMMETRY_ALL_PASS:", symmetryReport.length, "checks (all 0px diff, 0px overflow)");
