@@ -115,7 +115,7 @@ export function generatePhotoTips(metrics: PhotoMetrics, locale: Locale): string
     tips.push(
       locale === "zh"
         ? "光线与构图很舒服！蹲到与毛孩齐平的视线角度拍，亲近感翻倍。"
-        : "Lovely lighting and balance—shooting right at eye level makes every portrait feel extra warm."
+        : "Lovely lighting and balance, and shooting right at eye level makes every portrait feel extra warm."
     );
   }
   if (tips.length < 2) {

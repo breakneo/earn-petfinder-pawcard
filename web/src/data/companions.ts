@@ -88,7 +88,7 @@ export const PET_PRESETS: PetProfile[] = [
       duplicateDistance: null,
     },
     tips: [
-      "Great outdoor warmth—keep a tiny bit of breathing room above both ears.",
+      "Great outdoor warmth, keeping a tiny bit of breathing room above both ears.",
       "Snapping right after a short walk catches a relaxed, happy grin.",
     ],
   },
@@ -293,7 +293,7 @@ export const ILLUSTRATIVE_SHELTER_BUDDIES: ShelterBuddy[] = [
     },
     traits: { goofy: 84, shy: 30, cuddly: 74 },
     storyEn:
-      "Three paws never slowed Sesame down—he climbs the lowest cat hammock first and chirps whenever someone opens a treat tin.",
+      "Three paws never slowed Sesame down, and he still climbs the lowest hammock first whenever a treat tin opens.",
     storyZh:
       "三条腿丝毫挡不住小芝麻的热情，永远第一个跳上小吊床，一听见零食罐就欢呼。",
     waitDays: 138,
@@ -376,17 +376,17 @@ export const SUPPORT_TIERS: SupportTier[] = [
   {
     id: "cozy_decor",
     priceUsd: 3,
-    titleEn: "Multi-Pet Cozy Pack",
-    titleZh: "多宠合拍与客厅软装包",
-    perkEn: "Adds plush velvet cushions and a framed dual-pet wall portrait inside the Mini Cozy Living Room.",
-    perkZh: "立即在迷你云客厅点亮绒面抱枕软装，并挂上你与同款小伙伴的双宠合拍挂画。",
+    titleEn: "Golden Sunbeam Room Pack",
+    titleZh: "暖阳氛围与双宠记忆包",
+    perkEn: "Adds warm sunlit ambiance and a paired keepsake badge inside the Mini Cozy Living Room.",
+    perkZh: "立即在迷你云客厅点亮暖阳氛围光影，并铭刻你与同款小伙伴的专属双宠印记。",
   },
   {
     id: "guardian_seal",
     priceUsd: 5,
     titleEn: "30-Day Guardian Stamp Set",
     titleZh: "30天守护印章套组",
-    perkEn: "Embosses a Guardian Wax Seal on your PawCard and lights the warm guardian lantern in the room.",
-    perkZh: "在藏卡盖上专属守护火漆印章，并点亮云客厅里的暖光守护灯笼。",
+    perkEn: "Embosses a Guardian Wax Seal on your PawCard and illuminates a golden halo on the room floor lamp.",
+    perkZh: "在藏卡盖上专属守护火漆印章，并点亮云客厅落地暖灯的金色守护光晕。",
   },
 ];

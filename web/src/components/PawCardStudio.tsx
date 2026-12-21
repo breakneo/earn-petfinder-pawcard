@@ -56,6 +56,21 @@ export function PawCardStudio({
 
   return (
     <section id="studio" className="studio-pane" aria-labelledby="studio-heading">
+      <div className="pane-header">
+        <div>
+          <h1 id="studio-heading" className="pane-title">
+            {locale === "zh"
+              ? "把你家毛孩做成活体藏卡"
+              : "Craft a living pet keepsake card"}
+          </h1>
+          <p className="pane-subtitle">
+            {locale === "zh"
+              ? "照片仅留在浏览器本地处理，零上传。调一调性格滑块，即刻更新你的写实藏卡与寻亲缘分。"
+              : "Drop any local pet photo or pick a studio companion. Everything stays privately on your device."}
+          </p>
+        </div>
+      </div>
+
       <div className="studio-grid">
         {/* Left: Live Collectible Card + Single Primary CTA */}
         <div className="studio-card-col">
@@ -69,7 +84,11 @@ export function PawCardStudio({
             }
           />
           {pet.photoDataUrl && (
-            <div className="photo-frame-bar" role="group" aria-label={locale === "zh" ? "照片相框样式" : "Photo frame options"}>
+            <div
+              className="photo-frame-bar"
+              role="group"
+              aria-label={locale === "zh" ? "照片相框样式" : "Photo frame options"}
+            >
               <div
                 className="segmented-control compact frame-toggle"
                 role="radiogroup"
@@ -112,13 +131,13 @@ export function PawCardStudio({
 
         {/* Right: Studio Controls */}
         <div className="studio-controls-col">
-          {/* Quick Presets Segmented Control */}
+          {/* Quick Presets Segmented Control (4-across on desktop) */}
           <div className="control-block">
-            <label className="control-label">
+            <span className="control-label">
               {locale === "zh" ? "1 秒免上传试玩角色" : "Try a studio companion (zero upload)"}
-            </label>
+            </span>
             <div
-              className="segmented-control"
+              className="segmented-control presets-grid"
               role="radiogroup"
               aria-label={locale === "zh" ? "工坊预设角色" : "Studio presets"}
             >
@@ -218,7 +237,7 @@ export function PawCardStudio({
             <div className="control-block">
               <span className="control-label">{locale === "zh" ? "物种" : "Companion"}</span>
               <div
-                className="segmented-control compact"
+                className="segmented-control compact species-toggle"
                 role="radiogroup"
                 aria-label={locale === "zh" ? "选择物种" : "Species"}
               >
@@ -238,12 +257,14 @@ export function PawCardStudio({
             </div>
           </div>
 
-          {/* 3 Personality Sliders */}
+          {/* 3 Personality Sliders (compact 3-col grid on desktop) */}
           <div className="control-block">
             <span className="control-label">
-              {locale === "zh" ? "性格雷达（实时驱动藏卡表情与云客厅互动）" : "Personality radar (drives live card & room habits)"}
+              {locale === "zh"
+                ? "性格雷达（实时驱动藏卡特质与同款寻亲匹配）"
+                : "Personality radar (drives live card & lookalike match)"}
             </span>
-            <div className="sliders-stack">
+            <div className="sliders-grid">
               {(
                 [
                   { key: "goofy", en: "Goofy & playful", zh: "调皮活力" },
@@ -279,9 +300,9 @@ export function PawCardStudio({
 
           {/* Natural-Language Photo Tips */}
           <div className="tips-panel">
-            <h3 className="tips-heading">
+            <h2 className="tips-heading">
               {locale === "zh" ? "出片小贴士" : "Photo tips for your next snapshot"}
-            </h3>
+            </h2>
             <ul className="tips-list">
               {pet.tips.map((tip, idx) => (
                 <li key={idx}>{tip}</li>

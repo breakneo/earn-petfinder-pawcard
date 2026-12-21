@@ -8,6 +8,7 @@ interface LookalikeSectionProps {
   locale: Locale;
   onSelectBuddy: (id: string) => void;
   onJumpToSupport: () => void;
+  onJumpToRoom: () => void;
 }
 
 export function LookalikeSection({
@@ -17,6 +18,7 @@ export function LookalikeSection({
   locale,
   onSelectBuddy,
   onJumpToSupport,
+  onJumpToRoom,
 }: LookalikeSectionProps) {
   const activeMatch =
     matches.find((m) => m.buddy.id === selectedBuddyId) ?? matches[0];
@@ -26,7 +28,6 @@ export function LookalikeSection({
   const { buddy } = activeMatch;
   const extraUsd = extraFundingByBuddy[buddy.id] ?? 0;
 
-  // Distribute extra simulated support across care items cleanly
   let remainingExtra = extraUsd;
   const computedItems = buddy.careItems.map((item) => {
     const gap = Math.max(0, item.goalUsd - item.fundedUsd);
@@ -37,27 +38,28 @@ export function LookalikeSection({
   });
 
   const topThree = matches.slice(0, 3);
+  const colorPct = Math.round(activeMatch.colorSimilarity * 100);
+  const traitPct = Math.round(activeMatch.traitSimilarity * 100);
 
   return (
-    <section id="lookalike" className="content-section" aria-labelledby="lookalike-heading">
-      <div className="section-head">
+    <section id="lookalikes" className="workbench-pane" aria-labelledby="lookalike-heading">
+      <div className="pane-header">
         <div>
-          <h2 id="lookalike-heading" className="section-title">
+          <h1 id="lookalike-heading" className="pane-title">
             {locale === "zh"
-              ? "同款缘分雷达：遇见最需要被看见的它"
+              ? "寻亲匹配：遇见最需要被看见的同款毛孩"
               : "Meet your lookalike shelter buddy waiting longest"}
-          </h2>
-          <p className="section-desc">
+          </h1>
+          <p className="pane-subtitle">
             {locale === "zh"
               ? "根据毛色与性格相近度，优先把大龄、深色毛发或等待更久的小伙伴带到你眼前。"
-              : "Matched by coat warmth and personality, while giving extra visibility to senior and dark-coated pets who wait longest."}
+              : "Matched by coat warmth and personality, giving extra visibility to senior and dark-coated pets who wait longest."}
           </p>
         </div>
 
-        {/* Non-button segmented selector for top 3 matches */}
         <div
           className="segmented-control compact"
-          role="tablist"
+          role="radiogroup"
           aria-label={locale === "zh" ? "最契合的收容所小伙伴" : "Top shelter matches"}
         >
           {topThree.map((m) => {
@@ -66,8 +68,8 @@ export function LookalikeSection({
               <button
                 key={m.buddy.id}
                 type="button"
-                role="tab"
-                aria-selected={isSelected}
+                role="radio"
+                aria-checked={isSelected}
                 className={`segment-item ${isSelected ? "is-active" : ""}`}
                 onClick={() => onSelectBuddy(m.buddy.id)}
               >
@@ -89,6 +91,7 @@ export function LookalikeSection({
               palette={buddy.palette}
               traits={buddy.traits}
               locale={locale}
+              eager
             />
           </div>
           <p className="rule4b-caption">
@@ -101,9 +104,9 @@ export function LookalikeSection({
         <div className="lookalike-details-col">
           <div className="lookalike-title-row">
             <div>
-              <h3 className="buddy-name">
+              <h2 className="buddy-name">
                 {locale === "zh" ? buddy.nameZh : buddy.name}
-              </h3>
+              </h2>
               <p className="buddy-meta">
                 {locale === "zh"
                   ? `${buddy.coatNoteZh} · ${buddy.shelterRegionZh}`
@@ -123,13 +126,42 @@ export function LookalikeSection({
           </div>
 
           <p className="buddy-story">{locale === "zh" ? buddy.storyZh : buddy.storyEn}</p>
+
+          <div className="affinity-strip">
+            <div className="affinity-item">
+              <div className="care-row-head">
+                <span>{locale === "zh" ? "毛色契合度" : "Coat warmth match"}</span>
+                <span className="tabular-num">{colorPct}%</span>
+              </div>
+              <div className="meter-track">
+                <div className="meter-fill fill-coral" style={{ width: `${colorPct}%` }} />
+              </div>
+            </div>
+            <div className="affinity-item">
+              <div className="care-row-head">
+                <span>{locale === "zh" ? "性格默契度" : "Temperament harmony"}</span>
+                <span className="tabular-num">{traitPct}%</span>
+              </div>
+              <div className="meter-track">
+                <div className="meter-fill fill-honey" style={{ width: `${traitPct}%` }} />
+              </div>
+            </div>
+          </div>
+
+          <div className="lookalike-room-link">
+            <button type="button" className="btn-secondary" onClick={onJumpToRoom}>
+              {locale === "zh"
+                ? `去迷你云客厅陪 ${buddy.nameZh} 玩一会儿`
+                : `Visit ${buddy.name} in the Living Room`}
+            </button>
+          </div>
         </div>
 
         <div className="lookalike-care-col">
           <div className="care-list">
-            <h4 className="care-list-title">
+            <h2 className="care-list-title">
               {locale === "zh" ? "分项守护心愿" : "Itemized digital care goals"}
-            </h4>
+            </h2>
             {computedItems.map((item) => {
               const pct = Math.min(100, Math.round((item.currentUsd / item.goalUsd) * 100));
               return (

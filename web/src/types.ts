@@ -4,6 +4,18 @@ export type Locale = "en" | "zh";
 
 export type PhotoFrameStyle = "rounded" | "circle";
 
+export type WorkbenchTabId = "studio" | "lookalikes" | "room" | "support";
+
+export type RoomSceneKey =
+  | "room-sunny-idle"
+  | "room-rainy-idle"
+  | "room-sunny-treat"
+  | "room-sunny-play";
+
+export type RoomInteractionKey = "treat" | "pat" | "play" | "rainy";
+
+export type RoomHotspotId = "bowl" | "cushion" | "lamp" | "pets";
+
 export interface BilingualText {
   en: string;
   zh: string;

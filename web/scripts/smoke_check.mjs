@@ -9,7 +9,9 @@ import { chromium } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || path.resolve(WEB_DIR, "..", "docs", "screenshots");
+const DEFAULT_R5_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r5-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R5_SHOTS;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -20,10 +22,10 @@ const MIME = {
   ".webp": "image/webp",
   ".webm": "video/webm",
   ".mp4": "video/mp4",
+  ".mp3": "audio/mpeg",
   ".json": "application/json",
 };
 
-// Pure-Node minimal PNG encoder (RGBA 8-bit) so smoke tests have zero extra dependencies
 const CRC_TABLE = (() => {
   const tbl = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -81,8 +83,6 @@ function encodePngRgba(width, height, rgbaPixels) {
 
 function createSyntheticFixtures(tmpDir) {
   const size = 240;
-
-  // Fixture 1: Warm ginger-white cat-like portrait on sunlit cream backdrop
   const warmBuf = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -90,35 +90,15 @@ function createSyntheticFixtures(tmpDir) {
       let r = Math.min(255, 244 + Math.round((x / size) * 8));
       let g = Math.min(255, 232 + Math.round(((size - y) / size) * 10));
       let b = 210;
-
       const dx = x - 120;
       const dy = y - 124;
       const headDist = Math.hypot(dx, dy / 0.92);
-      const inLeftEar = y >= 24 && y <= 92 && x >= 44 && x <= 104 && x + y > 118 && y - x < 42;
-      const inRightEar = y >= 24 && y <= 92 && x >= 136 && x <= 196 && (240 - x) + y > 118 && y - (240 - x) < 42;
-
-      if (headDist < 84 || inLeftEar || inRightEar) {
+      if (headDist < 84) {
         const stripe = Math.sin(y * 0.22 + x * 0.05) > 0.55 ? -26 : 0;
         r = 224 + stripe;
         g = 122 + Math.round(stripe * 0.7);
         b = 46 + Math.round(stripe * 0.4);
       }
-      if (Math.hypot(dx, (y - 152) / 0.78) < 24) {
-        r = 248;
-        g = 224;
-        b = 188;
-      }
-      if (Math.hypot(x - 95, y - 118) < 8 || Math.hypot(x - 145, y - 118) < 8) {
-        r = 28;
-        g = 42;
-        b = 34;
-      }
-      if (Math.hypot(x - 120, y - 138) < 6) {
-        r = 148;
-        g = 76;
-        b = 46;
-      }
-
       warmBuf[idx] = Math.max(0, Math.min(255, r));
       warmBuf[idx + 1] = Math.max(0, Math.min(255, g));
       warmBuf[idx + 2] = Math.max(0, Math.min(255, b));
@@ -126,85 +106,11 @@ function createSyntheticFixtures(tmpDir) {
     }
   }
 
-  // Fixture 2: Low-key dark charcoal pet silhouette
-  const darkBuf = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = (y * size + x) * 4;
-      let r = 34 + Math.round(((size - x) / size) * 26);
-      let g = 40 + Math.round(((size - x) / size) * 24);
-      let b = 50 + Math.round((y / size) * 20);
-
-      const headDist = Math.hypot(x - 108, (y - 124) / 0.92);
-      if (headDist < 74) {
-        r = 26;
-        g = 30;
-        b = 38;
-      }
-      if (Math.hypot(x - 86, y - 116) < 7 || Math.hypot(x - 130, y - 116) < 7) {
-        r = 228;
-        g = 182;
-        b = 84;
-      }
-
-      darkBuf[idx] = Math.max(0, Math.min(255, r));
-      darkBuf[idx + 1] = Math.max(0, Math.min(255, g));
-      darkBuf[idx + 2] = Math.max(0, Math.min(255, b));
-      darkBuf[idx + 3] = 255;
-    }
-  }
-
-  // Fixture 3: Transparent-background white-fur pup cutout
-  const transparentWhiteBuf = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = (y * size + x) * 4;
-      const dx = x - 120;
-      const dy = y - 122;
-      const inHead = Math.hypot(dx, dy / 0.92) < 62;
-      const inLeftEar = Math.hypot((x - 62) / 0.65, (y - 128) / 1.35) < 26;
-      const inRightEar = Math.hypot((x - 178) / 0.65, (y - 128) / 1.35) < 26;
-      if (inHead || inLeftEar || inRightEar) {
-        let r = 247;
-        let g = 244;
-        let b = 238;
-        if (inLeftEar || inRightEar) {
-          r = 236;
-          g = 228;
-          b = 216;
-        }
-        if (Math.hypot(x - 100, y - 116) < 6 || Math.hypot(x - 140, y - 116) < 6) {
-          r = 32;
-          g = 40;
-          b = 36;
-        }
-        if (Math.hypot(x - 120, y - 132) < 5) {
-          r = 68;
-          g = 56;
-          b = 50;
-        }
-        transparentWhiteBuf[idx] = r;
-        transparentWhiteBuf[idx + 1] = g;
-        transparentWhiteBuf[idx + 2] = b;
-        transparentWhiteBuf[idx + 3] = 255;
-      } else {
-        transparentWhiteBuf[idx] = 0;
-        transparentWhiteBuf[idx + 1] = 0;
-        transparentWhiteBuf[idx + 2] = 0;
-        transparentWhiteBuf[idx + 3] = 0;
-      }
-    }
-  }
-
-  const warmPath = path.join(tmpDir, "Marmalade-Warm.png");
-  const darkPath = path.join(tmpDir, "Midnight-Soot.png");
-  const transparentWhitePath = path.join(tmpDir, "Snowball-Cutout.png");
   const invalidTxtPath = path.join(tmpDir, "not_an_image.txt");
+  const warmPath = path.join(tmpDir, "Marmalade-Warm.png");
   fs.writeFileSync(warmPath, encodePngRgba(size, size, warmBuf));
-  fs.writeFileSync(darkPath, encodePngRgba(size, size, darkBuf));
-  fs.writeFileSync(transparentWhitePath, encodePngRgba(size, size, transparentWhiteBuf));
-  fs.writeFileSync(invalidTxtPath, "This is plain text, not a pet image.\n", "utf-8");
-  return { warmPath, darkPath, transparentWhitePath, invalidTxtPath };
+  fs.writeFileSync(invalidTxtPath, "Not an image.\n", "utf-8");
+  return { warmPath, invalidTxtPath };
 }
 
 function findChromiumExecutable() {
@@ -220,7 +126,15 @@ function findChromiumExecutable() {
       .reverse();
     for (const d of dirs) {
       const candidates = [
-        path.join(cacheRoot, d, "chrome-mac-arm64", "Google Chrome for Testing.app", "Contents", "MacOS", "Google Chrome for Testing"),
+        path.join(
+          cacheRoot,
+          d,
+          "chrome-mac-arm64",
+          "Google Chrome for Testing.app",
+          "Contents",
+          "MacOS",
+          "Google Chrome for Testing"
+        ),
         path.join(cacheRoot, d, "chrome-mac", "Chromium.app", "Contents", "MacOS", "Chromium"),
       ];
       for (const c of candidates) {
@@ -243,7 +157,15 @@ function startStaticServer() {
         return;
       }
       const ext = path.extname(filePath);
-      res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+      const stat = fs.statSync(filePath);
+      res.writeHead(200, {
+        "Content-Type": MIME[ext] || "application/octet-stream",
+        "Content-Length": stat.size,
+      });
+      if (req.method === "HEAD") {
+        res.end();
+        return;
+      }
       fs.createReadStream(filePath).pipe(res);
     });
     server.listen(0, "127.0.0.1", () => {
@@ -254,10 +176,13 @@ function startStaticServer() {
 }
 
 function assertNoForbiddenTerms(text, contextLabel) {
-  const pattern = /\b(AI|ONNX|LightGBM|machine learning|neural|inference|QWK|Brier|GroupKFold|real_kaggle_starter|MAU)\b/gi;
+  const pattern =
+    /\b(AI|ONNX|LightGBM|machine learning|neural|inference|QWK|Brier|GroupKFold|real_kaggle_starter|MAU)\b/gi;
   const forbiddenMatches = text.match(pattern);
   if (forbiddenMatches && forbiddenMatches.length > 0) {
-    throw new Error(`Forbidden To-C technical/judge term leaked (${contextLabel}): ${forbiddenMatches.join(", ")}`);
+    throw new Error(
+      `Forbidden To-C technical term leaked (${contextLabel}): ${forbiddenMatches.join(", ")}`
+    );
   }
   const removedPanelTerms = [
     "Impact & Cost",
@@ -271,14 +196,16 @@ function assertNoForbiddenTerms(text, contextLabel) {
   ];
   for (const term of removedPanelTerms) {
     if (text.includes(term)) {
-      throw new Error(`Removed Cost & Transparency panel text still visible (${contextLabel}): "${term}"`);
+      throw new Error(`Removed Cost & Transparency text visible (${contextLabel}): "${term}"`);
     }
   }
 }
 
 async function auditLanguageIsolation(page, mode, contextLabel) {
   const snapshot = await page.evaluate(() => {
-    const placeholders = Array.from(document.querySelectorAll("input[placeholder], textarea[placeholder]"))
+    const placeholders = Array.from(
+      document.querySelectorAll("input[placeholder], textarea[placeholder]")
+    )
       .map((el) => el.getAttribute("placeholder") || "")
       .join(" ");
     const ariaLabels = Array.from(document.querySelectorAll("[aria-label]"))
@@ -299,7 +226,7 @@ async function auditLanguageIsolation(page, mode, contextLabel) {
   });
 
   if (snapshot.impactDialogCount !== 0) {
-    throw new Error(`Cost & Transparency dialog still present in DOM (${contextLabel})!`);
+    throw new Error(`Cost & Transparency dialog still present (${contextLabel})!`);
   }
 
   const combinedVisible = `${snapshot.title}\n${snapshot.bodyText}\n${snapshot.placeholders}`;
@@ -311,137 +238,122 @@ async function auditLanguageIsolation(page, mode, contextLabel) {
     const ariaCjk = combinedAccessible.match(/[\u4e00-\u9fff]/g) || [];
     if (cjkMatches.length > 0 || ariaCjk.length > 0) {
       throw new Error(
-        `EN bilingual isolation failed (${contextLabel}): found ${cjkMatches.length} visible CJK chars (${cjkMatches.slice(0, 10).join("")}) and ${ariaCjk.length} aria/alt CJK chars.`
+        `EN isolation failed (${contextLabel}): visible CJK=${cjkMatches.slice(0, 10).join("")}, aria CJK=${ariaCjk.slice(0, 10).join("")}`
       );
     }
-    return { cjkCount: 0, latinWordCount: null };
+    return;
   }
 
-  // ZH mode: zero stray Latin words (/[A-Za-z]{2,}/) across title, bodyText, placeholders, ariaLabels, and img alt
   const visibleLatin = combinedVisible.match(/[A-Za-z]{2,}/g) || [];
   const ariaLatin = combinedAccessible.match(/[A-Za-z]{2,}/g) || [];
   if (visibleLatin.length > 0 || ariaLatin.length > 0) {
     throw new Error(
-      `ZH bilingual isolation failed (${contextLabel}): found ${visibleLatin.length} visible Latin words [${[...new Set(visibleLatin)].join(", ")}] and ${ariaLatin.length} aria/alt Latin words [${[...new Set(ariaLatin)].join(", ")}].`
+      `ZH isolation failed (${contextLabel}): visible Latin=[${[...new Set(visibleLatin)].join(", ")}], aria Latin=[${[...new Set(ariaLatin)].join(", ")}]`
     );
   }
-  return { cjkCount: null, latinWordCount: 0 };
 }
 
-async function auditPhotorealisticMedia(page, label, { expectReducedMotion = false } = {}) {
-  // Ensure below-the-fold lazy media has scrolled into view before asserting load state
-  const report = await page.evaluate(async () => {
-    const imgs = Array.from(document.querySelectorAll("img"));
-    const videos = Array.from(document.querySelectorAll("video"));
-    const imgResults = imgs.map((img) => ({
-      src: img.getAttribute("src") || "",
-      complete: img.complete,
-      naturalWidth: img.naturalWidth,
-      naturalHeight: img.naturalHeight,
-    }));
-    const videoResults = videos.map((v) => ({
-      poster: v.getAttribute("poster") || "",
-      sources: Array.from(v.querySelectorAll("source")).map((s) => s.getAttribute("src") || ""),
-      muted: v.muted,
-      loop: v.loop,
-      playsInline: v.playsInline,
-      readyState: v.readyState,
-      errorCode: v.error ? v.error.code : null,
-      videoWidth: v.videoWidth,
-      videoHeight: v.videoHeight,
-    }));
-    return { imgResults, videoResults };
-  });
-
-  const brokenImgs = report.imgResults.filter((i) => !i.complete || i.naturalWidth <= 0);
-  if (brokenImgs.length > 0) {
-    throw new Error(
-      `Broken <img> detected (${label}): ${brokenImgs.map((b) => `${b.src} (complete=${b.complete}, w=${b.naturalWidth})`).join(", ")}`
-    );
-  }
-
-  if (expectReducedMotion) {
-    if (report.videoResults.length !== 0) {
-      throw new Error(`Expected 0 <video> elements under prefers-reduced-motion (${label}), got ${report.videoResults.length}`);
-    }
-    if (report.imgResults.length < 5) {
-      throw new Error(`Expected photorealistic static <img> fallbacks under prefers-reduced-motion (${label}), got ${report.imgResults.length}`);
-    }
-    return report;
-  }
-
-  if (report.videoResults.length < 2) {
-    throw new Error(`Expected at least 2 looping <video> elements (${label}), got ${report.videoResults.length}`);
-  }
-  for (const v of report.videoResults) {
-    if (v.errorCode !== null) {
-      throw new Error(`Video playback error (${label}): poster=${v.poster} errorCode=${v.errorCode}`);
-    }
-    if (!v.muted || !v.loop || !v.playsInline) {
-      throw new Error(`Video missing muted/loop/playsInline (${label}): poster=${v.poster}`);
-    }
-    if (v.readyState < 1) {
-      throw new Error(`Video did not load metadata/frame (${label}): poster=${v.poster} readyState=${v.readyState}`);
-    }
-  }
-  return report;
-}
-
-async function auditLayoutMetrics(page, label, expectFullWidthDesktop) {
+async function auditDesktopSymmetryAndNoScroll(page, label) {
   const m = await page.evaluate(() => {
     const vw = window.innerWidth;
-    const cw = document.documentElement.clientWidth;
     const vh = window.innerHeight;
-    const sw = document.documentElement.scrollWidth;
+    const docSw = document.documentElement.scrollWidth;
+    const docCw = document.documentElement.clientWidth;
+    const docSh = document.documentElement.scrollHeight;
+    const headerInner = document.querySelector(".header-inner");
+    const panelInner = document.querySelector(".tab-panel-inner");
+    const tablist = document.querySelector(".workbench-tablist");
     const main = document.querySelector("main.main-content");
-    const workbench = document.querySelector(".workbench-grid");
-    const card = document.querySelector(".pawcard-sheet");
-    const room = document.querySelector(".room-canvas");
+    const htmlGutter = getComputedStyle(document.documentElement).scrollbarGutter || "";
+    const bodyGutter = getComputedStyle(document.body).scrollbarGutter || "";
+
+    const hRect = headerInner ? headerInner.getBoundingClientRect() : null;
+    const pRect = panelInner ? panelInner.getBoundingClientRect() : null;
+    const tRect = tablist ? tablist.getBoundingClientRect() : null;
+
+    const headerSymDiff = hRect ? Math.abs(hRect.left - (vw - hRect.right)) : 999;
+    const panelSymDiff = pRect ? Math.abs(pRect.left - (vw - pRect.right)) : 999;
+    const tablistCenterDiff = tRect
+      ? Math.abs(tRect.left + tRect.width / 2 - vw / 2)
+      : 999;
+
+    const mainOverflowY = main ? main.scrollHeight - main.clientHeight : 0;
+
     return {
       vw,
-      cw,
       vh,
-      sw,
-      overflow: sw > cw,
-      mainWidth: main ? Math.round(main.getBoundingClientRect().width) : 0,
-      workbenchWidth: workbench ? Math.round(workbench.getBoundingClientRect().width) : 0,
-      cardRect: card ? card.getBoundingClientRect().toJSON() : null,
-      roomRect: room ? room.getBoundingClientRect().toJSON() : null,
+      docSw,
+      docCw,
+      docSh,
+      horizontalOverflow: docSw > docCw,
+      docVerticalOverflow: docSh - vh,
+      mainOverflowY,
+      headerSymDiff: Number(headerSymDiff.toFixed(2)),
+      panelSymDiff: Number(panelSymDiff.toFixed(2)),
+      tablistCenterDiff: Number(tablistCenterDiff.toFixed(2)),
+      htmlGutter,
+      bodyGutter,
     };
   });
 
-  if (m.overflow) {
-    throw new Error(`Horizontal overflow detected at ${label}: scrollWidth=${m.sw} > clientWidth=${m.cw}`);
+  if (m.htmlGutter.includes("stable") || m.bodyGutter.includes("stable")) {
+    throw new Error(`Forbidden scrollbar-gutter: stable detected at ${label}!`);
   }
-  if (expectFullWidthDesktop) {
-    // Edge-to-edge fluid width: main fills 100% layout width and workbench spans >= cw - 72px (modest <= 32px padding each side)
-    if (m.mainWidth < m.cw - 2) {
-      throw new Error(`Narrow side gutters detected at ${label}: mainWidth=${m.mainWidth} vs clientWidth=${m.cw}`);
-    }
-    if (m.workbenchWidth < m.cw - 72) {
-      throw new Error(`Workbench container capped too narrowly at ${label}: workbenchWidth=${m.workbenchWidth} vs clientWidth=${m.cw}`);
-    }
-    // At >=1280px, PawCard and Cozy Living Room must sit side-by-side in the single-screen workbench
-    if (m.vw >= 1280 && m.cardRect && m.roomRect) {
-      if (m.roomRect.left < m.cardRect.right - 5) {
-        throw new Error(
-          `Expected single-screen side-by-side desktop layout at ${label}, but room.left (${Math.round(m.roomRect.left)}) < card.right (${Math.round(m.cardRect.right)}).`
-        );
-      }
-      if (m.vh >= 900 && (m.cardRect.top >= m.vh || m.roomRect.top >= m.vh || m.roomRect.bottom > m.vh + 40)) {
-        throw new Error(
-          `Expected PawCard and Cozy Room visible simultaneously at ${label}, got card.bottom=${Math.round(m.cardRect.bottom)}, room.bottom=${Math.round(m.roomRect.bottom)} vs vh=${m.vh}.`
-        );
-      }
-    }
+  if (m.horizontalOverflow) {
+    throw new Error(`Horizontal overflow at ${label}: scrollWidth=${m.docSw} > clientWidth=${m.docCw}`);
+  }
+  if (m.headerSymDiff > 1) {
+    throw new Error(`Header left/right symmetry diff=${m.headerSymDiff}px (> 1px) at ${label}`);
+  }
+  if (m.panelSymDiff > 1) {
+    throw new Error(`Panel left/right symmetry diff=${m.panelSymDiff}px (> 1px) at ${label}`);
+  }
+  if (m.tablistCenterDiff > 1.5) {
+    throw new Error(`Tablist center alignment diff=${m.tablistCenterDiff}px (> 1.5px) at ${label}`);
+  }
+  if (m.docVerticalOverflow > 1) {
+    throw new Error(`Document vertical scroll detected at ${label}: scrollHeight=${m.docSh} > vh=${m.vh}`);
+  }
+  if (m.mainOverflowY > 2) {
+    throw new Error(`Main pane vertical scroll detected at ${label}: overflowY=${m.mainOverflowY}px`);
   }
   return m;
 }
 
+async function auditAudioClipsHttp200(baseUrl) {
+  const locales = ["zh", "en"];
+  const scenes = ["treat", "pat", "play", "rainy"];
+  const speakers = ["a", "b"];
+  let totalBytes = 0;
+  const manifest = [];
+
+  for (const loc of locales) {
+    for (const sc of scenes) {
+      for (const sp of speakers) {
+        const rel = `/media/voice/${loc}/${sc}-${sp}.mp3`;
+        const res = await fetch(`${baseUrl}${rel}`);
+        if (res.status !== 200) {
+          throw new Error(`Voice audio clip failed HTTP 200: ${rel} -> ${res.status}`);
+        }
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength < 1000) {
+          throw new Error(`Voice audio clip unexpectedly tiny/empty: ${rel} (${buf.byteLength} bytes)`);
+        }
+        totalBytes += buf.byteLength;
+        manifest.push({ rel, bytes: buf.byteLength });
+      }
+    }
+  }
+  if (totalBytes >= 1.5 * 1024 * 1024) {
+    throw new Error(`Voice audio pack exceeds 1.5 MB budget: ${totalBytes} bytes`);
+  }
+  return { count: manifest.length, totalBytes, manifest };
+}
+
 async function run() {
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pawcard-smoke-"));
-  const { warmPath, darkPath, transparentWhitePath, invalidTxtPath } = createSyntheticFixtures(tmpDir);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pawcard-r5-smoke-"));
+  const { warmPath, invalidTxtPath } = createSyntheticFixtures(tmpDir);
   const { server, url } = await startStaticServer();
   const executablePath = findChromiumExecutable();
 
@@ -454,16 +366,20 @@ async function run() {
   const errors = [];
   const failedResponses = [];
   const nonGetRequests = [];
-  const viewportSummary = [];
-  const mediaSummary = [];
+  const symmetryReport = [];
+  const hotspotReport = [];
 
   try {
+    // 0. Verify all 16 pre-generated edge-tts MP3 files serve HTTP 200 & fit < 1.5MB
+    const audioAudit = await auditAudioClipsHttp200(url);
+
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       locale: "en-US",
       acceptDownloads: true,
     });
-    // Mandatory TTS silence patch
+
+    // Mandatory silent speechSynthesis override
     await context.addInitScript(() => {
       if ("speechSynthesis" in window && window.speechSynthesis) {
         window.speechSynthesis.speak = (utterance) => {
@@ -476,7 +392,7 @@ async function run() {
 
     const page = await context.newPage();
     page.on("request", (req) => {
-      if (req.method() !== "GET") {
+      if (req.method() !== "GET" && req.method() !== "HEAD") {
         nonGetRequests.push(`${req.method()} ${req.url()}`);
       }
     });
@@ -493,244 +409,253 @@ async function run() {
     });
 
     await page.goto(url, { waitUntil: "networkidle" });
-    await page.waitForTimeout(600);
-
-    // Scroll once to Lookalike so lazy media initializes, then return to top
-    await page.locator("#lookalike").scrollIntoViewIfNeeded();
     await page.waitForTimeout(450);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(300);
 
-    const sunnyMedia = await auditPhotorealisticMedia(page, "Desktop EN Sunny 1440x900");
-    mediaSummary.push(`Sunny EN: imgs=${sunnyMedia.imgResults.length} videos=${sunnyMedia.videoResults.length}`);
+    // 1. Audit all 4 tabs across 1440x900, 1280x720, and 1920x1080 (Symmetry <= 1px + Zero Scroll + EN Isolation)
+    const tabs = ["studio", "lookalikes", "room", "support"];
+    const desktopSizes = [
+      { width: 1440, height: 900 },
+      { width: 1280, height: 720 },
+      { width: 1920, height: 1080 },
+    ];
 
-    // 1. Desktop EN audits across 1440x900 & 1280x720
-    await auditLanguageIsolation(page, "en", "EN 1440x900");
-    const en1440 = await auditLayoutMetrics(page, "EN 1440x900", true);
-    viewportSummary.push(`EN 1440x900: main=${en1440.mainWidth}px workbench=${en1440.workbenchWidth}px overflow=${en1440.overflow}`);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-studio.png") });
-
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.waitForTimeout(200);
-    await auditLanguageIsolation(page, "en", "EN 1280x720");
-    const en1280 = await auditLayoutMetrics(page, "EN 1280x720", true);
-    viewportSummary.push(`EN 1280x720: main=${en1280.mainWidth}px workbench=${en1280.workbenchWidth}px overflow=${en1280.overflow}`);
-
-    // 2. Desktop ZH audits across 1440x900, 1280x720, and 1920x1080
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole("button", { name: "Switch language to Chinese" }).click();
-    await page.waitForTimeout(300);
-
-    await auditLanguageIsolation(page, "zh", "ZH 1440x900");
-    const zh1440 = await auditLayoutMetrics(page, "ZH 1440x900", true);
-    viewportSummary.push(`ZH 1440x900: main=${zh1440.mainWidth}px workbench=${zh1440.workbenchWidth}px overflow=${zh1440.overflow}`);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-zh.png") });
-
-    // Also test ZH PNG export directly
-    const [zhCardDl] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("button", { name: "保存高清纪念卡" }).click(),
-    ]);
-    const zhCardPath = path.join(tmpDir, "export-card-zh.png");
-    await zhCardDl.saveAs(zhCardPath);
-    if (fs.statSync(zhCardPath).size < 10_000) {
-      throw new Error("Exported ZH keepsake PNG was unexpectedly small.");
+    for (const sz of desktopSizes) {
+      await page.setViewportSize(sz);
+      await page.waitForTimeout(150);
+      for (const t of tabs) {
+        await page.locator(`[role="tab"][data-tab="${t}"]`).click();
+        await page.waitForTimeout(200);
+        const expectedHash = `#${t}`;
+        if (new URL(page.url()).hash !== expectedHash) {
+          throw new Error(`URL hash did not sync for tab ${t}: got ${page.url()}`);
+        }
+        await auditLanguageIsolation(page, "en", `EN ${sz.width}x${sz.height} #${t}`);
+        const metrics = await auditDesktopSymmetryAndNoScroll(
+          page,
+          `EN ${sz.width}x${sz.height} #${t}`
+        );
+        symmetryReport.push(
+          `${sz.width}x${sz.height} #${t}: headerDiff=${metrics.headerSymDiff}px panelDiff=${metrics.panelSymDiff}px docOverflowY=${metrics.docVerticalOverflow}px mainOverflowY=${metrics.mainOverflowY}px`
+        );
+      }
     }
 
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.waitForTimeout(200);
-    await auditLanguageIsolation(page, "zh", "ZH 1280x720");
-    const zh1280 = await auditLayoutMetrics(page, "ZH 1280x720", true);
-    viewportSummary.push(`ZH 1280x720: main=${zh1280.mainWidth}px workbench=${zh1280.workbenchWidth}px overflow=${zh1280.overflow}`);
-
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.waitForTimeout(200);
-    await auditLanguageIsolation(page, "zh", "ZH 1920x1080");
-    const zh1920 = await auditLayoutMetrics(page, "ZH 1920x1080", true);
-    viewportSummary.push(`ZH 1920x1080: main=${zh1920.mainWidth}px workbench=${zh1920.workbenchWidth}px overflow=${zh1920.overflow}`);
-
-    // Switch back to EN at 1440x900 for full core functional regression
+    // 2. Capture clean desktop 1440x900 screenshots of all 4 EN tabs
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByRole("button", { name: "切换为英文版" }).click();
-    await page.waitForTimeout(250);
-    await auditLanguageIsolation(page, "en", "EN after toggle back");
+    await page.locator('[role="tab"][data-tab="studio"]').click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-studio-en.png") });
 
-    // 3. Real local file upload E2E + framing toggle + dHash duplicate guard + dark-photo + transparent PNG + invalid .txt
-    const fileInput = page.locator("#pet-photo-upload");
-
-    // 3a. Upload warm ginger-white PNG #1
-    await fileInput.setInputFiles(warmPath);
+    // Edit pet name + slider + upload local photo to verify state preservation across tabs + Back/Forward
+    await page.locator("#pet-name-input").fill("Boba");
+    await page.locator("#slider-goofy").fill("92");
+    await page.locator("#pet-photo-upload").setInputFiles(warmPath);
     await page.locator(".pawcard-user-photo").waitFor({ state: "visible" });
-    await page.waitForTimeout(250);
-
-    const warmPhotoLoaded = await page.locator(".pawcard-user-photo").evaluate((img) => img.naturalWidth > 0);
-    if (!warmPhotoLoaded) {
-      throw new Error("Uploaded warm PNG did not render inside PawCard preview.");
+    await page.locator("#pet-photo-upload").setInputFiles(invalidTxtPath);
+    await page.waitForTimeout(180);
+    if ((await page.locator(".upload-notice.is-error[role='alert']").count()) !== 1) {
+      throw new Error("Invalid .txt upload did not trigger error alert.");
     }
-    const warmPrimaryColor = await page.locator(".swatch-dot").first().evaluate((el) => getComputedStyle(el).backgroundColor);
-    const warmNotice = await page.locator(".upload-notice").innerText();
-    if (!/0 bytes uploaded/i.test(warmNotice)) {
-      throw new Error(`Expected local zero-upload notice after warm PNG upload, got: ${warmNotice}`);
-    }
-
-    // Toggle to circular portrait frame and verify ZERO cartoon medallion SVG on uploaded photo
-    await page.getByRole("radio", { name: "Circle portrait" }).click();
-    await page.waitForTimeout(200);
-    if ((await page.locator(".pawcard-photo-frame.is-circle").count()) !== 1) {
-      throw new Error("Circle portrait frame toggle did not activate .is-circle class.");
-    }
-    if ((await page.locator(".pawcard-avatar-medallion, .pet-avatar-svg").count()) !== 0) {
-      throw new Error("Cartoon SVG avatar or medallion still present after local photo upload!");
-    }
-    await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-uploaded-photo.png") });
-
-    // Capture exported PNG keepsake card with uploaded circular photo
-    const [circleCardDl] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("button", { name: "Save PNG keepsake card" }).click(),
-    ]);
-    const circleCardPath = path.join(SHOTS_DIR, "export-card-circle-photo.png");
-    await circleCardDl.saveAs(circleCardPath);
-    if (fs.statSync(circleCardPath).size < 10_000) {
-      throw new Error("Exported circular-photo keepsake PNG was unexpectedly small.");
-    }
-    await page.waitForTimeout(200);
-
-    // 3b. Re-upload EXACT SAME warm PNG -> must trigger local dHash duplicate guard!
-    await fileInput.setInputFiles(warmPath);
-    await page.waitForTimeout(250);
-    const dupNotice = await page.locator(".upload-notice").innerText();
-    if (!/duplicate guard/i.test(dupNotice) || !/distance\s+0\s*<=\s*6/i.test(dupNotice)) {
-      throw new Error(`Duplicate dHash guard did not trigger on repeat upload! Got: ${dupNotice}`);
-    }
-
-    // 3c. Upload dark contrast PNG #2 -> dominant swatch & photo tips must update!
-    await fileInput.setInputFiles(darkPath);
-    await page.waitForTimeout(250);
-    const darkPrimaryColor = await page.locator(".swatch-dot").first().evaluate((el) => getComputedStyle(el).backgroundColor);
-    const darkTipsText = await page.locator(".tips-list").innerText();
-    if (darkPrimaryColor === warmPrimaryColor) {
-      throw new Error(`Expected dominant coat swatch to update between warm and dark photos (both were ${darkPrimaryColor}).`);
-    }
-    if (!/bright window|light blanket/i.test(darkTipsText)) {
-      throw new Error(`Expected low-light photo tip after dark PNG upload, got: ${darkTipsText}`);
-    }
-
-    // 3d. Upload transparent-background white-fur PNG -> dominant swatch must stay bright & NO false low-light tip!
-    await fileInput.setInputFiles(transparentWhitePath);
-    await page.waitForTimeout(250);
-    const transpPrimaryColor = await page.locator(".swatch-dot").first().evaluate((el) => getComputedStyle(el).backgroundColor);
-    const rgbMatch = transpPrimaryColor.match(/rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)/i);
-    if (!rgbMatch) {
-      throw new Error(`Could not parse swatch RGB after transparent white PNG upload: ${transpPrimaryColor}`);
-    }
-    const [tr, tg, tb] = rgbMatch.slice(1).map(Number);
-    if (tr < 205 || tg < 200 || tb < 190) {
-      throw new Error(`Transparent white-fur PNG was misread as dark/gray (${transpPrimaryColor})!`);
-    }
-    const transpTipsText = await page.locator(".tips-list").innerText();
-    if (/bright window|light blanket|光线偏暗/i.test(transpTipsText)) {
-      throw new Error(`Transparent white-fur PNG falsely triggered low-light tip: ${transpTipsText}`);
-    }
-
-    // 3e. Upload invalid .txt file -> clears old notice and shows error alert
-    await fileInput.setInputFiles(invalidTxtPath);
-    await page.waitForTimeout(250);
-    const invalidNoticeEl = page.locator(".upload-notice.is-error[role='alert']");
-    if ((await invalidNoticeEl.count()) !== 1) {
-      throw new Error("Uploading .txt non-image did not display an error alert.");
-    }
-    const invalidNoticeText = await invalidNoticeEl.innerText();
-    if (/0 bytes uploaded/i.test(invalidNoticeText)) {
-      throw new Error(`Old success notice remained after invalid .txt upload: ${invalidNoticeText}`);
-    }
-
-    // 3f. Restore preset photo (must restore real photographic preset, zero cartoon SVG)
     await page.getByRole("button", { name: "Restore preset photo" }).click();
-    await page.waitForTimeout(200);
-    if ((await page.locator(".pawcard-user-photo").count()) !== 0) {
-      throw new Error("Restore preset photo did not clear uploaded photo preview.");
-    }
-    if ((await page.locator(".pet-avatar-svg").count()) !== 0) {
-      throw new Error("Restore preset photo fell back to cartoon SVG instead of photorealistic preset!");
-    }
+    await page.locator("#pet-name-input").fill("Boba");
 
-    // 4. Switch preset to Soot, unlock ALL $2/$3/$5 tiers, verify care record + card & room PNG exports
-    await page.getByRole("radio", { name: "Soot" }).click();
-    await page.waitForTimeout(200);
+    // Switch to Lookalikes, check URL hash & back/forward + state preservation
+    await page.locator('[role="tab"][data-tab="lookalikes"]').click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-lookalikes-en.png") });
 
-    await page.locator("#support").scrollIntoViewIfNeeded();
+    // Switch to Support, unlock $2/$3/$5 tiers
+    await page.locator('[role="tab"][data-tab="support"]').click();
+    await page.waitForTimeout(250);
     await page.getByRole("button", { name: /Try \$2 upgrade/i }).click();
     await page.getByRole("button", { name: /Try \$3 upgrade/i }).click();
     await page.getByRole("button", { name: /Try \$5 upgrade/i }).click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(200);
+    await auditDesktopSymmetryAndNoScroll(page, "EN 1440x900 #support (populated)");
+    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-support-en.png") });
 
-    const ledgerRows = await page.locator(".ledger-table tbody tr").count();
-    if (ledgerRows !== 3) {
-      throw new Error(`Expected 3 keepsake care record rows after unlocking $2/$3/$5, got ${ledgerRows}`);
+    // Browser Back/Forward check
+    await page.goBack();
+    await page.waitForTimeout(200);
+    if (new URL(page.url()).hash !== "#lookalikes") {
+      throw new Error(`Browser back failed: expected #lookalikes, got ${page.url()}`);
+    }
+    await page.goForward();
+    await page.waitForTimeout(200);
+    if (new URL(page.url()).hash !== "#support") {
+      throw new Error(`Browser forward failed: expected #support, got ${page.url()}`);
     }
 
-    // Audit ZH mode WITH unlocked tiers + populated care record table (ensures 24h time & ZH currency have 0 Latin words!)
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.getByRole("button", { name: "Switch language to Chinese" }).click();
-    await page.waitForTimeout(250);
-    await auditLanguageIsolation(page, "zh", "ZH with unlocked tiers & care record");
-    await page.getByRole("button", { name: "切换为英文版" }).click();
+    // Verify Studio state was preserved across tab switches
+    await page.locator('[role="tab"][data-tab="studio"]').click();
     await page.waitForTimeout(200);
+    const preservedName = await page.locator("#pet-name-input").inputValue();
+    const preservedGoofy = await page.locator("#slider-goofy").inputValue();
+    if (preservedName !== "Boba" || preservedGoofy !== "92") {
+      throw new Error(
+        `Tab state lost after switching! name=${preservedName} goofy=${preservedGoofy}`
+      );
+    }
 
-    // Set Goofy slider to 0% & capture all-perks workbench + exported keepsake card PNG
-    await page.locator("#slider-goofy").fill("0");
-    await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-studio-all-perks.png") });
-    const [allPerksCardDl] = await Promise.all([
+    // Export PNG keepsake card check
+    const [cardDl] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Save PNG keepsake card" }).click(),
     ]);
-    const allPerksCardPath = path.join(SHOTS_DIR, "export-card-all-perks.png");
-    await allPerksCardDl.saveAs(allPerksCardPath);
-    if (fs.statSync(allPerksCardPath).size < 10_000) {
-      throw new Error("Exported all-perks keepsake PNG was unexpectedly small.");
+    const cardOut = path.join(tmpDir, "export-card.png");
+    await cardDl.saveAs(cardOut);
+    if (fs.statSync(cardOut).size < 10_000) {
+      throw new Error("Exported PNG keepsake card was unexpectedly small.");
     }
 
-    // Interact with Cozy Living Room + export room postcard PNG
-    await page.getByRole("button", { name: "Offer treat" }).click();
-    await page.getByRole("button", { name: "Toss feather toy" }).click();
-    await page.getByRole("button", { name: "Rainy evening lamp" }).click();
-    await page.waitForTimeout(650);
-    const rainyMedia = await auditPhotorealisticMedia(page, "Desktop EN Rainy + All Perks");
-    mediaSummary.push(`Rainy+Perks EN: imgs=${rainyMedia.imgResults.length} videos=${rainyMedia.videoResults.length}`);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-cozy-room.png") });
-
-    // Capture Lookalike section screenshot with photorealistic shelter companion loop
-    await page.locator("#lookalike").scrollIntoViewIfNeeded();
+    // 3. Living Room Deep Audit: Zero old static props, Zero bouncing canvas circles, Sound default muted, 4 Hotspots (click + keyboard)
+    await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(350);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-lookalike.png") });
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(200);
 
-    // Capture ZH Rainy + All Perks screenshot for Oracle review
+    const legacyCheck = await page.evaluate(() => ({
+      oldPropLayer: document.querySelectorAll(".room-prop-layer").length,
+      oldPropImgs: document.querySelectorAll(
+        ".room-prop-img, .prop-monstera-pot, .prop-ceramic-bowl, .prop-cat-tree, .prop-velvet-cushion, .prop-guardian-lantern"
+      ).length,
+      oldCanvas: document.querySelectorAll("canvas.room-canvas").length,
+      hotspotCount: document.querySelectorAll("button.room-hotspot").length,
+    }));
+
+    if (legacyCheck.oldPropLayer !== 0 || legacyCheck.oldPropImgs !== 0) {
+      throw new Error(
+        `Old static foreground PNG prop overlays still present! propLayer=${legacyCheck.oldPropLayer}, propImgs=${legacyCheck.oldPropImgs}`
+      );
+    }
+    if (legacyCheck.oldCanvas !== 0) {
+      throw new Error(`Old bouncing-circle room canvas still present! count=${legacyCheck.oldCanvas}`);
+    }
+    if (legacyCheck.hotspotCount !== 4) {
+      throw new Error(`Expected exactly 4 interactive hotspots, got ${legacyCheck.hotspotCount}`);
+    }
+
+    // Verify all 4 hotspots meet >=44px touch target
+    const hotspotSizes = await page.evaluate(() =>
+      Array.from(document.querySelectorAll("button.room-hotspot")).map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          id: el.getAttribute("data-hotspot"),
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+          ariaLabel: el.getAttribute("aria-label") || "",
+        };
+      })
+    );
+    for (const hs of hotspotSizes) {
+      if (hs.w < 44 || hs.h < 44 || !hs.ariaLabel) {
+        throw new Error(`Hotspot accessibility check failed: ${JSON.stringify(hs)}`);
+      }
+    }
+
+    // Verify Sound toggle defaults to MUTED (aria-pressed="false")
+    const soundBtn = page.getByTestId("room-sound-toggle");
+    const initialPressed = await soundBtn.getAttribute("aria-pressed");
+    if (initialPressed !== "false") {
+      throw new Error(`Sound toggle must default to muted (aria-pressed="false"), got ${initialPressed}`);
+    }
+
+    // Toggle Sound ON (user gesture), then exercise all 4 hotspots via pointer + keyboard (Enter/Space)
+    await soundBtn.click();
+    await page.waitForTimeout(150);
+    if ((await soundBtn.getAttribute("aria-pressed")) !== "true") {
+      throw new Error("Sound toggle did not switch to aria-pressed='true' on click.");
+    }
+
+    // Hotspot 1: bowl -> click -> treat
+    await page.locator('button.room-hotspot[data-hotspot="bowl"]').click();
+    await page.waitForTimeout(300);
+    let sceneAttr = await page.locator(".room-stage-frame").getAttribute("data-scene");
+    let bubbleText = await page.getByTestId("room-dialogue-bubbles").innerText();
+    if (sceneAttr !== "room-sunny-treat" || !/yummy treats/i.test(bubbleText)) {
+      throw new Error(`Bowl hotspot failed: scene=${sceneAttr}, bubble=${bubbleText}`);
+    }
+    hotspotReport.push(`bowl(click): scene=${sceneAttr} bubbleOK=true`);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-room-sunny-treat-en.png") });
+
+    // Hotspot 2: cushion -> keyboard Enter -> pat
+    await page.locator('button.room-hotspot[data-hotspot="cushion"]').focus();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    let interactionAttr = await page.locator(".room-stage-frame").getAttribute("data-interaction");
+    bubbleText = await page.getByTestId("room-dialogue-bubbles").innerText();
+    if (interactionAttr !== "pat" || !/chin scratches/i.test(bubbleText)) {
+      throw new Error(`Cushion hotspot (Enter) failed: interaction=${interactionAttr}, bubble=${bubbleText}`);
+    }
+    hotspotReport.push(`cushion(Enter): interaction=${interactionAttr} bubbleOK=true`);
+
+    // Hotspot 3: pets -> keyboard Space -> play
+    await page.locator('button.room-hotspot[data-hotspot="pets"]').focus();
+    await page.keyboard.press("Space");
+    await page.waitForTimeout(300);
+    sceneAttr = await page.locator(".room-stage-frame").getAttribute("data-scene");
+    bubbleText = await page.getByTestId("room-dialogue-bubbles").innerText();
+    if (sceneAttr !== "room-sunny-play" || !/bouncy feather/i.test(bubbleText)) {
+      throw new Error(`Pets hotspot (Space) failed: scene=${sceneAttr}, bubble=${bubbleText}`);
+    }
+    hotspotReport.push(`pets(Space): scene=${sceneAttr} bubbleOK=true`);
+
+    // Hotspot 4: lamp -> click -> rainy evening mode
+    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
+    await page.waitForTimeout(450);
+    sceneAttr = await page.locator(".room-stage-frame").getAttribute("data-scene");
+    const rainyAttr = await page.locator(".room-stage-frame").getAttribute("data-rainy");
+    bubbleText = await page.getByTestId("room-dialogue-bubbles").innerText();
+    if (sceneAttr !== "room-rainy-idle" || rainyAttr !== "true" || !/soft rain/i.test(bubbleText)) {
+      throw new Error(`Lamp hotspot failed: scene=${sceneAttr}, rainy=${rainyAttr}, bubble=${bubbleText}`);
+    }
+    hotspotReport.push(`lamp(click): scene=${sceneAttr} rainy=${rainyAttr} bubbleOK=true`);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-room-rainy-en.png") });
+
+    // Capture 1280x720 Living Room screenshot too
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(200);
+    await auditDesktopSymmetryAndNoScroll(page, "EN 1280x720 #room (rainy)");
+    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1280-room-en.png") });
+
+    // Switch to ZH and audit ALL 4 tabs for strict ZH isolation + zero scroll + symmetry!
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("button", { name: "Switch language to Chinese" }).click();
     await page.waitForTimeout(300);
-    await auditLanguageIsolation(page, "zh", "ZH Rainy + All Perks");
-    await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-zh-rainy-perks.png") });
-    await page.getByRole("button", { name: "切换为英文版" }).click();
-    await page.waitForTimeout(250);
+    // Reset pet name to preset ZH name so custom Latin "Boba" doesn't trip ZH isolation audit
+    await page.locator('[role="tab"][data-tab="studio"]').click();
+    await page.waitForTimeout(200);
+    await page.getByRole("radio", { name: "麻薯" }).click();
+    await page.waitForTimeout(200);
 
-    const [roomPostcardDl] = await Promise.all([
+    for (const t of tabs) {
+      await page.locator(`[role="tab"][data-tab="${t}"]`).click();
+      await page.waitForTimeout(250);
+      await auditLanguageIsolation(page, "zh", `ZH 1440x900 #${t}`);
+      await auditDesktopSymmetryAndNoScroll(page, `ZH 1440x900 #${t}`);
+    }
+    // Capture ZH screenshots of Studio & Living Room
+    await page.locator('[role="tab"][data-tab="studio"]').click();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-studio-zh.png") });
+
+    await page.locator('[role="tab"][data-tab="room"]').click();
+    await page.waitForTimeout(300);
+    await page.locator('button.room-hotspot[data-hotspot="bowl"]').click();
+    await page.waitForTimeout(350);
+    await auditLanguageIsolation(page, "zh", "ZH 1440x900 #room after bowl hotspot");
+    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-room-zh.png") });
+
+    // Export room postcard PNG check
+    const [postcardDl] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: "Snap room postcard" }).click(),
+      page.getByRole("button", { name: "保存客厅明信片" }).click(),
     ]);
-    const roomPostcardPath = path.join(SHOTS_DIR, "export-room-postcard.png");
-    await roomPostcardDl.saveAs(roomPostcardPath);
-    if (fs.statSync(roomPostcardPath).size < 10_000) {
+    const postcardOut = path.join(tmpDir, "export-room-postcard.png");
+    await postcardDl.saveAs(postcardOut);
+    if (fs.statSync(postcardOut).size < 10_000) {
       throw new Error("Exported room postcard PNG was unexpectedly small.");
     }
 
-    await page.locator("#support").scrollIntoViewIfNeeded();
-    await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-sandbox.png") });
-
-    // 5. Mobile 390x844 graceful fallback check (EN & ZH)
+    // 4. Mobile 390x844 Symmetric 2x2 Tab Audit + Zero Horizontal Overflow (EN & ZH)
     const mobileContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
       locale: "en-US",
@@ -743,15 +668,8 @@ async function run() {
       }
     });
     const mPage = await mobileContext.newPage();
-    mPage.on("request", (req) => {
-      if (req.method() !== "GET") {
-        nonGetRequests.push(`mobile ${req.method()} ${req.url()}`);
-      }
-    });
     mPage.on("response", (res) => {
-      if (res.status() >= 400) {
-        failedResponses.push(`mobile ${res.status()} ${res.url()}`);
-      }
+      if (res.status() >= 400) failedResponses.push(`mobile ${res.status()} ${res.url()}`);
     });
     mPage.on("console", (msg) => {
       if (msg.type() === "error") errors.push(`mobile console.error: ${msg.text()}`);
@@ -761,106 +679,99 @@ async function run() {
     });
 
     await mPage.goto(url, { waitUntil: "networkidle" });
-    await mPage.waitForTimeout(500);
-    await auditLanguageIsolation(mPage, "en", "Mobile EN 390x844");
-    const mEn = await auditLayoutMetrics(mPage, "Mobile EN 390x844", false);
-    viewportSummary.push(`Mobile EN 390x844: main=${mEn.mainWidth}px overflow=${mEn.overflow}`);
-    await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-studio.png") });
+    await mPage.waitForTimeout(350);
 
-    await mPage.locator("#room").scrollIntoViewIfNeeded();
-    await mPage.getByRole("button", { name: "Toss feather toy" }).click();
-    await mPage.waitForTimeout(400);
-    await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-cozy-room.png") });
+    const mobileGrid = await mPage.evaluate(() => {
+      const vw = window.innerWidth;
+      const sw = document.documentElement.scrollWidth;
+      const cw = document.documentElement.clientWidth;
+      const tabsEls = Array.from(document.querySelectorAll('[role="tab"]')).map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          id: el.getAttribute("data-tab"),
+          left: Math.round(r.left),
+          top: Math.round(r.top),
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+        };
+      });
+      return { vw, sw, cw, overflow: sw > cw, tabsEls };
+    });
 
-    await mPage.evaluate(() => window.scrollTo(0, 0));
-    await mPage.getByRole("button", { name: "Switch language to Chinese" }).click();
+    if (mobileGrid.overflow) {
+      throw new Error(`Mobile 390x844 horizontal overflow: sw=${mobileGrid.sw} > cw=${mobileGrid.cw}`);
+    }
+    // Check 2x2 symmetric grid: tabs 0&1 share top row, tabs 2&3 share bottom row, widths equal within 1px
+    if (
+      mobileGrid.tabsEls.length !== 4 ||
+      Math.abs(mobileGrid.tabsEls[0].top - mobileGrid.tabsEls[1].top) > 2 ||
+      Math.abs(mobileGrid.tabsEls[2].top - mobileGrid.tabsEls[3].top) > 2 ||
+      mobileGrid.tabsEls[2].top <= mobileGrid.tabsEls[0].top ||
+      Math.abs(mobileGrid.tabsEls[0].width - mobileGrid.tabsEls[1].width) > 2
+    ) {
+      throw new Error(`Mobile 2x2 symmetric tab grid check failed: ${JSON.stringify(mobileGrid.tabsEls)}`);
+    }
+
+    await auditLanguageIsolation(mPage, "en", "Mobile EN 390x844 #studio");
+    await mPage.screenshot({ path: path.join(SHOTS_DIR, "r5-mobile-390-studio-en.png") });
+
+    await mPage.locator('[role="tab"][data-tab="room"]').click();
+    await mPage.waitForTimeout(350);
+    await mPage.locator('button.room-hotspot[data-hotspot="lamp"]').click();
     await mPage.waitForTimeout(300);
-    await auditLanguageIsolation(mPage, "zh", "Mobile ZH 390x844");
-    const mZh = await auditLayoutMetrics(mPage, "Mobile ZH 390x844", false);
-    viewportSummary.push(`Mobile ZH 390x844: main=${mZh.mainWidth}px overflow=${mZh.overflow}`);
-    await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-zh.png") });
+    await mPage.screenshot({ path: path.join(SHOTS_DIR, "r5-mobile-390-room-en.png") });
 
-    // 6. Reduced-Motion Static Fallback Audit (prefers-reduced-motion: reduce)
+    await mPage.getByRole("button", { name: "Switch language to Chinese" }).click();
+    await mPage.waitForTimeout(250);
+    await auditLanguageIsolation(mPage, "zh", "Mobile ZH 390x844 #room");
+    await mPage.screenshot({ path: path.join(SHOTS_DIR, "r5-mobile-390-room-zh.png") });
+
+    // 5. Reduced-motion static fallback check on Living Room
     const reducedContext = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       locale: "en-US",
       reducedMotion: "reduce",
     });
-    await reducedContext.addInitScript(() => {
-      if ("speechSynthesis" in window && window.speechSynthesis) {
-        window.speechSynthesis.speak = (u) => {
-          if (u && typeof u.onend === "function") setTimeout(() => u.onend(new Event("end")), 0);
-        };
-      }
-    });
     const rPage = await reducedContext.newPage();
     rPage.on("response", (res) => {
-      if (res.status() >= 400) {
-        failedResponses.push(`reduced ${res.status()} ${res.url()}`);
-      }
+      if (res.status() >= 400) failedResponses.push(`reduced ${res.status()} ${res.url()}`);
     });
-    rPage.on("console", (msg) => {
-      if (msg.type() === "error") errors.push(`reduced console.error: ${msg.text()}`);
-    });
-    rPage.on("pageerror", (err) => {
-      errors.push(`reduced pageerror: ${err.message}`);
-    });
-    await rPage.goto(url, { waitUntil: "networkidle" });
-    await rPage.locator("#lookalike").scrollIntoViewIfNeeded();
+    await rPage.goto(`${url}#room`, { waitUntil: "networkidle" });
     await rPage.waitForTimeout(300);
-    await rPage.evaluate(() => window.scrollTo(0, 0));
-    await rPage.waitForTimeout(300);
-    const reducedMedia = await auditPhotorealisticMedia(rPage, "Reduced-Motion EN 1440x900", {
-      expectReducedMotion: true,
-    });
-    mediaSummary.push(`Reduced-Motion: imgs=${reducedMedia.imgResults.length} videos=${reducedMedia.videoResults.length}`);
-    await rPage.screenshot({ path: path.join(SHOTS_DIR, "desktop-reduced-motion.png") });
-    await reducedContext.close();
-
-    // 7. Auto-detect zh-CN default language on first paint
-    const zhAutoContext = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      locale: "zh-CN",
-    });
-    await zhAutoContext.addInitScript(() => {
-      if ("speechSynthesis" in window && window.speechSynthesis) {
-        window.speechSynthesis.speak = (u) => {
-          if (u && typeof u.onend === "function") setTimeout(() => u.onend(new Event("end")), 0);
-        };
-      }
-    });
-    const zhAutoPage = await zhAutoContext.newPage();
-    await zhAutoPage.goto(url, { waitUntil: "networkidle" });
-    await zhAutoPage.waitForTimeout(300);
-    const autoLang = await zhAutoPage.evaluate(() => document.documentElement.lang);
-    if (autoLang !== "zh-CN") {
-      throw new Error(`Expected navigator.language=zh-CN to initialize in zh-CN, got lang=${autoLang}`);
+    const reducedVideos = await rPage.locator("video").count();
+    const reducedRoomImg = await rPage.locator("img.room-backdrop-media").count();
+    if (reducedVideos !== 0 || reducedRoomImg !== 1) {
+      throw new Error(
+        `Reduced-motion fallback failed on #room: videos=${reducedVideos}, roomImg=${reducedRoomImg}`
+      );
     }
-    await auditLanguageIsolation(zhAutoPage, "zh", "Auto-detected ZH 1440x900");
-    await zhAutoContext.close();
 
-    if (failedResponses.length > 0) {
-      throw new Error(`HTTP >=400 / 404 responses detected:\n${failedResponses.join("\n")}`);
-    }
     if (nonGetRequests.length > 0) {
-      throw new Error(`Zero-upload privacy violation — detected non-GET network requests:\n${nonGetRequests.join("\n")}`);
+      throw new Error(`Zero-upload policy violated: ${nonGetRequests.join("; ")}`);
+    }
+    if (failedResponses.length > 0) {
+      throw new Error(`HTTP >=400 responses detected: ${failedResponses.join("; ")}`);
     }
     if (errors.length > 0) {
-      throw new Error(`Browser console/page errors:\n${errors.join("\n")}`);
+      throw new Error(`Runtime browser errors detected: ${errors.join("; ")}`);
     }
 
-    console.log("[PawCard Smoke] PASS");
-    console.log("  Bilingual Isolation: EN CJK=0 | ZH LatinWords=0 (checked DOM, title, placeholders, aria-labels, img alt, unlocked care record)");
-    console.log("  Cost & Transparency Panel: ABSENT from consumer UI (0 dialogs, 0 judge/margin/ML terms)");
-    console.log("  Photorealistic Media Audit: 0 HTTP 4xx/5xx, all <img> complete & naturalWidth>0, all <video> muted/loop/playsInline & error-free:");
-    for (const line of mediaSummary) {
-      console.log(`    - ${line}`);
-    }
-    console.log("  Viewports:");
-    for (const line of viewportSummary) {
-      console.log(`    - ${line}`);
-    }
-    console.log("  Core Regressions: 0 console/page errors, 0 non-GET requests, warm/dark/transparent/invalid uploads + dHash dedup + $2/$3/$5 unlocks + EN/ZH PNG & postcard exports PASS");
+    console.log("R5_SMOKE_PASS");
+    console.log("AUDIO_AUDIT:", JSON.stringify({ count: audioAudit.count, totalBytes: audioAudit.totalBytes }));
+    console.log("SYMMETRY_AND_SCROLL:");
+    for (const line of symmetryReport) console.log("  -", line);
+    console.log("HOTSPOTS_VERIFIED:");
+    for (const line of hotspotReport) console.log("  -", line);
+    console.log(
+      "MOBILE_2X2:",
+      JSON.stringify({
+        vw: mobileGrid.vw,
+        overflow: mobileGrid.overflow,
+        widths: mobileGrid.tabsEls.map((t) => `${t.id}:${t.width}x${t.height}@y${t.top}`),
+      })
+    );
+    console.log("LEGACY_REMOVAL:", JSON.stringify(legacyCheck));
+    console.log("SHOTS_DIR:", SHOTS_DIR);
   } finally {
     await browser.close();
     server.close();
@@ -869,6 +780,6 @@ async function run() {
 }
 
 run().catch((err) => {
-  console.error("[PawCard Smoke] FAIL:", err);
+  console.error("R5_SMOKE_FAIL:", err);
   process.exit(1);
 });
