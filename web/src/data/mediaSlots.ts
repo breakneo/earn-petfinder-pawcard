@@ -5,19 +5,51 @@ import type {
   RoomInteractionKey,
   RoomSceneKey,
   RoomVoiceKey,
+  Species,
+  SpeciesPair,
 } from "../types";
 
 /**
- * R5.1 Photorealistic Media & Pixel-Locked Hotspot Manifest.
+ * R6.1 Photorealistic Media, Full 3-Species-Pair Dynamic Routing & INVENTORY.md Center-Locked Hotspots.
  *
- * - 13 integrated 16:9 living room production files (5 static 2K WebPs + 8 muted 4s H.264/VP9 loops)
- *   live under `web/public/media/rooms/`.
- * - 5 CC0 / Public Domain real pet SFX MP3s live under `web/public/media/sfx/`.
- * - 16 pre-generated edge-tts dual-voice dialogue MP3s live under `web/public/media/voice/{zh,en}/`.
+ * - `cat-dog`: 4 R5 production scenes (`room-{sunny-idle,rainy-idle,sunny-treat,sunny-play}`) +
+ *   2 R6 production scenes (`cd-rainy-lamp-off`, `cd-sunny-pat`) — 6/6 full looping video scenes.
+ * - `cat-cat`: 5 R6 production scenes (`cc-{sunny-idle,rainy-idle,sunny-treat,sunny-play,sunny-pat}`);
+ *   `room-rainy-lamp-off` uses native `cc-rainy-idle` video with dimmed lamp-off night grade.
+ * - `dog-dog`: 5 R6 production scenes (`dd-{sunny-idle,rainy-idle,sunny-treat,sunny-play,sunny-pat}`);
+ *   `room-rainy-lamp-off` uses native `dd-rainy-idle` video with dimmed lamp-off night grade.
+ * - All 32 room videos verified `audio=0`, `1920x1080`, `24fps`, `4.00s` seamless loops.
  */
 export const MEDIA_ASSETS_ENABLED = true;
 export const R5_SCENE_VIDEOS_READY = true;
 export const R5_SFX_READY = true;
+
+/** All 3 species-pair production video packs are now live! */
+export const R6_PAIR_MEDIA_READY: Record<SpeciesPair, boolean> = {
+  "cat-dog": true,
+  "cat-cat": true,
+  "dog-dog": true,
+};
+
+/** All 3 species-pair eyes-closed `*-sunny-pat` video clips are live! */
+export const R6_PAT_VIDEO_READY: Record<SpeciesPair, boolean> = {
+  "cat-dog": true,
+  "cat-cat": true,
+  "dog-dog": true,
+};
+
+/** `cd-rainy-lamp-off` has a native dark lamp-off loop; `cc`/`dd` dim their native dark `*-rainy-idle` loops. */
+export const R6_RAINY_LAMP_OFF_VIDEO_READY: Record<SpeciesPair, boolean> = {
+  "cat-dog": true,
+  "cat-cat": false,
+  "dog-dog": false,
+};
+
+export function resolveSpeciesPair(speciesA: Species, speciesB: Species): SpeciesPair {
+  if (speciesA === "cat" && speciesB === "cat") return "cat-cat";
+  if (speciesA === "dog" && speciesB === "dog") return "dog-dog";
+  return "cat-dog";
+}
 
 export interface PetMediaSlot {
   id: string;
@@ -38,15 +70,25 @@ export interface R5RoomSceneSlot {
   height: number;
 }
 
+export interface ResolvedRoomSceneMedia extends R5RoomSceneSlot {
+  requestedPair: SpeciesPair;
+  actualVisualPair: SpeciesPair;
+  /** True only if a pair lacks native scenes (all 3 pairs are now native!). */
+  isFallbackPreview: boolean;
+  /** True only if a pair lacks a dedicated eyes-closed pat clip (all 3 pairs now have native `*-sunny-pat`!). */
+  isPatFallback: boolean;
+  /** True when `room-rainy-lamp-off` dims a native `*-rainy-idle` loop via CSS twilight grade (`cc`/`dd`). */
+  needsTwilightGrade: boolean;
+}
+
 export interface RoomHotspotSpec {
   id: RoomHotspotId;
   action: RoomInteractionKey;
-  /** Exact 16:9 percentage coordinates measured against Trinity pixel-locked frames. */
-  leftPct: number;
-  topPct: number;
-  widthPct: number;
-  heightPct: number;
+  /** Exact 16:9 center-point percentages from INVENTORY.md anchored with `transform: translate(-50%, -50%)`. */
+  cxPct: number;
+  cyPct: number;
   zIndex: number;
+  tooltipAlign?: "top" | "left";
   label: BilingualText;
   ariaLabel: BilingualText;
   hint: BilingualText;
@@ -92,130 +134,198 @@ export const PET_MEDIA_SLOTS: Record<string, PetMediaSlot> = {
   "buddy-nutmeg": makePetSlot("buddy-nutmeg"),
 };
 
-/**
- * R5.1 Unified 16:9 Living Room Scene Slots (all 13 Trinity files active).
- */
-export const R5_ROOM_SCENE_SLOTS: Record<RoomSceneKey, R5RoomSceneSlot> = {
-  "room-sunny-idle": {
-    id: "room-sunny-idle",
-    posterUrl: "/media/rooms/room-sunny-idle.webp",
-    webmUrl: "/media/rooms/room-sunny-idle.webm",
-    mp4Url: "/media/rooms/room-sunny-idle.mp4",
+function makeVideoSceneSlot(id: RoomSceneKey, fileStem: string): R5RoomSceneSlot {
+  return {
+    id,
+    posterUrl: `/media/rooms/${fileStem}.webp`,
+    webmUrl: `/media/rooms/${fileStem}.webm`,
+    mp4Url: `/media/rooms/${fileStem}.mp4`,
     hasVideo: true,
     width: 1920,
     height: 1080,
-  },
-  "room-rainy-idle": {
-    id: "room-rainy-idle",
-    posterUrl: "/media/rooms/room-rainy-idle.webp",
-    webmUrl: "/media/rooms/room-rainy-idle.webm",
-    mp4Url: "/media/rooms/room-rainy-idle.mp4",
-    hasVideo: true,
-    width: 1920,
-    height: 1080,
-  },
-  "room-rainy-lamp-off": {
-    id: "room-rainy-lamp-off",
-    posterUrl: "/media/rooms/room-rainy-lamp-off.webp",
-    webmUrl: null,
-    mp4Url: null,
-    hasVideo: false,
-    width: 2048,
-    height: 1152,
-  },
-  "room-sunny-treat": {
-    id: "room-sunny-treat",
-    posterUrl: "/media/rooms/room-sunny-treat.webp",
-    webmUrl: "/media/rooms/room-sunny-treat.webm",
-    mp4Url: "/media/rooms/room-sunny-treat.mp4",
-    hasVideo: true,
-    width: 1920,
-    height: 1080,
-  },
-  "room-sunny-play": {
-    id: "room-sunny-play",
-    posterUrl: "/media/rooms/room-sunny-play.webp",
-    webmUrl: "/media/rooms/room-sunny-play.webm",
-    mp4Url: "/media/rooms/room-sunny-play.mp4",
-    hasVideo: true,
-    width: 1920,
-    height: 1080,
-  },
-};
-
-export function resolveRoomSceneMedia(sceneKey: RoomSceneKey): R5RoomSceneSlot {
-  return R5_ROOM_SCENE_SLOTS[sceneKey];
+  };
 }
 
 /**
- * Pixel-locked 16:9 interactive hotspots matching Trinity's INVENTORY.md measurements:
- * - bowl:    { x: 21, y: 80, w: 10, h: 12 } (z-index 20 > pets z-index 10)
- * - cushion: { x: 61, y: 66, w: 23, h: 19 }
- * - lamp:    { x: 89, y: 18, w: 11, h: 60 }
- * - pets:    { x: 29, y: 55, w: 31, h: 33 }
+ * R6.1 Full 3-Species-Pair Living Room Scene Matrix (`cat-dog`, `cat-cat`, `dog-dog`).
+ * Zero legacy static dead images — every single state across all 3 combos plays a seamless 4s muted video loop!
  */
-export const R5_ROOM_HOTSPOTS: RoomHotspotSpec[] = [
-  {
-    id: "bowl",
-    action: "treat",
-    leftPct: 21,
-    topPct: 80,
-    widthPct: 10,
-    heightPct: 12,
-    zIndex: 20,
-    label: { en: "Treat bowl", zh: "食盆喂零食" },
-    ariaLabel: {
-      en: "Treat bowl: offer treats to both companions",
-      zh: "食盆喂零食：点击投喂小零食",
-    },
-    hint: { en: "Tap to serve treats", zh: "点击撒下小零食" },
+export const R6_ROOM_SCENE_MATRIX: Record<SpeciesPair, Record<RoomSceneKey, R5RoomSceneSlot>> = {
+  "cat-dog": {
+    "room-sunny-idle": makeVideoSceneSlot("room-sunny-idle", "room-sunny-idle"),
+    "room-rainy-idle": makeVideoSceneSlot("room-rainy-idle", "room-rainy-idle"),
+    "room-rainy-lamp-off": makeVideoSceneSlot("room-rainy-lamp-off", "cd-rainy-lamp-off"),
+    "room-sunny-treat": makeVideoSceneSlot("room-sunny-treat", "room-sunny-treat"),
+    "room-sunny-play": makeVideoSceneSlot("room-sunny-play", "room-sunny-play"),
+    "room-sunny-pat": makeVideoSceneSlot("room-sunny-pat", "cd-sunny-pat"),
   },
-  {
-    id: "pets",
-    action: "play",
-    leftPct: 29,
-    topPct: 55,
-    widthPct: 31,
-    heightPct: 33,
-    zIndex: 10,
-    label: { en: "Play together", zh: "毛孩互动区" },
-    ariaLabel: {
-      en: "Play together: start a playful chase on the rug",
-      zh: "毛孩互动区：点击一起逗玩追逐",
-    },
-    hint: { en: "Tap to play chase", zh: "点击和双毛孩逗玩" },
+  "cat-cat": {
+    "room-sunny-idle": makeVideoSceneSlot("room-sunny-idle", "cc-sunny-idle"),
+    "room-rainy-idle": makeVideoSceneSlot("room-rainy-idle", "cc-rainy-idle"),
+    "room-rainy-lamp-off": makeVideoSceneSlot("room-rainy-lamp-off", "cc-rainy-idle"),
+    "room-sunny-treat": makeVideoSceneSlot("room-sunny-treat", "cc-sunny-treat"),
+    "room-sunny-play": makeVideoSceneSlot("room-sunny-play", "cc-sunny-play"),
+    "room-sunny-pat": makeVideoSceneSlot("room-sunny-pat", "cc-sunny-pat"),
   },
-  {
-    id: "cushion",
-    action: "pat",
-    leftPct: 61,
-    topPct: 66,
-    widthPct: 23,
-    heightPct: 19,
-    zIndex: 10,
-    label: { en: "Velvet cushion", zh: "抱枕午睡区" },
-    ariaLabel: {
-      en: "Velvet cushion: give gentle chin scratches for purrs",
-      zh: "抱枕午睡区：点击轻抚听呼噜",
-    },
-    hint: { en: "Tap for gentle purrs", zh: "点击轻抚听呼噜" },
+  "dog-dog": {
+    "room-sunny-idle": makeVideoSceneSlot("room-sunny-idle", "dd-sunny-idle"),
+    "room-rainy-idle": makeVideoSceneSlot("room-rainy-idle", "dd-rainy-idle"),
+    "room-rainy-lamp-off": makeVideoSceneSlot("room-rainy-lamp-off", "dd-rainy-idle"),
+    "room-sunny-treat": makeVideoSceneSlot("room-sunny-treat", "dd-sunny-treat"),
+    "room-sunny-play": makeVideoSceneSlot("room-sunny-play", "dd-sunny-play"),
+    "room-sunny-pat": makeVideoSceneSlot("room-sunny-pat", "dd-sunny-pat"),
   },
-  {
-    id: "lamp",
-    action: "rainy",
-    leftPct: 89,
-    topPct: 18,
-    widthPct: 11,
-    heightPct: 60,
-    zIndex: 10,
-    label: { en: "Floor lamp", zh: "落地暖灯" },
-    ariaLabel: {
-      en: "Floor lamp: switch to rainy evening with warm light",
-      zh: "落地暖灯：切换雨夜并开启暖光",
-    },
-    hint: { en: "Toggle warm floor lamp", zh: "开关落地暖灯" },
+};
+
+/** Backwards-compatible default alias pointing to the active `cat-dog` scenes. */
+export const R5_ROOM_SCENE_SLOTS = R6_ROOM_SCENE_MATRIX["cat-dog"];
+
+export function resolveRoomSceneMedia(
+  sceneKey: RoomSceneKey,
+  pair: SpeciesPair = "cat-dog"
+): ResolvedRoomSceneMedia {
+  const nativeReady = R6_PAIR_MEDIA_READY[pair];
+  const actualVisualPair: SpeciesPair = nativeReady ? pair : "cat-dog";
+  const slot = R6_ROOM_SCENE_MATRIX[actualVisualPair][sceneKey];
+  const isPatFallback = sceneKey === "room-sunny-pat" && !R6_PAT_VIDEO_READY[actualVisualPair];
+  const needsTwilightGrade =
+    sceneKey === "room-rainy-lamp-off" && !R6_RAINY_LAMP_OFF_VIDEO_READY[actualVisualPair];
+
+  return {
+    ...slot,
+    requestedPair: pair,
+    actualVisualPair,
+    isFallbackPreview: !nativeReady,
+    isPatFallback,
+    needsTwilightGrade,
+  };
+}
+
+/**
+ * Fixed landmark center points verbatim from Trinity's `INVENTORY.md` (`16:9`, 0–100%).
+ * Camera geometry is pixel-locked across all 16 frames of all 3 species combinations.
+ */
+export const FIXED_LANDMARK_CENTERS = {
+  bowl: { cxPct: 26, cyPct: 87 },
+  cushion: { cxPct: 72, cyPct: 76 },
+  lamp: { cxPct: 95, cyPct: 26 },
+} as const;
+
+/**
+ * Dynamic `pets` center `{ cxPct, cyPct }` per combo & state, verbatim from Trinity's `INVENTORY.md`.
+ */
+export const PETS_HOTSPOT_CENTERS: Record<
+  SpeciesPair,
+  Record<RoomSceneKey, { cxPct: number; cyPct: number }>
+> = {
+  "cat-dog": {
+    "room-sunny-idle": { cxPct: 45, cyPct: 72 },
+    "room-rainy-idle": { cxPct: 46, cyPct: 76 },
+    "room-rainy-lamp-off": { cxPct: 45, cyPct: 75 },
+    "room-sunny-treat": { cxPct: 32, cyPct: 74 },
+    "room-sunny-play": { cxPct: 47, cyPct: 72 },
+    "room-sunny-pat": { cxPct: 45, cyPct: 75 },
   },
-];
+  "cat-cat": {
+    "room-sunny-idle": { cxPct: 43, cyPct: 74 },
+    "room-rainy-idle": { cxPct: 47, cyPct: 76 },
+    "room-rainy-lamp-off": { cxPct: 47, cyPct: 76 },
+    "room-sunny-treat": { cxPct: 26, cyPct: 80 },
+    "room-sunny-play": { cxPct: 47, cyPct: 70 },
+    "room-sunny-pat": { cxPct: 46, cyPct: 75 },
+  },
+  "dog-dog": {
+    "room-sunny-idle": { cxPct: 45, cyPct: 72 },
+    "room-rainy-idle": { cxPct: 45, cyPct: 75 },
+    "room-rainy-lamp-off": { cxPct: 45, cyPct: 75 },
+    "room-sunny-treat": { cxPct: 31, cyPct: 75 },
+    "room-sunny-play": { cxPct: 47, cyPct: 69 },
+    "room-sunny-pat": { cxPct: 49, cyPct: 75 },
+  },
+};
+
+/**
+ * Scene-aware, pixel-verified center-locked 16:9 hotspot specs (`INVENTORY.md`).
+ * Positioned via CSS custom properties + `transform: translate(-50%, -50%)` with edge clamping on narrow mobile.
+ */
+export function resolveRoomHotspots(
+  sceneKey: RoomSceneKey,
+  pair: SpeciesPair = "cat-dog",
+  isRainy = false
+): RoomHotspotSpec[] {
+  const isDogPair = pair === "dog-dog";
+  const isRainyIdle = isRainy && (sceneKey === "room-rainy-idle" || sceneKey === "room-rainy-lamp-off");
+  const petsPos = PETS_HOTSPOT_CENTERS[pair][sceneKey];
+
+  return [
+    {
+      id: "bowl",
+      action: "treat",
+      ...FIXED_LANDMARK_CENTERS.bowl,
+      zIndex: 20,
+      tooltipAlign: "top",
+      label: { en: "Treat bowl", zh: "食盆喂零食" },
+      ariaLabel: {
+        en: isDogPair
+          ? "Treat bowl: offer crunchy jerky treats to both pups"
+          : "Treat bowl: offer tasty treats to both companions",
+        zh: isDogPair ? "食盆喂零食：点击投喂肉干和小骨头饼干" : "食盆喂零食：点击投喂小零食",
+      },
+      hint: { en: "Tap to serve treats", zh: "点击撒下小零食" },
+    },
+    {
+      id: "pets",
+      action: "play",
+      ...petsPos,
+      zIndex: 12,
+      tooltipAlign: "top",
+      label: { en: "Yarn ball play", zh: "毛线球逗玩" },
+      ariaLabel: {
+        en: "Yarn ball play: roll a bouncy yarn ball for both companions",
+        zh: "毛线球逗玩：点击一起追逐毛线球",
+      },
+      hint: { en: "Tap to roll yarn ball", zh: "点击滚出毛线球" },
+    },
+    {
+      id: "cushion",
+      action: "pat",
+      ...FIXED_LANDMARK_CENTERS.cushion,
+      zIndex: 14,
+      tooltipAlign: "top",
+      label: isRainyIdle
+        ? { en: "Gentle pat", zh: "轻抚安睡" }
+        : { en: "Cozy cushion", zh: "抱枕轻抚" },
+      ariaLabel: {
+        en: isDogPair
+          ? "Gentle pat: give soothing ear rubs and calm rests"
+          : "Gentle pat: give soft chin scratches for cozy rest",
+        zh: isDogPair
+          ? "轻抚安抚：点击轻挠耳朵安心小憩"
+          : "抱枕轻抚：点击温柔轻抚安心打盹",
+      },
+      hint: {
+        en: isDogPair ? "Tap for gentle ear rubs" : "Tap for gentle chin rubs",
+        zh: isDogPair ? "点击轻挠耳朵" : "点击温柔轻抚",
+      },
+    },
+    {
+      id: "lamp",
+      action: "rainy",
+      ...FIXED_LANDMARK_CENTERS.lamp,
+      zIndex: 15,
+      tooltipAlign: "left",
+      label: { en: "Floor lamp", zh: "落地暖灯" },
+      ariaLabel: {
+        en: "Floor lamp: toggle rainy evening and warm lamp glow",
+        zh: "落地暖灯：切换雨夜氛围与暖光开关",
+      },
+      hint: { en: "Toggle warm floor lamp", zh: "开关落地暖灯" },
+    },
+  ];
+}
+
+/** Backwards-compatible default hotspots export for idle scene. */
+export const R5_ROOM_HOTSPOTS: RoomHotspotSpec[] = resolveRoomHotspots("room-sunny-idle", "cat-dog", false);
 
 /** Verified CC0 / Public Domain real pet SFX clips (`web/public/media/sfx/`). */
 export const R5_SFX_SLOTS: Record<SfxClipId, string> = {
@@ -226,32 +336,23 @@ export const R5_SFX_SLOTS: Record<SfxClipId, string> = {
   "toy-chime": "/media/sfx/toy-chime.mp3",
 };
 
-/** Pre-generated dual-voice dialogue audio packs (local edge-tts, zero cloud runtime billing). */
-export const R5_VOICE_SLOTS: Record<
-  Locale,
-  Record<RoomVoiceKey, { a: string; b: string }>
-> = {
-  zh: {
-    treat: { a: "/media/voice/zh/treat-a.mp3", b: "/media/voice/zh/treat-b.mp3" },
-    pat: { a: "/media/voice/zh/pat-a.mp3", b: "/media/voice/zh/pat-b.mp3" },
-    play: { a: "/media/voice/zh/play-a.mp3", b: "/media/voice/zh/play-b.mp3" },
-    rainy: { a: "/media/voice/zh/rainy-a.mp3", b: "/media/voice/zh/rainy-b.mp3" },
-    "rainy-off": {
-      a: "/media/voice/zh/rainy-off-a.mp3",
-      b: "/media/voice/zh/rainy-off-b.mp3",
-    },
-  },
-  en: {
-    treat: { a: "/media/voice/en/treat-a.mp3", b: "/media/voice/en/treat-b.mp3" },
-    pat: { a: "/media/voice/en/pat-a.mp3", b: "/media/voice/en/pat-b.mp3" },
-    play: { a: "/media/voice/en/play-a.mp3", b: "/media/voice/en/play-b.mp3" },
-    rainy: { a: "/media/voice/en/rainy-a.mp3", b: "/media/voice/en/rainy-b.mp3" },
-    "rainy-off": {
-      a: "/media/voice/en/rainy-off-a.mp3",
-      b: "/media/voice/en/rainy-off-b.mp3",
-    },
-  },
+const PAIR_VOICE_CODE: Record<SpeciesPair, "cc" | "dd" | "cd"> = {
+  "cat-cat": "cc",
+  "dog-dog": "dd",
+  "cat-dog": "cd",
 };
+
+export function resolveVoicePairUrls(
+  locale: Locale,
+  scene: RoomVoiceKey,
+  pair: SpeciesPair
+): { a: string; b: string } {
+  const code = PAIR_VOICE_CODE[pair];
+  return {
+    a: `/media/voice/${locale}/${code}/${scene}-a.mp3`,
+    b: `/media/voice/${locale}/${code}/${scene}-b.mp3`,
+  };
+}
 
 /** Keepsake card seasonal blossom frame overlay (strictly for the collectible card, never room props). */
 export const ROOM_PROP_SLOTS: Record<string, CardPropSlot> = {

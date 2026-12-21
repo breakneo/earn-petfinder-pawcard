@@ -344,6 +344,7 @@ export async function renderPawCardCanvas(
   if (!ctx) return null;
 
   const hasSeasonal = unlockedTiers.has("seasonal_frame");
+  const hasDecor = unlockedTiers.has("cozy_decor");
   const hasGuardian = unlockedTiers.has("guardian_seal");
 
   // Outer card paper background
@@ -513,6 +514,27 @@ export async function renderPawCardCanvas(
       ctx.drawImage(blossomImg, -36, 138, width + 72, 596);
       ctx.restore();
     }
+  }
+
+  // $3 Paired Keepsake Ribbon inside the portrait stage bottom-left when unlocked
+  if (hasDecor && match) {
+    const petLabel = pet.name || (locale === "zh" ? "麻薯" : "Mochi");
+    const buddyLabel = locale === "zh" ? match.buddy.nameZh : match.buddy.name;
+    const badgeLabel =
+      locale === "zh"
+        ? `♥ 专属双宠印记 · ${petLabel} & ${buddyLabel}`
+        : `♥ Paired Keepsake · ${petLabel} & ${buddyLabel}`;
+    ctx.save();
+    drawRoundedRect(ctx, 98, 600, 470, 46, 23);
+    ctx.fillStyle = "rgba(251, 247, 236, 0.94)";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#D99326";
+    ctx.stroke();
+    ctx.fillStyle = "#7D4E0D";
+    ctx.font = "700 18px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText(badgeLabel, 118, 630, 430);
+    ctx.restore();
   }
 
   // Guardian Wax Seal if unlocked (generous inner cream ring margin around text)

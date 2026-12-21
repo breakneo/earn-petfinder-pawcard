@@ -1,5 +1,7 @@
 export type Species = "cat" | "dog";
 
+export type SpeciesPair = "cat-cat" | "dog-dog" | "cat-dog";
+
 export type Locale = "en" | "zh";
 
 export type PhotoFrameStyle = "rounded" | "circle";
@@ -11,7 +13,8 @@ export type RoomSceneKey =
   | "room-rainy-idle"
   | "room-rainy-lamp-off"
   | "room-sunny-treat"
-  | "room-sunny-play";
+  | "room-sunny-play"
+  | "room-sunny-pat";
 
 export type PetMediaType = "image" | "video" | "gif";
 

@@ -30,6 +30,9 @@ const WORKBENCH_TABS: Array<{ id: WorkbenchTabId; en: string; zh: string }> = [
   { id: "support", en: "Support", zh: "守护支持" },
 ];
 
+/** Duration of a single action loop (~4.8s) before smoothly settling back into idle. */
+const ACTION_LOOP_SETTLE_MS = 4800;
+
 function parseTabFromHash(hash: string): WorkbenchTabId {
   const clean = hash.replace(/^#/, "").trim().toLowerCase();
   if (clean === "lookalikes" || clean === "lookalike") return "lookalikes";
@@ -43,6 +46,34 @@ function detectInitialLocale(): Locale {
     return "zh";
   }
   return "en";
+}
+
+/**
+ * Turns a raw uploaded filename like `buddy-charcoal.webp` or `Marmalade-Warm.png`
+ * into a clean human-friendly pet name without leaking generic prefixes or raw camera IDs.
+ */
+function formatUploadedPetName(fileName: string, fallbackName: string, locale: Locale): string {
+  const stem = fileName
+    .replace(/\.[^.]+$/, "")
+    .replace(/^(buddy|preset|img|photo|dsc|pxl|screenshot)[-_ ]+/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!stem || stem.length < 2 || stem.length > 18 || /^\d+$/.test(stem)) {
+    return fallbackName || (locale === "zh" ? "小伙伴" : "Buddy");
+  }
+
+  const hasCjk = /[\u4e00-\u9fff]/.test(stem);
+  if (locale === "zh" && !hasCjk) {
+    // Keep strict ZH isolation when user uploads an English-named local file in Chinese mode
+    return fallbackName || "小伙伴";
+  }
+
+  return stem
+    .split(" ")
+    .map((word) => (word.length > 0 ? word[0].toUpperCase() + word.slice(1) : ""))
+    .join(" ");
 }
 
 export default function App() {
@@ -68,6 +99,7 @@ export default function App() {
     };
   });
   const [photoFrameStyle, setPhotoFrameStyle] = useState<PhotoFrameStyle>("rounded");
+  const [allowCrossSpecies, setAllowCrossSpecies] = useState(false);
   const [selectedBuddyId, setSelectedBuddyId] = useState<string>("");
   const [unlockedTiers, setUnlockedTiers] = useState<Set<TierId>>(() => new Set());
   const [ledger, setLedger] = useState<SandboxLedgerEntry[]>([]);
@@ -85,7 +117,6 @@ export default function App() {
     lastAlert: null,
   });
 
-  // Track local Object URL for uploaded videos/GIFs so we always revoke on swap or unmount
   const activeObjectUrlRef = useRef<string | null>(null);
   const revokeActiveObjectUrl = useCallback(() => {
     if (activeObjectUrlRef.current) {
@@ -94,20 +125,30 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => {
-    return () => {
-      revokeActiveObjectUrl();
-    };
-  }, [revokeActiveObjectUrl]);
-
-  // Lifted Living Room state so switching tabs preserves weather, lamp, sound, scene, and dialogue state
+  // Living Room state (preserved across tab switches)
   const [isRainy, setIsRainy] = useState(false);
   const [lampOn, setLampOn] = useState(false);
   const [roomScene, setRoomScene] = useState<RoomSceneKey>("room-sunny-idle");
   const [soundEnabled, setSoundEnabled] = useState(false); // Strictly muted by default
   const [activeInteraction, setActiveInteraction] = useState<RoomInteractionKey>("treat");
   const [interactionCount, setInteractionCount] = useState(0);
+  const [isActionSettled, setIsActionSettled] = useState(false);
   const [postcardSaved, setPostcardSaved] = useState(false);
+
+  const actionSettleTimerRef = useRef<number | null>(null);
+  const clearActionSettleTimer = useCallback(() => {
+    if (actionSettleTimerRef.current !== null) {
+      window.clearTimeout(actionSettleTimerRef.current);
+      actionSettleTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      revokeActiveObjectUrl();
+      clearActionSettleTimer();
+    };
+  }, [revokeActiveObjectUrl, clearActionSettleTimer]);
 
   // URL hash & browser Back/Forward synchronization
   useEffect(() => {
@@ -164,7 +205,6 @@ export default function App() {
     tabRefs.current[target]?.focus();
   };
 
-  // Synchronize HTML lang and per-tab document title for strict bilingual isolation & accessibility
   useEffect(() => {
     document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
     const currentTabMeta = WORKBENCH_TABS.find((t) => t.id === activeTab) ?? WORKBENCH_TABS[0];
@@ -175,13 +215,31 @@ export default function App() {
   }, [locale, activeTab]);
 
   const matches = useMemo(
-    () => matchShelterBuddies(pet, ILLUSTRATIVE_SHELTER_BUDDIES),
-    [pet]
+    () => matchShelterBuddies(pet, ILLUSTRATIVE_SHELTER_BUDDIES, { allowCrossSpecies }),
+    [pet, allowCrossSpecies]
   );
 
   const activeMatch = useMemo(() => {
     return matches.find((m) => m.buddy.id === selectedBuddyId) ?? matches[0];
   }, [matches, selectedBuddyId]);
+
+  // BUG-R6-04: Reset stale Living Room weather/dialogue bubbles whenever the user switches pet, uploads a new photo, or changes matched buddy
+  const activePairKey = `${pet.id}::${activeMatch?.buddy.id ?? ""}`;
+  const prevPairKeyRef = useRef<string>(activePairKey);
+  useEffect(() => {
+    if (prevPairKeyRef.current !== activePairKey) {
+      prevPairKeyRef.current = activePairKey;
+      clearActionSettleTimer();
+      petAudio.stopAll();
+      setIsRainy(false);
+      setLampOn(false);
+      setRoomScene("room-sunny-idle");
+      setActiveInteraction("treat");
+      setInteractionCount(0);
+      setIsActionSettled(false);
+      setPostcardSaved(false);
+    }
+  }, [activePairKey, clearActionSettleTimer]);
 
   const handleSelectPreset = (preset: PetProfile) => {
     revokeActiveObjectUrl();
@@ -241,11 +299,7 @@ export default function App() {
     }
 
     try {
-      const rawName = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
-      const friendlyName =
-        rawName.length >= 2 && rawName.length <= 16
-          ? rawName
-          : pet.name || (locale === "zh" ? "小伙伴" : "Buddy");
+      const friendlyName = formatUploadedPetName(file.name, pet.name, locale);
 
       if (isVideoFile) {
         const analyzed = await analyzeLocalPetVideo(file, antiFraud.seenHashes, locale);
@@ -386,13 +440,56 @@ export default function App() {
     setPet((prev) => ({ ...prev, name }));
   };
 
+  /**
+   * Synchronizes Studio preset photo/video whenever the user toggles Cat <-> Dog
+   * on a studio preset (so an orange cat video is NEVER labeled "Dog"!).
+   * Preserves custom uploaded user photos/videos when the user is tagging their own pet.
+   */
   const handleChangeSpecies = (species: Species) => {
+    if (species === pet.species) return;
     setSelectedBuddyId("");
-    setPet((prev) => ({ ...prev, species }));
+    setPet((prev) => {
+      const hasCustomMedia = Boolean(prev.photoDataUrl || prev.videoObjectUrl);
+      if (hasCustomMedia) {
+        return { ...prev, species };
+      }
+
+      const currentPreset = PET_PRESETS.find((p) => p.id === prev.id);
+      const targetPreset =
+        PET_PRESETS.find((p) => p.id === lastPresetId && p.species === species) ??
+        PET_PRESETS.find((p) => p.species === species) ??
+        PET_PRESETS[0];
+
+      const isUsingPresetName =
+        !currentPreset ||
+        prev.name === currentPreset.name ||
+        prev.name === currentPreset.nameZh;
+
+      const nextName = isUsingPresetName
+        ? locale === "zh"
+          ? targetPreset.nameZh ?? targetPreset.name
+          : targetPreset.name
+        : prev.name;
+
+      setLastPresetId(targetPreset.id);
+
+      return {
+        ...targetPreset,
+        name: nextName,
+        mediaType: "image",
+        videoObjectUrl: null,
+        tips: generatePhotoTips(targetPreset.metrics, locale),
+      };
+    });
   };
 
   const handleChangeTraits = (traits: PersonalityTraits) => {
     setPet((prev) => ({ ...prev, traits }));
+  };
+
+  const handleToggleCrossSpecies = () => {
+    setSelectedBuddyId("");
+    setAllowCrossSpecies((prev) => !prev);
   };
 
   const handleExportPng = () => {
@@ -412,7 +509,7 @@ export default function App() {
 
     const railFee = Number((tier.priceUsd * 0.024 + 0.18).toFixed(2));
     const infra = 0.001;
-    const net = Number(Math.max(0, tier.priceUsd - railFee - infra).toFixed(2));
+    const net = Number(Math.max(0, tier.priceUsd - railFee).toFixed(2));
 
     const entry: SandboxLedgerEntry = {
       id: `${tierId}-${Date.now()}`,
@@ -447,17 +544,36 @@ export default function App() {
     setExtraFundingByBuddy({});
   };
 
+  const scheduleActionSettle = useCallback(
+    (rainyAtStart: boolean, lampAtStart: boolean) => {
+      clearActionSettleTimer();
+      actionSettleTimerRef.current = window.setTimeout(() => {
+        setIsActionSettled(true);
+        setRoomScene(
+          rainyAtStart
+            ? lampAtStart
+              ? "room-rainy-idle"
+              : "room-rainy-lamp-off"
+            : "room-sunny-idle"
+        );
+        actionSettleTimerRef.current = null;
+      }, ACTION_LOOP_SETTLE_MS);
+    },
+    [clearActionSettleTimer]
+  );
+
   const handleRoomInteraction = (
     action: RoomInteractionKey,
     source: "hotspot" | "toolbar" = "toolbar"
   ) => {
+    clearActionSettleTimer();
     setPostcardSaved(false);
+    setIsActionSettled(false);
     setActiveInteraction(action);
     setInteractionCount((c) => c + 1);
 
     if (action === "rainy") {
       if (source === "hotspot") {
-        // Clicking the floor lamp hotspot: Sunny -> Rainy Lamp ON -> Rainy Lamp OFF -> Rainy Lamp ON
         if (!isRainy) {
           setIsRainy(true);
           setLampOn(true);
@@ -468,7 +584,6 @@ export default function App() {
           setRoomScene(nextLampOn ? "room-rainy-idle" : "room-rainy-lamp-off");
         }
       } else {
-        // Toolbar weather toggle cleanly switches Sunny afternoon <-> Rainy evening (lamp on)
         const nextRainy = !isRainy;
         setIsRainy(nextRainy);
         setLampOn(nextRainy);
@@ -477,22 +592,24 @@ export default function App() {
       return;
     }
 
+    // Preserve rainy evening mood & lamp state during treat/play/pat (NEVER teleport back to sunny day!)
     if (action === "treat") {
-      setIsRainy(false);
-      setLampOn(false);
       setRoomScene("room-sunny-treat");
+      scheduleActionSettle(isRainy, lampOn);
       return;
     }
 
     if (action === "pat") {
-      setRoomScene(isRainy ? (lampOn ? "room-rainy-idle" : "room-rainy-lamp-off") : "room-sunny-idle");
+      setRoomScene(
+        isRainy ? (lampOn ? "room-rainy-idle" : "room-rainy-lamp-off") : "room-sunny-pat"
+      );
+      scheduleActionSettle(isRainy, lampOn);
       return;
     }
 
-    // play
-    setIsRainy(false);
-    setLampOn(false);
+    // play (yarn ball)
     setRoomScene("room-sunny-play");
+    scheduleActionSettle(isRainy, lampOn);
   };
 
   const handleToggleLocale = () => {
@@ -595,6 +712,9 @@ export default function App() {
                 onChangePhotoFrameStyle={setPhotoFrameStyle}
                 onRestorePresetPhoto={handleRestorePresetPhoto}
                 onExportPng={handleExportPng}
+                onJumpToLookalikes={() => handleSelectTab("lookalikes")}
+                onJumpToRoom={() => handleSelectTab("room")}
+                onJumpToSupport={() => handleSelectTab("support")}
               />
             )}
 
@@ -603,7 +723,9 @@ export default function App() {
                 matches={matches}
                 selectedBuddyId={activeMatch.buddy.id}
                 extraFundingByBuddy={extraFundingByBuddy}
+                allowCrossSpecies={allowCrossSpecies}
                 locale={locale}
+                onToggleCrossSpecies={handleToggleCrossSpecies}
                 onSelectBuddy={setSelectedBuddyId}
                 onJumpToSupport={() => handleSelectTab("support")}
                 onJumpToRoom={() => handleSelectTab("room")}
@@ -622,21 +744,27 @@ export default function App() {
                 soundEnabled={soundEnabled}
                 activeInteraction={activeInteraction}
                 interactionCount={interactionCount}
+                isActionSettled={isActionSettled}
                 postcardSaved={postcardSaved}
                 onToggleSound={() => setSoundEnabled((prev) => !prev)}
                 onTriggerInteraction={handleRoomInteraction}
                 onPostcardSaved={() => setPostcardSaved(true)}
+                onJumpToSupport={() => handleSelectTab("support")}
               />
             )}
 
             {activeTab === "support" && activeMatch && (
               <SupportSandbox
+                userPet={pet}
                 matchedBuddy={activeMatch.buddy}
+                photoFrameStyle={photoFrameStyle}
                 unlockedTiers={unlockedTiers}
                 ledger={ledger}
                 locale={locale}
                 onUnlockTier={handleUnlockTier}
                 onResetSandbox={handleResetSandbox}
+                onJumpToStudio={() => handleSelectTab("studio")}
+                onJumpToRoom={() => handleSelectTab("room")}
               />
             )}
           </div>
