@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { SUPPORT_TIERS } from "../data/companions";
 import { PET_MEDIA_SLOTS, ROOM_PROP_SLOTS } from "../data/mediaSlots";
 import type {
@@ -47,6 +48,7 @@ export function SupportSandbox({
   onJumpToStudio,
   onJumpToRoom,
 }: SupportSandboxProps) {
+  const previewRef = useRef<HTMLDivElement | null>(null);
   const totalGross = ledger.reduce((acc, row) => acc + row.grossUsd, 0);
   const totalDeducted = ledger.reduce((acc, row) => acc + row.railFeeUsd + row.craftCostUsd, 0);
   const totalNet = ledger.reduce((acc, row) => acc + row.netToShelterUsd, 0);
@@ -111,23 +113,63 @@ export function SupportSandbox({
                 data-tier-btn={tier.id}
                 onClick={() => onUnlockTier(tier.id)}
               >
-                {isUnlocked
-                  ? locale === "zh"
-                    ? "已解锁并实时生效"
-                    : "Unlocked & active below"
-                  : locale === "zh"
-                  ? `解锁 ${tier.priceUsd} 美元装扮 · 守护 ${displayBuddyName}`
-                  : `Unlock $${tier.priceUsd} perk for ${displayBuddyName}`}
+                {isUnlocked ? (
+                  locale === "zh" ? (
+                    "✓ 已解锁并实时生效"
+                  ) : (
+                    "✓ Unlocked & active below"
+                  )
+                ) : locale === "zh" ? (
+                  <>
+                    解锁 {tier.priceUsd} 美元装扮 · 守护{" "}
+                    <span className="nowrap-token">{displayBuddyName}</span>
+                  </>
+                ) : (
+                  <>
+                    Unlock ${tier.priceUsd} perk for{" "}
+                    <span className="nowrap-token">{displayBuddyName}</span>
+                  </>
+                )}
               </button>
             </div>
           );
         })}
       </div>
 
+      {/* Mobile-only instant unlock confirmation banner with quick scroll to live preview */}
+      {ledger.length > 0 && (
+        <div
+          className="support-mobile-unlock-bar"
+          role="status"
+          aria-live="polite"
+          data-testid="support-mobile-unlock-bar"
+        >
+          <p className="support-unlock-summary">
+            {locale === "zh"
+              ? `已实时点亮 ${unlockedTiers.size} 项装扮 · 累计净到账 ${formatAmount(totalNet, locale, 2)}`
+              : `${unlockedTiers.size} perk${unlockedTiers.size > 1 ? "s" : ""} active · ${formatAmount(totalNet, locale, 2)} net to shelter`}
+          </p>
+          <div className="support-unlock-actions">
+            <button
+              type="button"
+              className="btn-secondary compact-btn"
+              onClick={() =>
+                previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+            >
+              {locale === "zh" ? "查看实时预览 ↓" : "See live preview ↓"}
+            </button>
+            <button type="button" className="btn-secondary compact-btn" onClick={onJumpToRoom}>
+              {locale === "zh" ? "去纪念室查看 →" : "Open room →"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Bottom Row: Side-by-Side Live Preview Window + Transparent Shelter Impact Ledger */}
       <div className="support-bottom-grid">
         {/* Left: Real-Time In-Place Mini Preview Window */}
-        <div className="support-live-preview" data-testid="support-live-preview">
+        <div ref={previewRef} className="support-live-preview" data-testid="support-live-preview">
           <div className="support-preview-head">
             <div>
               <h2 className="ledger-title">
@@ -304,7 +346,7 @@ export function SupportSandbox({
             <div>
               <h2 id="ledger-table-heading" className="ledger-title">
                 {locale === "zh"
-                  ? "透明公益账单（免费零开销 + 按需定制净到账）"
+                  ? "透明公益账单（免费零开销 + 按需净到账）"
                   : "Transparent shelter payout & sustainable economics"}
               </h2>
               <p className="ledger-sub">
@@ -365,22 +407,43 @@ export function SupportSandbox({
                     const split = computeTierFeeSplit(tier.priceUsd, tier.craftCostUsd ?? 0);
                     return (
                       <tr key={tier.id}>
-                        <td>{locale === "zh" ? tier.titleZh : tier.titleEn}</td>
-                        <td className="tabular-num">{formatAmount(split.grossUsd, locale, 2)}</td>
-                        <td className="tabular-num ledger-fee-cell">
+                        <td data-label={locale === "zh" ? "数字藏品档位" : "Keepsake tier"}>
+                          {locale === "zh" ? tier.titleZh : tier.titleEn}
+                        </td>
+                        <td
+                          className="tabular-num"
+                          data-label={locale === "zh" ? "心意" : "Gift"}
+                        >
+                          {formatAmount(split.grossUsd, locale, 2)}
+                        </td>
+                        <td
+                          className="tabular-num ledger-fee-cell"
+                          data-label={locale === "zh" ? "通道费" : "Pay fee"}
+                        >
                           -{formatAmount(split.railFeeUsd, locale, 2)}
                         </td>
-                        <td className="tabular-num">
+                        <td
+                          className="tabular-num"
+                          data-label={locale === "zh" ? "按需制作" : "On-demand"}
+                        >
                           {split.craftUsd > 0
                             ? `-${formatAmount(split.craftUsd, locale, 2)}`
                             : locale === "zh"
                             ? "0.00 美元"
                             : "$0.00"}
                         </td>
-                        <td className="tabular-num ledger-positive">
+                        <td
+                          className="tabular-num ledger-positive"
+                          data-label={locale === "zh" ? "救助站净到账" : "Net to shelter"}
+                        >
                           {formatAmount(split.netToShelterUsd, locale, 2)}
                         </td>
-                        <td className="tabular-num ledger-positive">{split.netPct.toFixed(1)}%</td>
+                        <td
+                          className="tabular-num ledger-positive"
+                          data-label={locale === "zh" ? "净占比" : "Share"}
+                        >
+                          {split.netPct.toFixed(1)}%
+                        </td>
                       </tr>
                     );
                   })}
@@ -404,14 +467,34 @@ export function SupportSandbox({
                 <tbody>
                   {ledger.map((row) => (
                     <tr key={row.id}>
-                      <td className="tabular-num">{row.timestamp}</td>
-                      <td>{locale === "zh" ? row.tierLabelZh : row.tierLabelEn}</td>
-                      <td>{locale === "zh" ? row.buddyNameZh : row.buddyNameEn}</td>
-                      <td className="tabular-num">{formatAmount(row.grossUsd, locale, 2)}</td>
-                      <td className="tabular-num ledger-fee-cell">
+                      <td
+                        className="tabular-num"
+                        data-label={locale === "zh" ? "时间" : "Time"}
+                      >
+                        {row.timestamp}
+                      </td>
+                      <td data-label={locale === "zh" ? "数字藏品" : "Keepsake"}>
+                        {locale === "zh" ? row.tierLabelZh : row.tierLabelEn}
+                      </td>
+                      <td data-label={locale === "zh" ? "伙伴" : "Buddy"}>
+                        {locale === "zh" ? row.buddyNameZh : row.buddyNameEn}
+                      </td>
+                      <td
+                        className="tabular-num"
+                        data-label={locale === "zh" ? "心意" : "Gift"}
+                      >
+                        {formatAmount(row.grossUsd, locale, 2)}
+                      </td>
+                      <td
+                        className="tabular-num ledger-fee-cell"
+                        data-label={locale === "zh" ? "通道与制作" : "Fee & craft"}
+                      >
                         -{formatAmount(row.railFeeUsd + row.craftCostUsd, locale, 2)}
                       </td>
-                      <td className="tabular-num ledger-positive">
+                      <td
+                        className="tabular-num ledger-positive"
+                        data-label={locale === "zh" ? "救助站净到账" : "Net to shelter"}
+                      >
                         {formatAmount(row.netToShelterUsd, locale, 2)}
                       </td>
                     </tr>

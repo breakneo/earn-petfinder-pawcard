@@ -13,6 +13,18 @@ interface LookalikeSectionProps {
   onJumpToRoom: () => void;
 }
 
+function getCareProgressTier(pct: number): "low" | "mid" | "high" {
+  if (pct < 35) return "low";
+  if (pct < 80) return "mid";
+  return "high";
+}
+
+function splitParenthetical(text: string): { main: string; paren: string | null } {
+  const match = text.match(/^(.*?)([（(][^）)]+[）)])$/);
+  if (!match) return { main: text, paren: null };
+  return { main: match[1].trimEnd(), paren: match[2] };
+}
+
 export function LookalikeSection({
   matches,
   selectedBuddyId,
@@ -69,18 +81,23 @@ export function LookalikeSection({
             data-testid="cross-species-toggle"
             onClick={onToggleCrossSpecies}
           >
-            <span className="cross-species-dot" aria-hidden="true" />
-            {locale === "zh"
-              ? allowCrossSpecies
-                ? "跨物种找伴：已开启"
-                : "跨物种找伴：关"
-              : allowCrossSpecies
-              ? "Cross-species: On"
-              : "Same species only"}
+            <span className="cross-species-label">
+              <span className="cross-species-dot" aria-hidden="true" />
+              {locale === "zh" ? "跨物种找伴" : "Cross-species matching"}
+            </span>
+            <span className="cross-species-pill" aria-hidden="true">
+              {locale === "zh"
+                ? allowCrossSpecies
+                  ? "已开启"
+                  : "关"
+                : allowCrossSpecies
+                ? "ON"
+                : "OFF"}
+            </span>
           </button>
 
           <div
-            className="segmented-control compact"
+            className="segmented-control compact lookalike-buddy-switcher"
             role="radiogroup"
             aria-label={locale === "zh" ? "最契合的收容所小伙伴" : "Top shelter matches"}
           >
@@ -105,9 +122,13 @@ export function LookalikeSection({
                   className={`segment-item ${isSelected ? "is-active" : ""}`}
                   onClick={() => onSelectBuddy(m.buddy.id)}
                 >
-                  {locale === "zh" ? m.buddy.nameZh : m.buddy.name}
-                  <span className="chip-species-tag">{spTag}</span>
-                  <span className="tabular-num">{Math.round(m.matchScore * 100)}%</span>
+                  <span className="buddy-chip-name">
+                    {locale === "zh" ? m.buddy.nameZh : m.buddy.name}
+                  </span>
+                  <span className="buddy-chip-meta">
+                    <span className="chip-species-tag">{spTag}</span>
+                    <span className="tabular-num">{Math.round(m.matchScore * 100)}%</span>
+                  </span>
                 </button>
               );
             })}
@@ -142,9 +163,23 @@ export function LookalikeSection({
                 {locale === "zh" ? buddy.nameZh : buddy.name}
               </h2>
               <p className="buddy-meta">
-                {locale === "zh"
-                  ? `${buddy.coatNoteZh} · ${buddy.shelterRegionZh}`
-                  : `${buddy.coatNoteEn} · ${buddy.shelterRegion}`}
+                {(() => {
+                  const regionText = locale === "zh" ? buddy.shelterRegionZh : buddy.shelterRegion;
+                  const { main, paren } = splitParenthetical(regionText);
+                  return (
+                    <>
+                      <span>{locale === "zh" ? buddy.coatNoteZh : buddy.coatNoteEn}</span>
+                      {" · "}
+                      <span>{main}</span>
+                      {paren && (
+                        <>
+                          {locale === "en" ? " " : ""}
+                          <span className="nowrap-token">{paren}</span>
+                        </>
+                      )}
+                    </>
+                  );
+                })()}
               </p>
             </div>
             <div className="match-readout">
@@ -184,9 +219,15 @@ export function LookalikeSection({
 
           <div className="lookalike-room-link">
             <button type="button" className="btn-secondary" onClick={onJumpToRoom}>
-              {locale === "zh"
-                ? `去同框纪念室与 ${buddy.nameZh} 合影互动 →`
-                : `Visit ${buddy.name} in the Keepsake Room →`}
+              {locale === "zh" ? (
+                <>
+                  去同框纪念室与 <span className="nowrap-token">{buddy.nameZh}</span> 合影互动 →
+                </>
+              ) : (
+                <>
+                  Visit <span className="nowrap-token">{buddy.name}</span> in Keepsake Room →
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -198,18 +239,27 @@ export function LookalikeSection({
             </h2>
             {computedItems.map((item) => {
               const pct = Math.min(100, Math.round((item.currentUsd / item.goalUsd) * 100));
+              const careTier = getCareProgressTier(pct);
               return (
                 <div key={item.id} className="care-row">
                   <div className="care-row-head">
                     <span>{locale === "zh" ? item.labelZh : item.labelEn}</span>
-                    <span className="tabular-num">
-                      {locale === "zh"
-                        ? `${item.currentUsd.toFixed(0)} / ${item.goalUsd} 美元`
-                        : `$${item.currentUsd.toFixed(0)} / $${item.goalUsd}`}
+                    <span className="care-amount-group tabular-num">
+                      <span>
+                        {locale === "zh"
+                          ? `${item.currentUsd.toFixed(0)} / ${item.goalUsd} 美元`
+                          : `$${item.currentUsd.toFixed(0)} / $${item.goalUsd}`}
+                      </span>
+                      <span className={`care-pct-pill is-care-${careTier}`}>{pct}%</span>
                     </span>
                   </div>
-                  <div className="meter-track">
-                    <div className="meter-fill fill-meadow" style={{ width: `${pct}%` }} />
+                  <div className={`meter-track care-meter-track is-care-${careTier}`}>
+                    <div
+                      className={`meter-fill fill-care-${careTier}`}
+                      data-care-tier={careTier}
+                      data-care-pct={pct}
+                      style={{ width: `${pct}%` }}
+                    />
                   </div>
                 </div>
               );
@@ -218,9 +268,15 @@ export function LookalikeSection({
 
           <div className="lookalike-actions">
             <button type="button" className="btn-primary" onClick={onJumpToSupport}>
-              {locale === "zh"
-                ? `用 2–5 美元数字藏品定向守护 ${buddy.nameZh}`
-                : `Support ${buddy.name} with a $2–$5 keepsake`}
+              {locale === "zh" ? (
+                <>
+                  用 2–5 美元数字藏品定向守护 <span className="nowrap-token">{buddy.nameZh}</span>
+                </>
+              ) : (
+                <>
+                  Support <span className="nowrap-token">{buddy.name}</span> with a $2–$5 keepsake
+                </>
+              )}
             </button>
           </div>
         </div>

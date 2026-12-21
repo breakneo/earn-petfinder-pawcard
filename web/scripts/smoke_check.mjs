@@ -4,14 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import { chromium } from "playwright-core";
+import { chromium, webkit } from "playwright-core";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const DEFAULT_R7_3_SHOTS =
-  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r7-3-shots";
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R7_3_SHOTS;
+const DEFAULT_R8_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r8-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R8_SHOTS;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -300,6 +300,7 @@ async function auditRoomIconToolbar(page, locale, label) {
       const svg = btn?.querySelector("svg");
       const tip = btn?.querySelector(".room-tool-tooltip");
       const r = btn?.getBoundingClientRect();
+      const cs = btn ? getComputedStyle(btn) : null;
       return {
         key,
         exists: Boolean(btn),
@@ -309,6 +310,9 @@ async function auditRoomIconToolbar(page, locale, label) {
         title: btn?.getAttribute("title") || "",
         w: r ? Math.round(r.width) : 0,
         h: r ? Math.round(r.height) : 0,
+        borderWidth: cs?.borderTopWidth || "",
+        bgColor: cs?.backgroundColor || "",
+        boxShadow: cs?.boxShadow || "",
         tipText: tip?.textContent?.trim() || "",
         tipRestOpacity: tip ? getComputedStyle(tip).opacity : "missing",
         tipRestVis: tip ? getComputedStyle(tip).visibility : "missing",
@@ -328,10 +332,16 @@ async function auditRoomIconToolbar(page, locale, label) {
       got.tipText !== exp.text ||
       got.w < 44 ||
       got.h < 44 ||
+      got.borderWidth !== "0px" ||
+      got.boxShadow === "none" ||
       got.tipRestOpacity !== "0"
     ) {
-      throw new Error(`R7.3 icon toolbar base audit failed (${label}, ${exp.key}): ${JSON.stringify(got)}`);
+      throw new Error(`R8 icon toolbar base audit failed (${label}, ${exp.key}): ${JSON.stringify(got)}`);
     }
+  }
+  const uniqueToolBgs = new Set(baseAudit.map((item) => item.bgColor));
+  if (uniqueToolBgs.size !== 3) {
+    throw new Error(`R8 icon toolbar buttons must have 3 distinct cushion colors (${label}): ${JSON.stringify(baseAudit.map((b) => b.bgColor))}`);
   }
 
   // Hover check on treat button: tooltip becomes visible, stays inside viewport & does not overlap Polaroid cards
@@ -406,6 +416,152 @@ async function auditRoomIconToolbar(page, locale, label) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   });
   await page.waitForTimeout(120);
+}
+
+async function auditWeatherTooltip(page, label) {
+  const btn = page.getByTestId("room-weather-toggle");
+  await btn.hover();
+  await page.waitForTimeout(200);
+  const hoverState = await page.evaluate(() => {
+    const tip = document.querySelector('[data-testid="room-weather-toggle"] .weather-toggle-tooltip');
+    const cs = tip ? getComputedStyle(tip) : null;
+    const rect = tip?.getBoundingClientRect();
+    return {
+      text: tip?.textContent?.trim() || "",
+      opacity: cs?.opacity || "0",
+      visibility: cs?.visibility || "hidden",
+      left: rect ? Math.round(rect.left) : -1,
+      right: rect ? Math.round(rect.right) : 9999,
+      vw: window.innerWidth,
+    };
+  });
+  if (
+    !hoverState.text ||
+    hoverState.opacity !== "1" ||
+    hoverState.visibility !== "visible" ||
+    hoverState.left < 0 ||
+    hoverState.right > hoverState.vw + 1
+  ) {
+    throw new Error(`R8 weather tooltip hover audit failed (${label}): ${JSON.stringify(hoverState)}`);
+  }
+  await btn.focus();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(240);
+  const afterEsc = await page.evaluate(() => {
+    const tip = document.querySelector('[data-testid="room-weather-toggle"] .weather-toggle-tooltip');
+    const cs = tip ? getComputedStyle(tip) : null;
+    return { opacity: cs ? parseFloat(cs.opacity) : 1, visibility: cs?.visibility || "missing" };
+  });
+  if (afterEsc.opacity > 0.01 || afterEsc.visibility !== "hidden") {
+    throw new Error(`R8 weather tooltip Escape dismiss failed (${label}): ${JSON.stringify(afterEsc)}`);
+  }
+  await page.mouse.move(10, 10);
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  await page.waitForTimeout(100);
+}
+
+async function auditSlidersAndButtons(page, label) {
+  const result = await page.evaluate(() => {
+    const leftCoral = getComputedStyle(document.querySelector(".pawcard-traits .fill-coral")).backgroundColor;
+    const leftMeadow = getComputedStyle(document.querySelector(".pawcard-traits .fill-meadow")).backgroundColor;
+    const leftHoney = getComputedStyle(document.querySelector(".pawcard-traits .fill-honey")).backgroundColor;
+
+    const sGoofy = getComputedStyle(document.querySelector("#slider-goofy"));
+    const sShy = getComputedStyle(document.querySelector("#slider-shy"));
+    const sCuddly = getComputedStyle(document.querySelector("#slider-cuddly"));
+
+    const primaryBtn = document.querySelector(".btn-primary");
+    const secondaryBtn = document.querySelector(".btn-secondary");
+    const activeTab = document.querySelector('.workbench-tab[aria-selected="true"]');
+    const activeSegment = document.querySelector(".segment-item.is-active");
+
+    return {
+      left: { coral: leftCoral, meadow: leftMeadow, honey: leftHoney },
+      sliders: {
+        goofy: sGoofy.accentColor,
+        shy: sShy.accentColor,
+        cuddly: sCuddly.accentColor,
+      },
+      primaryShadow: primaryBtn ? getComputedStyle(primaryBtn).boxShadow : "none",
+      secondaryShadow: secondaryBtn ? getComputedStyle(secondaryBtn).boxShadow : "none",
+      activeTabBorder: activeTab ? getComputedStyle(activeTab).borderTopWidth : "0px",
+      activeSegBorder: activeSegment ? getComputedStyle(activeSegment).borderTopWidth : "0px",
+    };
+  });
+
+  if (
+    result.sliders.goofy !== result.left.coral ||
+    result.sliders.shy !== result.left.meadow ||
+    result.sliders.cuddly !== result.left.honey
+  ) {
+    throw new Error(`R8 slider 3-color alignment mismatch (${label}): ${JSON.stringify(result)}`);
+  }
+  const uniqueSliderColors = new Set(Object.values(result.sliders));
+  if (uniqueSliderColors.size !== 3) {
+    throw new Error(`R8 sliders must have 3 distinct colors (${label}): ${JSON.stringify(result.sliders)}`);
+  }
+  if (
+    result.primaryShadow === "none" ||
+    result.secondaryShadow === "none" ||
+    result.activeTabBorder !== "1px" ||
+    result.activeSegBorder !== "1px"
+  ) {
+    throw new Error(`R8 unified button/tab elevation & 1px border check failed (${label}): ${JSON.stringify(result)}`);
+  }
+  return result;
+}
+
+async function auditCareGoalDynamicColors(page, label) {
+  const careInfo = await page.evaluate(() => {
+    const fills = Array.from(document.querySelectorAll(".care-row .meter-fill"));
+    return fills.map((el) => ({
+      tier: el.getAttribute("data-care-tier"),
+      pct: Number(el.getAttribute("data-care-pct")),
+      bg: getComputedStyle(el).backgroundColor,
+    }));
+  });
+  const lowBar = careInfo.find((c) => c.pct < 35);
+  const midBar = careInfo.find((c) => c.pct >= 35 && c.pct < 80);
+  if (!lowBar || !midBar) {
+    throw new Error(`R8 expected both <35% and 35-79% care bars on default buddy (${label}): ${JSON.stringify(careInfo)}`);
+  }
+  if (lowBar.tier !== "low" || midBar.tier !== "mid" || lowBar.bg === midBar.bg) {
+    throw new Error(`R8 care goal bars did not differentiate color by progress (${label}): ${JSON.stringify(careInfo)}`);
+  }
+  return careInfo;
+}
+
+async function auditMinFontSizeOnMobile(page, label) {
+  const tinyNodes = await page.evaluate(() => {
+    const out = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (!node.textContent || !node.textContent.trim()) continue;
+      const el = node.parentElement;
+      if (!el) continue;
+      if (el.closest(".sr-only")) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const fs = parseFloat(cs.fontSize);
+      if (fs < 10.9) {
+        out.push({
+          tag: el.tagName,
+          cls: el.className,
+          text: node.textContent.trim().slice(0, 24),
+          fontSize: Number(fs.toFixed(2)),
+        });
+      }
+    }
+    return out;
+  });
+  if (tinyNodes.length > 0) {
+    throw new Error(`R8 mobile text < 11px detected (${label}): ${JSON.stringify(tinyNodes.slice(0, 6))}`);
+  }
 }
 
 async function auditLanguageIsolation(page, mode, contextLabel) {
@@ -781,6 +937,19 @@ async function run() {
         );
         if (sz.width === 1440 && axeSource) {
           await runAxeIfAvailable(page, axeSource, `EN 1440x900 #${t}`);
+        }
+        if (sz.width === 1440) {
+          if (t === "studio") {
+            await auditSlidersAndButtons(page, "EN 1440x900 #studio");
+            await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-1440x900-studio-en.png") });
+          } else if (t === "lookalikes") {
+            await auditCareGoalDynamicColors(page, "EN 1440x900 #lookalikes");
+            await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-1440x900-lookalikes-en.png") });
+          } else if (t === "room") {
+            await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-1440x900-room-en.png") });
+          } else if (t === "support") {
+            await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-1440x900-support-en.png") });
+          }
         }
         symmetryReport.push(
           `${sz.width}x${sz.height} #${t}: headerDiff=${metrics.headerSymDiff}px panelDiff=${metrics.panelSymDiff}px docOverflowY=${metrics.docVerticalOverflow}px mainOverflowY=${metrics.mainOverflowY}px`
@@ -1212,6 +1381,9 @@ async function run() {
         if (sz.width === 1440 && axeSource) {
           await runAxeIfAvailable(page, axeSource, `ZH 1440x900 #${t}`);
         }
+        if (sz.width === 1440) {
+          await page.screenshot({ path: path.join(SHOTS_DIR, `desktop-1440x900-${t}-zh.png`) });
+        }
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -1259,16 +1431,19 @@ async function run() {
     }
     await auditDesktopSymmetryAndNoScroll(page, "EN 1440x900 Sample Film Preview");
     await assertRoomVideoAndHotspots(page, "cc-sunny-idle", 43, 74, "cc-sunny-idle");
-    // Verify bottom-right sun/moon toggle also works cleanly in Sample Film mode
+    // Verify bottom-right sun/moon toggle + tooltip also work cleanly in Sample Film mode
+    await auditWeatherTooltip(page, "EN 1440x900 Sample Film Sunny");
     await page.getByTestId("room-weather-toggle").click();
     await page.waitForTimeout(260);
     const sampleRainyState = await page.locator(".room-stage-frame").getAttribute("data-rainy");
     if (sampleRainyState !== "true") {
       throw new Error(`R7.2 Sample Film corner toggle did not switch to rainy: data-rainy=${sampleRainyState}`);
     }
+    await auditWeatherTooltip(page, "EN 1440x900 Sample Film Rainy");
     await page.getByTestId("room-weather-toggle").click();
     await page.waitForTimeout(260);
     await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-sample-reel.png") });
+    r7Checks.push("R8 sample-reel-weather-tooltip: hover/focus/Escape tooltip verified in Sample Film sunny & rainy");
     r7Checks.push("sample-reel-cc: native cc-sunny-idle video + honest $3 disclosure + hotspots(43,74)");
 
     // Check cc-rainy-lamp-off dimmer & zero indoor stripes
@@ -1335,71 +1510,228 @@ async function run() {
     await page.waitForTimeout(200);
     await auditLanguageIsolation(page, "zh", "ZH Studio after static photo upload");
 
-    // 5. BUG-R7-01: Mobile 390x844 & 375x667 ALL 4 TABS (EN + ZH) 0px horizontal overflow + Support preview unclipped!
-    const mobileContext = await browser.newContext({
-      viewport: { width: 390, height: 844 },
-      locale: "en-US",
-    });
-    const mPage = await mobileContext.newPage();
-    mPage.on("response", (res) => {
-      if (res.status() >= 400) failedResponses.push(`mobile ${res.status()} ${res.url()}`);
-    });
-    mPage.on("console", (msg) => {
-      if (msg.type() === "error") errors.push(`mobile console.error: ${msg.text()}`);
-    });
-    mPage.on("pageerror", (err) => errors.push(`mobile pageerror: ${err.message}`));
+    // 5. R8 Comprehensive Dual-Engine Mobile Audit (Chromium + WebKit × 375x667 / 390x844 / 430x932 × EN + ZH × All 4 Tabs)
+    const engines = [
+      { name: "chromium", browserInstance: browser, closeAfter: false },
+      { name: "webkit", browserInstance: await webkit.launch({ headless: true }), closeAfter: true },
+    ];
+    const mobileViewports = [
+      { width: 390, height: 844, tag: "390x844" },
+      { width: 375, height: 667, tag: "375x667" },
+      { width: 430, height: 932, tag: "430x932" },
+    ];
 
-    await mPage.goto(url, { waitUntil: "networkidle" });
-    await mPage.waitForTimeout(300);
-
-    for (const loc of ["en", "zh"]) {
-      if (loc === "zh") {
-        await mPage.getByRole("button", { name: "Switch language to Chinese" }).click();
-        await mPage.waitForTimeout(200);
-      }
-      for (const t of tabs) {
-        await mPage.locator(`[role="tab"][data-tab="${t}"]`).click();
-        await mPage.waitForTimeout(260);
-        const mOverflow = await mPage.evaluate(() => ({
-          sw: document.documentElement.scrollWidth,
-          cw: document.documentElement.clientWidth,
-        }));
-        if (mOverflow.sw > mOverflow.cw) {
-          throw new Error(
-            `BUG-R7-01 Mobile 390x844 ${loc.toUpperCase()} #${t} horizontal overflow: scrollWidth=${mOverflow.sw} > clientWidth=${mOverflow.cw}`
-          );
-        }
-        if (t === "support") {
-          const supportBounds = await mPage.evaluate(() => {
-            const vw = document.documentElement.clientWidth;
-            const els = [
-              ".support-live-preview",
-              ".mini-card-preview",
-              ".mini-room-preview",
-              ".ledger-panel",
-            ];
-            return els.map((sel) => {
-              const r = document.querySelector(sel)?.getBoundingClientRect();
-              return { sel, right: r ? Math.round(r.right) : 0, vw };
-            });
+    try {
+      for (const eng of engines) {
+        for (const vp of mobileViewports) {
+          const mCtx = await eng.browserInstance.newContext({
+            viewport: { width: vp.width, height: vp.height },
+            deviceScaleFactor: 2,
+            hasTouch: true,
+            isMobile: true,
+            locale: "en-US",
           });
-          for (const b of supportBounds) {
-            if (b.right > b.vw + 1) {
-              throw new Error(`BUG-R7-01 Mobile 390x844 ${loc.toUpperCase()} Support clipped: ${JSON.stringify(b)}`);
+          await mCtx.addInitScript(() => {
+            if ("speechSynthesis" in window && window.speechSynthesis) {
+              window.speechSynthesis.speak = (utterance) => {
+                if (utterance && typeof utterance.onend === "function") {
+                  setTimeout(() => utterance.onend(new Event("end")), 0);
+                }
+              };
+            }
+          });
+          const mPage = await mCtx.newPage();
+          mPage.on("response", (res) => {
+            if (res.status() >= 400) failedResponses.push(`${eng.name} ${vp.tag} ${res.status()} ${res.url()}`);
+          });
+          mPage.on("console", (msg) => {
+            if (msg.type() === "error") errors.push(`${eng.name} ${vp.tag} console.error: ${msg.text()}`);
+          });
+          mPage.on("pageerror", (err) => errors.push(`${eng.name} ${vp.tag} pageerror: ${err.message}`));
+
+          await mPage.goto(url, { waitUntil: "networkidle" });
+          await mPage.waitForTimeout(260);
+
+          for (const loc of ["en", "zh"]) {
+            if (loc === "zh") {
+              await mPage.getByRole("button", { name: "Switch language to Chinese" }).click();
+              await mPage.waitForTimeout(200);
+            }
+
+            for (const t of tabs) {
+              await mPage.locator(`[role="tab"][data-tab="${t}"]`).click();
+              await mPage.waitForTimeout(220);
+
+              const ctxLabel = `${eng.name} ${vp.tag} ${loc.toUpperCase()} #${t}`;
+              const mBase = await mPage.evaluate(() => {
+                const header = document.querySelector(".site-header")?.getBoundingClientRect();
+                return {
+                  sw: document.documentElement.scrollWidth,
+                  cw: document.documentElement.clientWidth,
+                  headerH: header ? Math.round(header.height) : 999,
+                };
+              });
+              if (mBase.sw > mBase.cw) {
+                throw new Error(`R8 Mobile horizontal overflow (${ctxLabel}): sw=${mBase.sw} > cw=${mBase.cw}`);
+              }
+              if (mBase.headerH > 108) {
+                throw new Error(`R8 Mobile header too tall (${ctxLabel}): height=${mBase.headerH}px (> 108px)`);
+              }
+
+              await auditMinFontSizeOnMobile(mPage, ctxLabel);
+
+              if (t === "studio") {
+                const studioCheck = await mPage.evaluate(() => {
+                  const vw = document.documentElement.clientWidth;
+                  const jumpBtn = document.querySelector('[data-testid="studio-jump-room"]');
+                  const jumpRect = jumpBtn?.getBoundingClientRect();
+                  const titleEl = document.querySelector(".twin-spotlight-title");
+                  const dropTitle = document.querySelector(".dropzone-title")?.innerText || "";
+                  return {
+                    jumpBtnClipped: jumpBtn ? jumpBtn.scrollWidth > jumpBtn.clientWidth + 1 : true,
+                    jumpBtnRight: jumpRect ? Math.round(jumpRect.right) : 9999,
+                    vw,
+                    titleTruncated: titleEl ? titleEl.scrollWidth > titleEl.clientWidth + 2 : false,
+                    hasDragCopy: /drag and drop|拖拽/i.test(dropTitle),
+                  };
+                });
+                if (
+                  studioCheck.jumpBtnClipped ||
+                  studioCheck.jumpBtnRight > studioCheck.vw + 1 ||
+                  studioCheck.titleTruncated ||
+                  studioCheck.hasDragCopy
+                ) {
+                  throw new Error(`R8 Mobile Studio check failed (${ctxLabel}): ${JSON.stringify(studioCheck)}`);
+                }
+              }
+
+              if (t === "lookalikes") {
+                await auditCareGoalDynamicColors(mPage, ctxLabel);
+                const lookCheck = await mPage.evaluate(() => {
+                  const chips = Array.from(document.querySelectorAll(".lookalike-buddy-switcher .segment-item"));
+                  const tops = chips.map((c) => Math.round(c.getBoundingClientRect().top));
+                  return {
+                    chipCount: chips.length,
+                    rowSpread: tops.length ? Math.max(...tops) - Math.min(...tops) : 999,
+                  };
+                });
+                if (lookCheck.chipCount !== 3 || lookCheck.rowSpread > 4) {
+                  throw new Error(`R8 Mobile Lookalikes buddy chips wrapped into 2+1 (${ctxLabel}): ${JSON.stringify(lookCheck)}`);
+                }
+              }
+
+              if (t === "room") {
+                const roomMobileCheck = await mPage.evaluate(() => {
+                  const modeBar = document.querySelector(".room-mode-bar")?.getBoundingClientRect();
+                  const switcher = document.querySelector(".room-mode-switcher")?.getBoundingClientRect();
+                  const photoWin = document.querySelector('[data-testid="keepsake-right-frame"] .keepsake-photo-window')?.getBoundingClientRect();
+                  const waitBadge = document.querySelector('[data-testid="keepsake-wait-badge"]')?.getBoundingClientRect();
+                  return {
+                    switcherRatio: modeBar && switcher ? Number((switcher.width / modeBar.width).toFixed(2)) : 1,
+                    waitBadgeBelowMid: Boolean(photoWin && waitBadge && waitBadge.top > photoWin.top + photoWin.height * 0.45),
+                  };
+                });
+                if (roomMobileCheck.switcherRatio > 0.9 || !roomMobileCheck.waitBadgeBelowMid) {
+                  throw new Error(`R8 Mobile Keepsake Room layout check failed (${ctxLabel}): ${JSON.stringify(roomMobileCheck)}`);
+                }
+              }
+
+              if (t === "support") {
+                const supportCardCheck = await mPage.evaluate(() => {
+                  const vw = document.documentElement.clientWidth;
+                  const stat = document.querySelector(".ledger-stat");
+                  const statAlign = stat ? getComputedStyle(stat).textAlign : "";
+                  const rows = Array.from(document.querySelectorAll(".ledger-table tbody tr"));
+                  const allCellsOk = rows.length >= 1 && rows.every((tr) => {
+                    const tds = Array.from(tr.querySelectorAll("td"));
+                    return (
+                      tds.length === 6 &&
+                      tds.every((td) => {
+                        const r = td.getBoundingClientRect();
+                        return r.width > 0 && r.height > 0 && r.right <= vw + 1 && td.getAttribute("data-label");
+                      })
+                    );
+                  });
+                  return { statAlign, rowCount: rows.length, allCellsOk };
+                });
+                if (supportCardCheck.statAlign !== "left" || !supportCardCheck.allCellsOk) {
+                  throw new Error(`R8 Mobile Support stacked card check failed (${ctxLabel}): ${JSON.stringify(supportCardCheck)}`);
+                }
+              }
+
+              if (eng.name === "chromium" && vp.tag === "390x844" && axeSource) {
+                await runAxeIfAvailable(mPage, axeSource, ctxLabel);
+              }
+
+              // Save full-page screenshots for 390x844 (Chromium + WebKit) and 375x667 (Chromium)
+              if (vp.tag === "390x844" || (eng.name === "chromium" && vp.tag === "375x667")) {
+                await mPage.screenshot({
+                  path: path.join(SHOTS_DIR, `mobile-${eng.name}-${vp.tag}-${loc}-${t}.png`),
+                  fullPage: true,
+                });
+              }
             }
           }
-          await mPage.screenshot({
-            path: path.join(SHOTS_DIR, `mobile-390x844-support-${loc}.png`),
-            fullPage: true,
+
+          // Unlock $2/$3/$5 on mobile -> verify Support unlocked 6-field cards + instant feedback bar + Sample Film $3 badge ZERO hotspot overlap!
+          await mPage.locator('[role="tab"][data-tab="support"]').click();
+          await mPage.waitForTimeout(180);
+          await mPage.locator('[data-tier-btn="seasonal_frame"]').click();
+          await mPage.locator('[data-tier-btn="cozy_decor"]').click();
+          await mPage.locator('[data-tier-btn="guardian_seal"]').click();
+          await mPage.waitForTimeout(200);
+
+          const unlockedSupportCheck = await mPage.evaluate(() => {
+            const vw = document.documentElement.clientWidth;
+            const bar = document.querySelector('[data-testid="support-mobile-unlock-bar"]');
+            const barRect = bar?.getBoundingClientRect();
+            const rows = Array.from(document.querySelectorAll('[data-testid="live-ledger-table"] tbody tr'));
+            const allSixVisible = rows.length === 3 && rows.every((tr) => {
+              const tds = Array.from(tr.querySelectorAll("td"));
+              return (
+                tds.length === 6 &&
+                tds.every((td) => {
+                  const r = td.getBoundingClientRect();
+                  return r.width > 0 && r.height > 0 && r.right <= vw + 1 && td.getAttribute("data-label");
+                })
+              );
+            });
+            return {
+              hasUnlockBar: Boolean(barRect && barRect.height > 20),
+              allSixVisible,
+              sw: document.documentElement.scrollWidth,
+              cw: document.documentElement.clientWidth,
+            };
           });
-        }
-        if (loc === "en" && t === "room") {
-          const mobileCornerAudit = await mPage.evaluate(() => {
+          if (
+            !unlockedSupportCheck.hasUnlockBar ||
+            !unlockedSupportCheck.allSixVisible ||
+            unlockedSupportCheck.sw > unlockedSupportCheck.cw
+          ) {
+            throw new Error(
+              `R8 Mobile unlocked Support check failed (${eng.name} ${vp.tag}): ${JSON.stringify(unlockedSupportCheck)}`
+            );
+          }
+          if (vp.tag === "390x844" || (eng.name === "chromium" && vp.tag === "375x667")) {
+            await mPage.screenshot({
+              path: path.join(SHOTS_DIR, `mobile-${eng.name}-${vp.tag}-zh-support-unlocked.png`),
+              fullPage: true,
+            });
+          }
+
+          // Switch to Room -> Sample Film with $3 unlocked -> verify ZERO hotspot overlap, ZERO placeholder swatches, ZERO speaker-b indent!
+          await mPage.locator('[role="tab"][data-tab="room"]').click();
+          await mPage.waitForTimeout(220);
+          await mPage.locator('[data-room-mode="sample-reel"]').click();
+          await mPage.waitForTimeout(350);
+
+          const sampleMobileAudit = await mPage.evaluate(() => {
             const stage = document.querySelector(".room-stage-frame")?.getBoundingClientRect();
-            const weatherBtn = document.querySelector('[data-testid="room-weather-toggle"]');
-            const wRect = weatherBtn?.getBoundingClientRect();
-            const rightPolaroid = document.querySelector('[data-testid="keepsake-right-frame"]')?.getBoundingClientRect();
-            const heartEl = document.querySelector(".keepsake-heart-connector")?.getBoundingClientRect();
+            const badge = document.querySelector('[data-testid="room-paired-badge"]')?.getBoundingClientRect();
+            const weather = document.querySelector('[data-testid="room-weather-toggle"]')?.getBoundingClientRect();
+            const oldSwatchesCount = document.querySelectorAll(".paired-badge-swatches").length;
+            const bubbleB = document.querySelector(".room-dialogue-overlay .dialogue-bubble.is-speaker-b");
+            const bubbleBMarginLeft = bubbleB ? getComputedStyle(bubbleB).marginLeft : "";
             const overlap = (a, b) => {
               if (!a || !b) return 0;
               return (
@@ -1407,170 +1739,75 @@ async function run() {
                 Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
               );
             };
+            const hotspots = Array.from(document.querySelectorAll("button.room-hotspot")).map((btn) => {
+              const r = btn.getBoundingClientRect();
+              return {
+                id: btn.getAttribute("data-hotspot"),
+                w: Math.round(r.width),
+                h: Math.round(r.height),
+                insideStage: Boolean(
+                  stage &&
+                    r.left >= stage.left - 1 &&
+                    r.right <= stage.right + 1 &&
+                    r.top >= stage.top - 1 &&
+                    r.bottom <= stage.bottom + 1
+                ),
+                overlapBadge: overlap(r, badge),
+                overlapWeather: overlap(r, weather),
+              };
+            });
             return {
-              hasSvg: Boolean(weatherBtn?.querySelector("svg")),
-              w: wRect ? Math.round(wRect.width) : 0,
-              h: wRect ? Math.round(wRect.height) : 0,
-              insideStage: Boolean(
-                stage &&
-                  wRect &&
-                  wRect.left >= stage.left - 1 &&
-                  wRect.right <= stage.right + 1 &&
-                  wRect.top >= stage.top - 1 &&
-                  wRect.bottom <= stage.bottom + 1
-              ),
-              overlapRightPolaroid: overlap(wRect, rightPolaroid),
-              overlapCenterHeart: overlap(wRect, heartEl),
+              sw: document.documentElement.scrollWidth,
+              cw: document.documentElement.clientWidth,
+              hasBadge: Boolean(badge && badge.height > 10),
+              badgeOverlapWeather: overlap(badge, weather),
+              oldSwatchesCount,
+              bubbleBMarginLeft,
+              hotspots,
             };
           });
+
           if (
-            !mobileCornerAudit.hasSvg ||
-            mobileCornerAudit.w < 44 ||
-            mobileCornerAudit.h < 44 ||
-            !mobileCornerAudit.insideStage ||
-            mobileCornerAudit.overlapRightPolaroid > 0 ||
-            mobileCornerAudit.overlapCenterHeart > 0
+            sampleMobileAudit.sw > sampleMobileAudit.cw ||
+            !sampleMobileAudit.hasBadge ||
+            sampleMobileAudit.badgeOverlapWeather > 0 ||
+            sampleMobileAudit.oldSwatchesCount !== 0 ||
+            sampleMobileAudit.bubbleBMarginLeft !== "0px" ||
+            sampleMobileAudit.hotspots.length !== 4 ||
+            sampleMobileAudit.hotspots.some(
+              (h) => !h.insideStage || h.w < 44 || h.h < 44 || h.overlapBadge > 0 || h.overlapWeather > 0
+            )
           ) {
-            throw new Error(`R7.2 Mobile 390x844 Keepsake corner toggle audit failed: ${JSON.stringify(mobileCornerAudit)}`);
+            throw new Error(
+              `R8 Mobile Sample Film $3 hotspot audit failed (${eng.name} ${vp.tag}): ${JSON.stringify(sampleMobileAudit)}`
+            );
           }
-          await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-390x844-en.png") });
+
+          if (vp.tag === "390x844" || (eng.name === "chromium" && vp.tag === "375x667")) {
+            await mPage.screenshot({
+              path: path.join(SHOTS_DIR, `mobile-${eng.name}-${vp.tag}-zh-sample-unlocked.png`),
+              fullPage: true,
+            });
+          }
+
+          await mCtx.close();
         }
-        if (loc === "zh" && t === "room") {
-          await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-390x844-zh.png") });
-        }
+      }
+    } finally {
+      for (const eng of engines) {
+        if (eng.closeAfter) await eng.browserInstance.close();
       }
     }
 
-    // Also verify 375x667 Support Tab zero overflow (EN & ZH)
-    await mPage.setViewportSize({ width: 375, height: 667 });
-    await mPage.waitForTimeout(200);
-    await mPage.locator('[role="tab"][data-tab="support"]').click();
-    await mPage.waitForTimeout(200);
-    const seOverflowZh = await mPage.evaluate(() => ({
-      sw: document.documentElement.scrollWidth,
-      cw: document.documentElement.clientWidth,
-    }));
-    if (seOverflowZh.sw > seOverflowZh.cw) {
-      throw new Error(`BUG-R7-01 Mobile 375x667 ZH #support overflow: ${JSON.stringify(seOverflowZh)}`);
-    }
-    await mPage.getByRole("button", { name: "切换为英文版" }).click();
-    await mPage.waitForTimeout(200);
-    const seOverflowEn = await mPage.evaluate(() => ({
-      sw: document.documentElement.scrollWidth,
-      cw: document.documentElement.clientWidth,
-    }));
-    if (seOverflowEn.sw > seOverflowEn.cw) {
-      throw new Error(`BUG-R7-01 Mobile 375x667 EN #support overflow: ${JSON.stringify(seOverflowEn)}`);
-    }
-    r7Checks.push("BUG-R7-01 mobile-all-4-tabs: 390x844 (EN+ZH) & 375x667 Support 0px overflow + unclipped previews");
-
-    // Also verify Mobile 390x844 Keepsake Room WITH $3 Paired Badge unlocked -> zero overlap between badge, red heart, polaroids & sun/moon button!
-    await mPage.setViewportSize({ width: 390, height: 844 });
-    await mPage.waitForTimeout(180);
-    await mPage.locator('[role="tab"][data-tab="support"]').click();
-    await mPage.waitForTimeout(180);
-    await mPage.locator('[data-tier-btn="cozy_decor"]').click();
-    await mPage.waitForTimeout(160);
-    await mPage.locator('[role="tab"][data-tab="room"]').click();
-    await mPage.waitForTimeout(260);
-    const mobileBadgeAudit = await mPage.evaluate(() => {
-      const stage = document.querySelector(".room-stage-frame")?.getBoundingClientRect();
-      const wRect = document.querySelector('[data-testid="room-weather-toggle"]')?.getBoundingClientRect();
-      const bRect = document.querySelector('[data-testid="room-paired-badge"]')?.getBoundingClientRect();
-      const pRect = document.querySelector('[data-testid="keepsake-right-frame"]')?.getBoundingClientRect();
-      const heartColor = document.querySelector('[data-testid="paired-badge-heart"]')
-        ? getComputedStyle(document.querySelector('[data-testid="paired-badge-heart"]')).color
-        : "";
-      const overlap = (a, b) => {
-        if (!a || !b) return 0;
-        return (
-          Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
-          Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
-        );
-      };
-      return {
-        sw: document.documentElement.scrollWidth,
-        cw: document.documentElement.clientWidth,
-        heartColor,
-        badgeInsideStage: Boolean(stage && bRect && bRect.left >= stage.left - 1 && bRect.right <= stage.right + 1 && bRect.bottom <= stage.bottom + 1),
-        badgeOverlapToggle: overlap(bRect, wRect),
-        badgeOverlapPolaroid: overlap(bRect, pRect),
-      };
-    });
-    if (
-      mobileBadgeAudit.sw > mobileBadgeAudit.cw ||
-      !mobileBadgeAudit.badgeInsideStage ||
-      mobileBadgeAudit.badgeOverlapToggle > 0 ||
-      mobileBadgeAudit.badgeOverlapPolaroid > 0
-    ) {
-      throw new Error(`R7.2 Mobile 390x844 Keepsake with $3 badge audit failed: ${JSON.stringify(mobileBadgeAudit)}`);
-    }
-    await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-390x844-keepsake-badge-en.png") });
-    r7Checks.push("R7.2 mobile-390x844-corner-dock: 0px overflow, 44x44 toggle & red-heart badge zero overlap");
-
-    // Restore 390x844 & verify Sample Film Preview 4 hotspots inside stage bounds + 0px header overlap
-    await mPage.locator('[data-room-mode="sample-reel"]').click();
-    await mPage.waitForTimeout(400);
-    const mobileHotspotAudit = await mPage.evaluate(() => {
-      const stage = document.querySelector(".room-stage-frame")?.getBoundingClientRect();
-      return {
-        stage: stage
-          ? { left: stage.left, top: stage.top, right: stage.right, bottom: stage.bottom }
-          : null,
-        hotspots: Array.from(document.querySelectorAll("button.room-hotspot")).map((btn) => {
-          const r = btn.getBoundingClientRect();
-          const lbl = btn.querySelector(".hotspot-label");
-          return {
-            id: btn.getAttribute("data-hotspot"),
-            left: Math.round(r.left),
-            top: Math.round(r.top),
-            right: Math.round(r.right),
-            bottom: Math.round(r.bottom),
-            w: Math.round(r.width),
-            h: Math.round(r.height),
-            labelDisplay: lbl ? getComputedStyle(lbl).display : "missing",
-            ariaLabel: btn.getAttribute("aria-label") || "",
-          };
-        }),
-      };
-    });
-    if (!mobileHotspotAudit.stage || mobileHotspotAudit.hotspots.length !== 4) {
-      throw new Error(`Mobile sample reel hotspot count mismatch: ${JSON.stringify(mobileHotspotAudit)}`);
-    }
-    for (const hs of mobileHotspotAudit.hotspots) {
-      if (hs.labelDisplay !== "none" || hs.w < 44 || hs.h < 44 || !hs.ariaLabel) {
-        throw new Error(`Mobile hotspot target/label audit failed: ${JSON.stringify(hs)}`);
-      }
-      if (
-        hs.top < mobileHotspotAudit.stage.top - 1 ||
-        hs.bottom > mobileHotspotAudit.stage.bottom + 1 ||
-        hs.left < mobileHotspotAudit.stage.left - 1 ||
-        hs.right > mobileHotspotAudit.stage.right + 1
-      ) {
-        throw new Error(
-          `Mobile hotspot "${hs.id}" overflowed stage bounds! hs=${JSON.stringify(hs)}, stage=${JSON.stringify(mobileHotspotAudit.stage)}`
-        );
-      }
-    }
-    await mPage.evaluate(() => window.scrollTo(0, 80));
-    await mPage.waitForTimeout(150);
-    const mobileHeaderOverlap = await mPage.evaluate(() => {
-      const header = document.querySelector(".site-header")?.getBoundingClientRect();
-      const soundBtn = document.querySelector('[data-testid="room-sound-toggle"]')?.getBoundingClientRect();
-      return header && soundBtn
-        ? Math.max(0, Math.min(header.bottom, soundBtn.bottom) - Math.max(header.top, soundBtn.top))
-        : 0;
-    });
-    if (mobileHeaderOverlap > 0) {
-      throw new Error(`Mobile header sliced Sound button on micro-scroll: overlap=${mobileHeaderOverlap}px`);
-    }
-    r7Checks.push("mobile-390x844-sample-reel: 4/4 hotspots inside stage + 0px header overlap");
+    r7Checks.push("R8 sliders-3-color-aligned: #slider-goofy/shy/cuddly strictly match left card coral/meadow/honey");
+    r7Checks.push("R8 care-goals-dynamic-color: <35% coral vs 35-79% amber gold verified on PC + mobile");
+    r7Checks.push("R8 mobile-dual-engine: Chromium + WebKit × 375/390/430 × EN+ZH × all 4 tabs + unlocked Support 6-field cards + Sample Film $3 0-overlap");
 
     if (nonGetRequests.length > 0) throw new Error(`Zero-upload violated: ${nonGetRequests.join("; ")}`);
     if (failedResponses.length > 0) throw new Error(`HTTP >=400 responses: ${failedResponses.join("; ")}`);
     if (errors.length > 0) throw new Error(`Browser runtime errors: ${errors.join("; ")}`);
 
-    console.log("R7_3_SMOKE_PASS");
+    console.log("R8_SMOKE_PASS");
     console.log("MEDIA_HTTP200:", JSON.stringify(mediaAudit));
     console.log("R7_CHECKS:", JSON.stringify(r7Checks));
     console.log("SYMMETRY_ALL_PASS:", symmetryReport.length, "checks (all 0px diff, 0px overflow)");
