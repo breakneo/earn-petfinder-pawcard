@@ -4,6 +4,7 @@ import type {
   RoomHotspotId,
   RoomInteractionKey,
   RoomSceneKey,
+  RoomVoiceKey,
 } from "../types";
 
 /**
@@ -164,8 +165,8 @@ export const R5_ROOM_HOTSPOTS: RoomHotspotSpec[] = [
     zIndex: 20,
     label: { en: "Treat bowl", zh: "食盆喂零食" },
     ariaLabel: {
-      en: "Offer treats at the ceramic bowl",
-      zh: "点击陶瓷食盆投喂小零食",
+      en: "Treat bowl: offer treats to both companions",
+      zh: "食盆喂零食：点击投喂小零食",
     },
     hint: { en: "Tap to serve treats", zh: "点击撒下小零食" },
   },
@@ -179,8 +180,8 @@ export const R5_ROOM_HOTSPOTS: RoomHotspotSpec[] = [
     zIndex: 10,
     label: { en: "Play together", zh: "毛孩互动区" },
     ariaLabel: {
-      en: "Play together with both companions on the rug",
-      zh: "点击毛孩互动区一起逗玩",
+      en: "Play together: start a playful chase on the rug",
+      zh: "毛孩互动区：点击一起逗玩追逐",
     },
     hint: { en: "Tap to play chase", zh: "点击和双毛孩逗玩" },
   },
@@ -194,8 +195,8 @@ export const R5_ROOM_HOTSPOTS: RoomHotspotSpec[] = [
     zIndex: 10,
     label: { en: "Velvet cushion", zh: "抱枕午睡区" },
     ariaLabel: {
-      en: "Gentle pat on the velvet cushion for cozy purrs",
-      zh: "点击天鹅绒抱枕轻抚听呼噜",
+      en: "Velvet cushion: give gentle chin scratches for purrs",
+      zh: "抱枕午睡区：点击轻抚听呼噜",
     },
     hint: { en: "Tap for gentle purrs", zh: "点击轻抚听呼噜" },
   },
@@ -209,8 +210,8 @@ export const R5_ROOM_HOTSPOTS: RoomHotspotSpec[] = [
     zIndex: 10,
     label: { en: "Floor lamp", zh: "落地暖灯" },
     ariaLabel: {
-      en: "Switch the floor lamp on or off in rainy evening mode",
-      zh: "点击落地暖灯开关雨夜暖光",
+      en: "Floor lamp: switch to rainy evening with warm light",
+      zh: "落地暖灯：切换雨夜并开启暖光",
     },
     hint: { en: "Toggle warm floor lamp", zh: "开关落地暖灯" },
   },
@@ -228,19 +229,27 @@ export const R5_SFX_SLOTS: Record<SfxClipId, string> = {
 /** Pre-generated dual-voice dialogue audio packs (local edge-tts, zero cloud runtime billing). */
 export const R5_VOICE_SLOTS: Record<
   Locale,
-  Record<RoomInteractionKey, { a: string; b: string }>
+  Record<RoomVoiceKey, { a: string; b: string }>
 > = {
   zh: {
     treat: { a: "/media/voice/zh/treat-a.mp3", b: "/media/voice/zh/treat-b.mp3" },
     pat: { a: "/media/voice/zh/pat-a.mp3", b: "/media/voice/zh/pat-b.mp3" },
     play: { a: "/media/voice/zh/play-a.mp3", b: "/media/voice/zh/play-b.mp3" },
     rainy: { a: "/media/voice/zh/rainy-a.mp3", b: "/media/voice/zh/rainy-b.mp3" },
+    "rainy-off": {
+      a: "/media/voice/zh/rainy-off-a.mp3",
+      b: "/media/voice/zh/rainy-off-b.mp3",
+    },
   },
   en: {
     treat: { a: "/media/voice/en/treat-a.mp3", b: "/media/voice/en/treat-b.mp3" },
     pat: { a: "/media/voice/en/pat-a.mp3", b: "/media/voice/en/pat-b.mp3" },
     play: { a: "/media/voice/en/play-a.mp3", b: "/media/voice/en/play-b.mp3" },
     rainy: { a: "/media/voice/en/rainy-a.mp3", b: "/media/voice/en/rainy-b.mp3" },
+    "rainy-off": {
+      a: "/media/voice/en/rainy-off-a.mp3",
+      b: "/media/voice/en/rainy-off-b.mp3",
+    },
   },
 };
 

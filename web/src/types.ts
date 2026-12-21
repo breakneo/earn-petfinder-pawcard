@@ -17,6 +17,8 @@ export type PetMediaType = "image" | "video" | "gif";
 
 export type RoomInteractionKey = "treat" | "pat" | "play" | "rainy";
 
+export type RoomVoiceKey = RoomInteractionKey | "rainy-off";
+
 export type RoomHotspotId = "bowl" | "cushion" | "lamp" | "pets";
 
 export interface BilingualText {

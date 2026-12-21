@@ -1662,6 +1662,40 @@ body {
   }
 }
 
+@media (max-width: 640px) {
+  .hotspot-label {
+    display: none;
+  }
+
+  .hotspot-lamp {
+    align-items: center;
+    padding-inline-end: 0;
+  }
+
+  .hotspot-lamp .hotspot-beacon {
+    margin-inline-end: 0;
+  }
+
+  .hotspot-beacon {
+    width: 11px;
+    height: 11px;
+    border-width: 2px;
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.42), 0 2px 6px rgba(24, 42, 34, 0.28);
+    animation: beacon-breathe 2.6s ease-in-out infinite;
+  }
+}
+
+@keyframes beacon-breathe {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.44), 0 2px 6px rgba(24, 42, 34, 0.25);
+  }
+  50% {
+    transform: scale(1.16);
+    box-shadow: 0 0 0 7px rgba(255, 248, 232, 0.22), 0 2px 8px rgba(24, 42, 34, 0.25);
+  }
+}
+
 @media (max-width: 560px) {
   .control-row-split {
     grid-template-columns: 1fr;
@@ -1689,6 +1723,7 @@ body {
   .pet-avatar-svg.is-living .pet-tail,
   .pawcard-user-photo.is-ken-burns,
   .photo-shimmer-glaze,
+  .hotspot-beacon,
   .fx-particle,
   .pat-breath-halo,
   .play-feather-arc {

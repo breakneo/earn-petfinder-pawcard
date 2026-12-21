@@ -9,9 +9,9 @@ import { chromium } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const DEFAULT_R5_1_SHOTS =
-  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r5-1-shots";
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R5_1_SHOTS;
+const DEFAULT_R5_2_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r5-2-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R5_2_SHOTS;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -354,11 +354,11 @@ async function auditAllR5MediaHttp200(baseUrl) {
     "/media/sfx/dog-pant-happy.mp3",
     "/media/sfx/toy-chime.mp3",
   ];
-  const voice16 = [];
+  const voice20 = [];
   for (const loc of ["zh", "en"]) {
-    for (const sc of ["treat", "pat", "play", "rainy"]) {
+    for (const sc of ["treat", "pat", "play", "rainy", "rainy-off"]) {
       for (const sp of ["a", "b"]) {
-        voice16.push(`/media/voice/${loc}/${sc}-${sp}.mp3`);
+        voice20.push(`/media/voice/${loc}/${sc}-${sp}.mp3`);
       }
     }
   }
@@ -374,7 +374,7 @@ async function auditAllR5MediaHttp200(baseUrl) {
     trinityBytes += buf.byteLength;
   }
 
-  for (const rel of voice16) {
+  for (const rel of voice20) {
     const res = await fetch(`${baseUrl}${rel}`);
     if (res.status !== 200) throw new Error(`Voice MP3 failed HTTP 200: ${rel} -> ${res.status}`);
     const buf = await res.arrayBuffer();
@@ -385,7 +385,7 @@ async function auditAllR5MediaHttp200(baseUrl) {
   return {
     trinityCount: trinity18.length,
     trinityBytes,
-    voiceCount: voice16.length,
+    voiceCount: voice20.length,
     voiceBytes,
   };
 }
@@ -544,8 +544,13 @@ async function run() {
       throw new Error(`Living Room structural/z-index audit failed: ${JSON.stringify(stageMeta)}`);
     }
 
-    // Capture initial sunny-idle
-    await page.screenshot({ path: path.join(SHOTS_DIR, "sunny-idle.png") });
+    // Capture initial sunny-idle and verify BUG-03: idle dialogue is NOT feeding copy
+    const idleBubbleText = await page.getByTestId("room-dialogue-bubbles").innerText();
+    const idleSceneKey = await page.getByTestId("room-dialogue-bubbles").getAttribute("data-dialogue-scene");
+    if (idleSceneKey !== "idle" || /yummy treats|first bite/i.test(idleBubbleText)) {
+      throw new Error(`BUG-03 regression on idle dialogue: key=${idleSceneKey}, text=${idleBubbleText}`);
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "1440-room-idle-en.png") });
 
     // Verify sound defaults muted, then enable
     const soundBtn = page.getByTestId("room-sound-toggle");
@@ -599,11 +604,21 @@ async function run() {
     const lampOffImgLoaded = await page
       .locator('img.room-backdrop-media[src="/media/rooms/room-rainy-lamp-off.webp"]')
       .evaluate((img) => img.complete && img.naturalWidth > 0);
-    if (scene !== "room-rainy-lamp-off" || lampOnAttr !== "false" || !lampOffImgLoaded) {
-      throw new Error(`Lamp click #2 failed: scene=${scene}, lampOn=${lampOnAttr}, loaded=${lampOffImgLoaded}`);
+    const lampOffBubbleText = await page.getByTestId("room-dialogue-bubbles").innerText();
+    const lampOffBubbleKey = await page.getByTestId("room-dialogue-bubbles").getAttribute("data-dialogue-scene");
+    if (
+      scene !== "room-rainy-lamp-off" ||
+      lampOnAttr !== "false" ||
+      !lampOffImgLoaded ||
+      lampOffBubbleKey !== "rainy-off" ||
+      /glowing now/i.test(lampOffBubbleText)
+    ) {
+      throw new Error(
+        `Lamp click #2 failed: scene=${scene}, lampOn=${lampOnAttr}, loaded=${lampOffImgLoaded}, bubbleKey=${lampOffBubbleKey}, bubble=${lampOffBubbleText}`
+      );
     }
-    hotspotReport.push(`lamp(click2): scene=${scene} lampOn=${lampOnAttr} imgLoaded=${lampOffImgLoaded}`);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "rainy-lamp-off.png") });
+    hotspotReport.push(`lamp(click2): scene=${scene} lampOn=${lampOnAttr} imgLoaded=${lampOffImgLoaded} bubbleKey=${lampOffBubbleKey}`);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "1440-room-rainy-lamp-off-en.png") });
 
     // Hotspot 4: lamp click #3 -> back to room-rainy-idle (lampOn=true)
     await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
@@ -664,7 +679,26 @@ async function run() {
     if (mobileOverflow) throw new Error("Mobile 390x844 horizontal overflow detected!");
     await mPage.locator('[role="tab"][data-tab="room"]').click();
     await mPage.waitForTimeout(450);
-    await mPage.screenshot({ path: path.join(SHOTS_DIR, "390x844.png") });
+    // Verify BUG-02: mobile 390x844 hides large dark pills (.hotspot-label display:none) while keeping >=44x44 touch targets
+    const mobileHotspotAudit = await mPage.evaluate(() =>
+      Array.from(document.querySelectorAll("button.room-hotspot")).map((btn) => {
+        const r = btn.getBoundingClientRect();
+        const lbl = btn.querySelector(".hotspot-label");
+        return {
+          id: btn.getAttribute("data-hotspot"),
+          w: Math.round(r.width),
+          h: Math.round(r.height),
+          labelDisplay: lbl ? getComputedStyle(lbl).display : "missing",
+          ariaLabel: btn.getAttribute("aria-label") || "",
+        };
+      })
+    );
+    for (const hs of mobileHotspotAudit) {
+      if (hs.labelDisplay !== "none" || hs.w < 44 || hs.h < 44 || !hs.ariaLabel) {
+        throw new Error(`BUG-02 mobile hotspot audit failed: ${JSON.stringify(hs)}`);
+      }
+    }
+    await mPage.screenshot({ path: path.join(SHOTS_DIR, "390x844-room-en.png") });
 
     if (nonGetRequests.length > 0) throw new Error(`Zero-upload violated: ${nonGetRequests.join("; ")}`);
     if (failedResponses.length > 0) throw new Error(`HTTP >=400 responses: ${failedResponses.join("; ")}`);

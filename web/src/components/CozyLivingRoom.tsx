@@ -5,12 +5,18 @@ import {
   R5_ROOM_HOTSPOTS,
   resolveRoomSceneMedia,
 } from "../data/mediaSlots";
-import { PET_DIALOGUES, petAudio } from "../lib/petAudio";
+import {
+  IDLE_DIALOGUE,
+  PET_DIALOGUES,
+  SUNNY_RETURN_DIALOGUE,
+  petAudio,
+} from "../lib/petAudio";
 import type {
   Locale,
   PetProfile,
   RoomInteractionKey,
   RoomSceneKey,
+  RoomVoiceKey,
   ShelterBuddy,
   TierId,
 } from "../types";
@@ -92,7 +98,20 @@ export function CozyLivingRoom({
   const displayUserName = locale === "zh" ? userPetNameZh : userPetNameEn;
   const displayBuddyName = locale === "zh" ? matchedBuddy.nameZh : matchedBuddy.name;
 
-  const dialogue = PET_DIALOGUES[activeInteraction];
+  const dialogueStateKey = (() => {
+    if (interactionCount === 0) return "idle";
+    if (activeInteraction === "rainy") {
+      if (!isRainy) return "sunny-return";
+      return lampOn ? "rainy" : "rainy-off";
+    }
+    return activeInteraction;
+  })();
+
+  const dialogue = (() => {
+    if (dialogueStateKey === "idle") return IDLE_DIALOGUE;
+    if (dialogueStateKey === "sunny-return") return SUNNY_RETURN_DIALOGUE;
+    return PET_DIALOGUES[dialogueStateKey];
+  })();
 
   const momentCaption = (() => {
     if (postcardSaved) {
@@ -135,12 +154,29 @@ export function CozyLivingRoom({
   })();
 
   const handleAction = (action: RoomInteractionKey, source: "hotspot" | "toolbar" = "toolbar") => {
+    // Predict next voice clip key accurately for rainy lamp ON/OFF and sunny return
+    let voiceKey: RoomVoiceKey | null = action;
+    if (action === "rainy") {
+      if (source === "hotspot") {
+        // Sunny -> Rainy Lamp ON ("rainy"); Rainy Lamp ON -> Lamp OFF ("rainy-off"); Rainy Lamp OFF -> Lamp ON ("rainy")
+        voiceKey = isRainy && lampOn ? "rainy-off" : "rainy";
+      } else {
+        // Toolbar: Sunny -> Rainy ("rainy"); Rainy -> Sunny (no rainy voice, quiet visual chime/dialogue)
+        voiceKey = isRainy ? null : "rainy";
+      }
+    }
+
     onTriggerInteraction(action, source);
-    void petAudio.playInteraction(action, locale, {
-      soundEnabled,
-      speciesA: userPet.species,
-      onSpeakerChange: setActiveSpeaker,
-    });
+    if (voiceKey) {
+      void petAudio.playInteraction(voiceKey, locale, {
+        soundEnabled,
+        speciesA: userPet.species,
+        onSpeakerChange: setActiveSpeaker,
+      });
+    } else {
+      petAudio.stopAll();
+      setActiveSpeaker(null);
+    }
   };
 
   const handleToggleSoundClick = () => {
@@ -393,15 +429,26 @@ export function CozyLivingRoom({
               const isLamp = spot.id === "lamp";
               const isActive =
                 (isLamp && lampOn) || (!isLamp && interactionCount > 0 && activeInteraction === spot.action);
-              const lampLabel = isLamp && isRainy
-                ? lampOn
-                  ? locale === "zh"
-                    ? "关落地灯"
-                    : "Lamp off"
-                  : locale === "zh"
-                  ? "开落地灯"
-                  : "Lamp on"
-                : spot.label[locale];
+              const visibleLabel =
+                isLamp && isRainy
+                  ? lampOn
+                    ? locale === "zh"
+                      ? "关落地灯"
+                      : "Lamp off"
+                    : locale === "zh"
+                    ? "开落地灯"
+                    : "Lamp on"
+                  : spot.label[locale];
+              const accessibleLabel =
+                isLamp && isRainy
+                  ? lampOn
+                    ? locale === "zh"
+                      ? "关落地灯：关闭雨夜落地暖灯"
+                      : "Lamp off: switch off the rainy evening floor lamp"
+                    : locale === "zh"
+                    ? "开落地灯：重新点亮雨夜落地暖灯"
+                    : "Lamp on: switch on the rainy evening floor lamp"
+                  : spot.ariaLabel[locale];
               return (
                 <button
                   key={spot.id}
@@ -414,14 +461,14 @@ export function CozyLivingRoom({
                     height: `${spot.heightPct}%`,
                     zIndex: spot.zIndex,
                   }}
-                  aria-label={spot.ariaLabel[locale]}
+                  aria-label={accessibleLabel}
                   aria-pressed={isLamp ? lampOn : undefined}
                   data-hotspot={spot.id}
                   data-action={spot.action}
                   onClick={() => handleAction(spot.action, "hotspot")}
                 >
                   <span className="hotspot-beacon" aria-hidden="true" />
-                  <span className="hotspot-label">{lampLabel}</span>
+                  <span className="hotspot-label">{visibleLabel}</span>
                 </button>
               );
             })}
@@ -432,7 +479,7 @@ export function CozyLivingRoom({
         <div
           className="room-dialogue-overlay"
           aria-live="polite"
-          data-dialogue-scene={activeInteraction}
+          data-dialogue-scene={dialogueStateKey}
           data-testid="room-dialogue-bubbles"
         >
           <div className={`dialogue-bubble is-speaker-a ${activeSpeaker === "a" ? "is-speaking" : ""}`}>

@@ -1,11 +1,11 @@
 import { R5_SFX_READY, R5_SFX_SLOTS, R5_VOICE_SLOTS, type SfxClipId } from "../data/mediaSlots";
-import type { BilingualText, Locale, RoomInteractionKey, Species } from "../types";
+import type { BilingualText, Locale, RoomVoiceKey, Species } from "../types";
 
-function selectSfxClip(scene: RoomInteractionKey, species: Species): SfxClipId {
+function selectSfxClip(scene: RoomVoiceKey, species: Species): SfxClipId {
   if (scene === "treat") {
     return species === "dog" ? "dog-pant-happy" : "cat-meow-happy";
   }
-  if (scene === "pat") {
+  if (scene === "pat" || scene === "rainy-off") {
     return "cat-purr";
   }
   if (scene === "play") {
@@ -24,7 +24,31 @@ export interface DialoguePair {
  * Verbatim bilingual scripts matching the pre-generated local edge-tts MP3 packs
  * under `web/public/media/voice/{zh,en}/`.
  */
-export const PET_DIALOGUES: Record<RoomInteractionKey, DialoguePair> = {
+export const IDLE_DIALOGUE: DialoguePair = {
+  a: {
+    en: "The afternoon sun feels so warm on this rug.",
+    zh: "午后的阳光照在地毯上暖洋洋的，真舒服呀。",
+  },
+  b: {
+    en: "Tap the bowl, cushion, or floor lamp whenever you want to hang out.",
+    zh: "随时点点食盆、抱枕或落地灯，我们来陪你玩一会儿吧。",
+  },
+  sfxLabel: { en: "Peaceful afternoon ambience", zh: "宁静午后时光" },
+};
+
+export const SUNNY_RETURN_DIALOGUE: DialoguePair = {
+  a: {
+    en: "The rain cleared up, and the afternoon sun is back!",
+    zh: "雨停啦，午后阳光又洒进客厅来喽！",
+  },
+  b: {
+    en: "Let's stretch out on the sunny rug again!",
+    zh: "太好了，我们再去地毯上晒晒太阳吧！",
+  },
+  sfxLabel: { en: "Sunny chime", zh: "晴朗轻响" },
+};
+
+export const PET_DIALOGUES: Record<RoomVoiceKey, DialoguePair> = {
   treat: {
     a: {
       en: "Ooh, yummy treats! Can I have the first bite?",
@@ -68,6 +92,17 @@ export const PET_DIALOGUES: Record<RoomInteractionKey, DialoguePair> = {
       zh: "暖灯亮起来啦，别怕，我一直陪着你。",
     },
     sfxLabel: { en: "Warm lamp click & rain chime", zh: "暖灯轻响与雨滴声" },
+  },
+  "rainy-off": {
+    a: {
+      en: "Lights out now, and the rain outside sounds so peaceful.",
+      zh: "灯关上啦，窗外的雨声听起来好安静。",
+    },
+    b: {
+      en: "Goodnight. Let's listen to the rain and drift off to sleep.",
+      zh: "晚安呀，窝在一起听着雨声慢慢睡吧。",
+    },
+    sfxLabel: { en: "Quiet twilight purr", zh: "静谧雨夜呼噜声" },
   },
 };
 
@@ -164,7 +199,7 @@ class PetAudioEngine {
    * assets are not yet present (guarantees zero 404 network errors).
    */
   private playSynthSfx(
-    scene: RoomInteractionKey,
+    scene: RoomVoiceKey,
     species: Species,
     token: number
   ): Promise<boolean> {
@@ -320,7 +355,7 @@ class PetAudioEngine {
    * 3. If `soundEnabled` is false (default): keeps silent and paces bubble highlights cleanly A -> B.
    */
   public async playInteraction(
-    scene: RoomInteractionKey,
+    scene: RoomVoiceKey,
     locale: Locale,
     options: PlayInteractionOptions
   ): Promise<void> {
