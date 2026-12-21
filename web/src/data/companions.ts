@@ -368,6 +368,7 @@ export const SUPPORT_TIERS: SupportTier[] = [
   {
     id: "seasonal_frame",
     priceUsd: 2,
+    craftCostUsd: 0,
     titleEn: "Seasonal Blossom Frame",
     titleZh: "季节限定动态卡框",
     perkEn: "Unlocks sunlit gold double-border & drifting petals on your PawCard and PNG export.",
@@ -376,17 +377,22 @@ export const SUPPORT_TIERS: SupportTier[] = [
   {
     id: "cozy_decor",
     priceUsd: 3,
-    titleEn: "Golden Sunbeam Room Pack",
-    titleZh: "暖阳氛围与双宠记忆包",
-    perkEn: "Adds warm sunlit ambiance and a paired keepsake badge inside the Mini Cozy Living Room.",
-    perkZh: "立即在迷你云客厅点亮暖阳氛围光影，并铭刻你与同款小伙伴的专属双宠印记。",
+    craftCostUsd: 0.25,
+    titleEn: "Guardian Pack & Custom 4s Film",
+    titleZh: "双宠守护与专属合拍包",
+    perkEn:
+      "Lights up warm sunbeams & a paired keepsake badge in your Keepsake Room, plus commissions a custom 4s dual-pet film from your actual photos.",
+    perkZh:
+      "在同框纪念室点亮暖阳与专属双宠印记，并按你的真实照片按需定制专属 4 秒双宠合拍短片。",
   },
   {
     id: "guardian_seal",
     priceUsd: 5,
+    craftCostUsd: 0,
     titleEn: "30-Day Guardian Stamp Set",
     titleZh: "30天守护印章套组",
-    perkEn: "Embosses a Guardian Wax Seal on your PawCard and illuminates a golden halo on the room floor lamp.",
-    perkZh: "在藏卡盖上专属守护火漆印章，并点亮云客厅落地暖灯的金色守护光晕。",
+    perkEn:
+      "Embosses a Guardian Wax Seal on your PawCard and illuminates a golden halo in your Keepsake Room.",
+    perkZh: "在藏卡盖上专属守护火漆印章，并点亮同框纪念室落地暖灯的金色守护光晕。",
   },
 ];

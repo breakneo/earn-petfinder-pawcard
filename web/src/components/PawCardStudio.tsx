@@ -103,7 +103,7 @@ export function PawCardStudio({
             →
           </span>
           <button type="button" className="journey-step is-link" onClick={onJumpToRoom}>
-            {locale === "zh" ? "3. 云客厅" : "3. Cozy Room"}
+            {locale === "zh" ? "3. 同框纪念室" : "3. Keepsake Room"}
           </button>
           <span className="journey-arrow" aria-hidden="true">
             →
@@ -185,7 +185,7 @@ export function PawCardStudio({
                 data-testid="studio-jump-room"
                 onClick={onJumpToRoom}
               >
-                {locale === "zh" ? "进入迷你云客厅 →" : "Enter Cozy Room →"}
+                {locale === "zh" ? "进入同框纪念室 →" : "Open Keepsake Room →"}
               </button>
             </div>
           </div>

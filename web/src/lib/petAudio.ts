@@ -5,7 +5,7 @@ import {
   resolveVoicePairUrls,
   type SfxClipId,
 } from "../data/mediaSlots";
-import type { BilingualText, Locale, RoomVoiceKey, Species, SpeciesPair } from "../types";
+import type { BilingualText, Locale, RoomViewMode, RoomVoiceKey, Species, SpeciesPair } from "../types";
 
 export function selectSfxClip(scene: RoomVoiceKey, pair: SpeciesPair, speciesA: Species): SfxClipId {
   if (pair === "dog-dog") {
@@ -291,15 +291,55 @@ export const PET_DIALOGUES_BY_PAIR: Record<SpeciesPair, Record<RoomVoiceKey, Dia
   },
 };
 
+const KEEPSAKE_IDLE_BY_PAIR: Record<SpeciesPair, DialoguePair> = {
+  "cat-cat": {
+    a: {
+      en: "So cozy sharing this sunlit keepsake frame with my shelter twin.",
+      zh: "和你并排定格在暖阳相框里，心里一下子暖呼呼的。",
+    },
+    b: {
+      en: "Share our keepsake postcard so more people can spot me waiting for home.",
+      zh: "把我们的寻亲明信片发给朋友吧，让正在等家的我被更多人看见。",
+    },
+    sfxLabel: { en: "Peaceful keepsake moment", zh: "温暖同框时刻" },
+  },
+  "dog-dog": {
+    a: {
+      en: "Best twin portrait ever—we look ready for a sunny walk together!",
+      zh: "这张双汪同框合影太棒啦，好想和你一起去晒太阳散步！",
+    },
+    b: {
+      en: "Send our keepsake postcard out so my future family can find me soon.",
+      zh: "导出我们的寻亲明信片分享出去吧，帮我早点遇见未来的家人！",
+    },
+    sfxLabel: { en: "Sunny twin portrait", zh: "暖心双汪合影" },
+  },
+  "cat-dog": {
+    // a = Cat, b = Dog (swapped dynamically if userPet is Dog)
+    a: {
+      en: "Warm light and a kind new friend right beside me in our keepsake frame.",
+      zh: "暖洋洋的光影里，很高兴在同框相框里遇见温柔的新朋友。",
+    },
+    b: {
+      en: "Share our paired postcard to help waiting shelter companions find loving homes!",
+      zh: "把我们的同框明信片分享出去，让更多等待中的伙伴找到温暖的家吧！",
+    },
+    sfxLabel: { en: "Warm paired keepsake", zh: "温暖双宠同框" },
+  },
+};
+
 export function getRoomDialogue(
   stateKey: "idle" | "sunny-return" | RoomVoiceKey,
   speciesA: Species,
-  speciesB: Species
+  speciesB: Species,
+  viewMode: RoomViewMode = "sample-reel"
 ): DialoguePair {
   const pair = resolveSpeciesPair(speciesA, speciesB);
   const raw =
     stateKey === "idle"
-      ? IDLE_BY_PAIR[pair]
+      ? viewMode === "keepsake"
+        ? KEEPSAKE_IDLE_BY_PAIR[pair]
+        : IDLE_BY_PAIR[pair]
       : stateKey === "sunny-return"
       ? SUNNY_RETURN_BY_PAIR[pair]
       : PET_DIALOGUES_BY_PAIR[pair][stateKey];

@@ -1,5 +1,5 @@
 import { SUPPORT_TIERS } from "../data/companions";
-import { PET_MEDIA_SLOTS, ROOM_PROP_SLOTS, resolveRoomSceneMedia, resolveSpeciesPair } from "../data/mediaSlots";
+import { PET_MEDIA_SLOTS, ROOM_PROP_SLOTS } from "../data/mediaSlots";
 import type {
   Locale,
   PetProfile,
@@ -27,11 +27,12 @@ function formatAmount(amount: number, locale: Locale, decimals = 2): string {
   return locale === "zh" ? `${fixed} 美元` : `$${fixed}`;
 }
 
-export function computeTierFeeSplit(grossUsd: number) {
+export function computeTierFeeSplit(grossUsd: number, craftCostUsd = 0) {
   const railFeeUsd = Number((grossUsd * 0.024 + 0.18).toFixed(2));
-  const netToShelterUsd = Number(Math.max(0, grossUsd - railFeeUsd).toFixed(2));
+  const craftUsd = Number(craftCostUsd.toFixed(2));
+  const netToShelterUsd = Number(Math.max(0, grossUsd - railFeeUsd - craftUsd).toFixed(2));
   const netPct = Math.round((netToShelterUsd / grossUsd) * 1000) / 10;
-  return { grossUsd, railFeeUsd, netToShelterUsd, netPct };
+  return { grossUsd, railFeeUsd, craftUsd, netToShelterUsd, netPct };
 }
 
 export function SupportSandbox({
@@ -47,20 +48,19 @@ export function SupportSandbox({
   onJumpToRoom,
 }: SupportSandboxProps) {
   const totalGross = ledger.reduce((acc, row) => acc + row.grossUsd, 0);
-  const totalFee = ledger.reduce((acc, row) => acc + row.railFeeUsd, 0);
+  const totalDeducted = ledger.reduce((acc, row) => acc + row.railFeeUsd + row.craftCostUsd, 0);
   const totalNet = ledger.reduce((acc, row) => acc + row.netToShelterUsd, 0);
-  const netRatioPct = totalGross > 0 ? ((totalNet / totalGross) * 100).toFixed(1) : "91.8";
+  const netRatioPct = totalGross > 0 ? ((totalNet / totalGross) * 100).toFixed(1) : "89.7";
 
   const hasSeasonal = unlockedTiers.has("seasonal_frame");
   const hasDecor = unlockedTiers.has("cozy_decor");
   const hasGuardian = unlockedTiers.has("guardian_seal");
 
-  const displayUserName = userPet.name || (locale === "zh" ? "麻薯" : "Mochi");
+  const displayUserName = userPet.name || (locale === "zh" ? "我的毛孩" : "My Companion");
   const displayBuddyName = locale === "zh" ? matchedBuddy.nameZh : matchedBuddy.name;
 
   const userThumb = userPet.photoDataUrl ?? PET_MEDIA_SLOTS[userPet.id]?.portraitUrl ?? null;
-  const speciesPair = resolveSpeciesPair(userPet.species, matchedBuddy.species);
-  const roomPreviewMedia = resolveRoomSceneMedia("room-sunny-idle", speciesPair);
+  const buddyThumb = PET_MEDIA_SLOTS[matchedBuddy.id]?.portraitUrl ?? null;
 
   return (
     <section id="support" className="workbench-pane support-pane" aria-labelledby="support-heading">
@@ -68,13 +68,13 @@ export function SupportSandbox({
         <div>
           <h1 id="support-heading" className="pane-title">
             {locale === "zh"
-              ? "守护支持：解锁数字纪念装扮，直达救助站净到账"
-              : "Digital keepsake perks with transparent shelter payout"}
+              ? "守护支持：免费本地同框 + 按需合拍定制，高毛利直达救助站"
+              : "Free local keepsake + on-demand custom film, with transparent shelter payout"}
           </h1>
           <p className="pane-subtitle">
             {locale === "zh"
-              ? "体验预览无真实扣费。点选任意档位，即可在下方实时预览藏卡与云客厅变化，并公开查看每一笔通道费与救助站净到账。"
-              : "Preview mode (no real charge). Unlock any tier below to watch your card and living room transform live alongside the exact shelter payout split."}
+              ? "体验预览无真实扣费。免费端全在浏览器本地运行零开销；仅在解锁 3 美元守护包后按需定制 4 秒真宠合拍短片，扣除通道费与单次制作费后仍有超八成净额直达救助站。"
+              : "Preview mode (no real charge). The Keepsake Room, postcard export & 3–5s local clips run 100% free in-browser ($0 server compute); custom 4s films commission only after unlocking the $3 Guardian Pack."}
           </p>
         </div>
 
@@ -89,7 +89,7 @@ export function SupportSandbox({
       <div className="tier-grid">
         {SUPPORT_TIERS.map((tier) => {
           const isUnlocked = unlockedTiers.has(tier.id);
-          const split = computeTierFeeSplit(tier.priceUsd);
+          const split = computeTierFeeSplit(tier.priceUsd, tier.craftCostUsd ?? 0);
           return (
             <div key={tier.id} className={`tier-column ${isUnlocked ? "is-unlocked" : ""}`}>
               <div className="tier-top">
@@ -135,8 +135,8 @@ export function SupportSandbox({
               </h2>
               <p className="ledger-sub">
                 {locale === "zh"
-                  ? "解锁上方任意档位，藏卡框、双宠印记与暖灯守护光晕会立刻在此点亮。"
-                  : "Unlocks appear here instantly—no need to hunt across tabs."}
+                  ? "解锁上方任意档位，藏卡框、双宠同框印记与暖灯守护光晕会立刻在此点亮。"
+                  : "Unlocks appear here instantly on your real pet card and dual-photo Keepsake Room."}
               </p>
             </div>
             <div className="preview-jump-links">
@@ -144,7 +144,7 @@ export function SupportSandbox({
                 {locale === "zh" ? "查看藏卡" : "Open card"}
               </button>
               <button type="button" className="btn-secondary compact-btn" onClick={onJumpToRoom}>
-                {locale === "zh" ? "进入客厅" : "Open room"}
+                {locale === "zh" ? "进入纪念室" : "Open room"}
               </button>
             </div>
           </div>
@@ -161,7 +161,11 @@ export function SupportSandbox({
                 {userThumb ? (
                   <img
                     src={userThumb}
-                    alt={locale === "zh" ? `${displayUserName} 藏卡微缩预览` : `${displayUserName} mini card preview`}
+                    alt={
+                      locale === "zh"
+                        ? `${displayUserName} 藏卡微缩预览`
+                        : `${displayUserName} mini card preview`
+                    }
                     className={`mini-card-img ${photoFrameStyle === "circle" && userPet.photoDataUrl ? "is-circle" : ""}`}
                   />
                 ) : (
@@ -215,19 +219,51 @@ export function SupportSandbox({
               </div>
             </div>
 
-            {/* Mini Living Room Live Preview */}
+            {/* Mini Keepsake Room Live Preview (shows real user pet + real matched shelter buddy!) */}
             <div
               className={`mini-room-preview ${hasDecor ? "has-decor" : ""} ${
                 hasGuardian ? "has-guardian" : ""
               }`}
               data-testid="support-mini-room"
             >
-              <div className="mini-room-stage">
+              <div className="mini-room-stage is-keepsake-mini">
                 <img
-                  src={roomPreviewMedia.posterUrl}
-                  alt={locale === "zh" ? "云客厅装扮微缩预览" : "Living room upgrade preview"}
-                  className="mini-room-img"
+                  src="/media/rooms/room-sunny-idle.webp"
+                  alt=""
+                  aria-hidden="true"
+                  className="mini-room-bg-blur"
                 />
+                <div className="mini-keepsake-frames">
+                  <span className="mini-polaroid is-left">
+                    {userThumb ? (
+                      <img
+                        src={userThumb}
+                        alt={locale === "zh" ? `${displayUserName} 纪念室缩略图` : `${displayUserName} keepsake frame`}
+                      />
+                    ) : (
+                      <span
+                        className="mini-polaroid-fill"
+                        style={{ backgroundColor: userPet.palette.primary }}
+                      />
+                    )}
+                  </span>
+                  <span className="mini-polaroid-heart" aria-hidden="true">
+                    ♥
+                  </span>
+                  <span className="mini-polaroid is-right">
+                    {buddyThumb ? (
+                      <img
+                        src={buddyThumb}
+                        alt={locale === "zh" ? `${displayBuddyName} 纪念室缩略图` : `${displayBuddyName} keepsake frame`}
+                      />
+                    ) : (
+                      <span
+                        className="mini-polaroid-fill"
+                        style={{ backgroundColor: matchedBuddy.palette.primary }}
+                      />
+                    )}
+                  </span>
+                </div>
                 {hasDecor && <span className="mini-sunbeam-wash" aria-hidden="true" />}
                 {hasGuardian && (
                   <span
@@ -243,38 +279,38 @@ export function SupportSandbox({
                 )}
               </div>
               <div className="mini-preview-caption">
-                <strong>{locale === "zh" ? "云客厅光影预览" : "Living Room preview"}</strong>
+                <strong>{locale === "zh" ? "同框纪念室预览" : "Keepsake Room preview"}</strong>
                 <span>
                   {hasDecor || hasGuardian
                     ? locale === "zh"
-                      ? `${hasDecor ? "暖阳双宠印记已亮" : ""}${hasDecor && hasGuardian ? " · " : ""}${
-                          hasGuardian ? "暖灯守护光晕已亮" : ""
-                        }`
-                      : `${hasDecor ? "Sunbeam & paired badge" : ""}${
+                      ? `${hasDecor ? "暖阳双宠印记与 4 秒定制已亮" : ""}${
+                          hasDecor && hasGuardian ? " · " : ""
+                        }${hasGuardian ? "暖灯守护光晕已亮" : ""}`
+                      : `${hasDecor ? "Sunbeam, badge & 4s film" : ""}${
                           hasDecor && hasGuardian ? " · " : ""
                         }${hasGuardian ? "Golden lamp halo" : ""}`
                     : locale === "zh"
-                    ? "解锁 3 / 5 美元点亮客厅氛围"
-                    : "Unlock $3 / $5 to light up the room"}
+                    ? "免费本地同框 · 解锁 3 美元享定制合拍"
+                    : "Free local keepsake · Unlock $3 for custom 4s film"}
                 </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right: Transparent Shelter Payout Ledger (Payment Fee & Net-to-Shelter Always Visible!) */}
+        {/* Right: Transparent Shelter Payout Ledger (Zero-Compute Free Tier + On-Demand $3 Film Economics) */}
         <div className="ledger-panel" data-testid="support-transparent-ledger">
           <div className="ledger-head">
             <div>
               <h2 id="ledger-table-heading" className="ledger-title">
                 {locale === "zh"
-                  ? "透明公益账单（通道费与救助站净到账）"
-                  : "Transparent shelter payout ledger"}
+                  ? "透明公益账单（免费零开销 + 按需定制净到账）"
+                  : "Transparent shelter payout & sustainable economics"}
               </h2>
               <p className="ledger-sub">
                 {locale === "zh"
-                  ? `纯浏览器零服务端开销，仅扣除标准支付通道费（2.4% + 0.18 美元），其余 100% 计入 ${displayBuddyName} 的照护心愿。`
-                  : `Zero server overhead: after standard payment fees (2.4% + $0.18), every remaining cent supports ${displayBuddyName}.`}
+                  ? `免费同框纪念室、寻亲明信片与 3–5 秒本地短片均零服务器开销；3 美元守护包按需定制 4 秒合拍短片（单次制作约 0.15–0.35 美元，按均值 0.25 美元计）+ 支付通道费（2.4% + 0.18 美元），其余全部支持 ${displayBuddyName}。`
+                  : `Free local tier ($0 compute): Keepsake Room, postcard & 3–5s local clips. The $3 Guardian Pack triggers custom 4s film craft only after unlock ($0.15–$0.35 est., shown at $0.25 avg) + payment fees (2.4% + $0.18), routing the rest to ${displayBuddyName}.`}
               </p>
             </div>
             <div className="ledger-summary-pills">
@@ -291,10 +327,10 @@ export function SupportSandbox({
               {ledger.length > 0 && (
                 <div className="ledger-stat is-muted">
                   <span className="tabular-num ledger-fee-value">
-                    -{formatAmount(totalFee, locale, 2)}
+                    -{formatAmount(totalDeducted, locale, 2)}
                   </span>
                   <span className="ledger-net-label">
-                    {locale === "zh" ? "支付通道费" : "Payment fees"}
+                    {locale === "zh" ? "通道与制作费" : "Fees & craft"}
                   </span>
                 </div>
               )}
@@ -311,27 +347,35 @@ export function SupportSandbox({
               <table className="ledger-table" data-testid="payout-schedule-table">
                 <caption className="sr-only">
                   {locale === "zh"
-                    ? "各档位通道费与救助站净到账公开明细表"
-                    : "Transparent per-tier payment fee and shelter net payout schedule"}
+                    ? "各档位通道费、按需短片制作费与救助站净到账公开明细表"
+                    : "Transparent per-tier payment fee, on-demand film craft cost, and shelter net payout schedule"}
                 </caption>
                 <thead>
                   <tr>
                     <th scope="col">{locale === "zh" ? "数字藏品档位" : "Keepsake tier"}</th>
-                    <th scope="col">{locale === "zh" ? "心意金额" : "Gift"}</th>
-                    <th scope="col">{locale === "zh" ? "支付通道费" : "Payment fee"}</th>
+                    <th scope="col">{locale === "zh" ? "心意" : "Gift"}</th>
+                    <th scope="col">{locale === "zh" ? "通道费" : "Pay fee"}</th>
+                    <th scope="col">{locale === "zh" ? "按需制作" : "On-demand"}</th>
                     <th scope="col">{locale === "zh" ? "救助站净到账" : "Net to shelter"}</th>
-                    <th scope="col">{locale === "zh" ? "净到账占比" : "Shelter share"}</th>
+                    <th scope="col">{locale === "zh" ? "净占比" : "Share"}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {SUPPORT_TIERS.map((tier) => {
-                    const split = computeTierFeeSplit(tier.priceUsd);
+                    const split = computeTierFeeSplit(tier.priceUsd, tier.craftCostUsd ?? 0);
                     return (
                       <tr key={tier.id}>
                         <td>{locale === "zh" ? tier.titleZh : tier.titleEn}</td>
                         <td className="tabular-num">{formatAmount(split.grossUsd, locale, 2)}</td>
                         <td className="tabular-num ledger-fee-cell">
                           -{formatAmount(split.railFeeUsd, locale, 2)}
+                        </td>
+                        <td className="tabular-num">
+                          {split.craftUsd > 0
+                            ? `-${formatAmount(split.craftUsd, locale, 2)}`
+                            : locale === "zh"
+                            ? "0.00 美元"
+                            : "$0.00"}
                         </td>
                         <td className="tabular-num ledger-positive">
                           {formatAmount(split.netToShelterUsd, locale, 2)}
@@ -352,8 +396,8 @@ export function SupportSandbox({
                     <th scope="col">{locale === "zh" ? "时间" : "Time"}</th>
                     <th scope="col">{locale === "zh" ? "数字藏品" : "Keepsake"}</th>
                     <th scope="col">{locale === "zh" ? "伙伴" : "Buddy"}</th>
-                    <th scope="col">{locale === "zh" ? "总心意" : "Gift"}</th>
-                    <th scope="col">{locale === "zh" ? "通道费" : "Fee"}</th>
+                    <th scope="col">{locale === "zh" ? "心意" : "Gift"}</th>
+                    <th scope="col">{locale === "zh" ? "通道与制作" : "Fee & craft"}</th>
                     <th scope="col">{locale === "zh" ? "救助站净到账" : "Net to shelter"}</th>
                   </tr>
                 </thead>
@@ -365,7 +409,7 @@ export function SupportSandbox({
                       <td>{locale === "zh" ? row.buddyNameZh : row.buddyNameEn}</td>
                       <td className="tabular-num">{formatAmount(row.grossUsd, locale, 2)}</td>
                       <td className="tabular-num ledger-fee-cell">
-                        -{formatAmount(row.railFeeUsd, locale, 2)}
+                        -{formatAmount(row.railFeeUsd + row.craftCostUsd, locale, 2)}
                       </td>
                       <td className="tabular-num ledger-positive">
                         {formatAmount(row.netToShelterUsd, locale, 2)}

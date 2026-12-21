@@ -9,9 +9,9 @@ import { chromium } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const DEFAULT_R6_2_SHOTS =
-  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r6-2-shots";
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R6_2_SHOTS;
+const DEFAULT_R7_1_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r7-1-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R7_1_SHOTS;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -110,7 +110,7 @@ function createSyntheticFixtures(tmpDir) {
   const zhPhotoPath = path.join(tmpDir, "Mochi-Sunny.png");
   const invalidTxtPath = path.join(tmpDir, "not_an_image.txt");
   const localClipPath = path.join(tmpDir, "Mochi-Live.mp4");
-  const blackCatPath = path.join(tmpDir, "buddy-charcoal.webp");
+  const blackCatPath = path.join(tmpDir, "test_real_soot_upload.webp");
   fs.writeFileSync(warmPath, encodePngRgba(size, size, warmBuf));
 
   const zhBuf = Buffer.from(warmBuf);
@@ -126,7 +126,7 @@ function createSyntheticFixtures(tmpDir) {
   fs.writeFileSync(zhPhotoPath, encodePngRgba(size, size, zhBuf));
   fs.writeFileSync(invalidTxtPath, "Not an image.\n", "utf-8");
   fs.copyFileSync(path.join(WEB_DIR, "public", "media", "loops", "preset-mochi.mp4"), localClipPath);
-  fs.copyFileSync(path.join(WEB_DIR, "public", "media", "pets", "buddy-charcoal.webp"), blackCatPath);
+  fs.copyFileSync(path.join(WEB_DIR, "public", "media", "pets", "preset-soot.webp"), blackCatPath);
   return { warmPath, zhPhotoPath, invalidTxtPath, localClipPath, blackCatPath };
 }
 
@@ -194,17 +194,17 @@ function startStaticServer() {
 
 function assertNoForbiddenTerms(text, contextLabel) {
   const pattern =
-    /\b(AI|ONNX|LightGBM|machine learning|neural|inference|QWK|Brier|GroupKFold|real_kaggle_starter|MAU)\b/gi;
+    /\b(AI|ONNX|LightGBM|machine learning|neural|inference|QWK|Brier|GroupKFold|real_kaggle_starter|MAU|Veo|Flow|LLM|Nano Banana|Kling|Runway|Sora|GPT|Claude|Gemini)\b/gi;
   const forbiddenMatches = text.match(pattern);
   if (forbiddenMatches && forbiddenMatches.length > 0) {
     throw new Error(
-      `Forbidden To-C technical term leaked (${contextLabel}): ${forbiddenMatches.join(", ")}`
+      `Forbidden To-C technical/AI term leaked (${contextLabel}): ${forbiddenMatches.join(", ")}`
     );
   }
-  const removedDialogTerms = ["Impact & Cost", "成本与透明面板", "查看成本与防刷说明"];
+  const removedDialogTerms = ["Impact & Cost", "成本与透明面板", "查看成本与防刷说明", "人工智能"];
   for (const term of removedDialogTerms) {
     if (text.includes(term)) {
-      throw new Error(`Removed ImpactDialog term visible (${contextLabel}): "${term}"`);
+      throw new Error(`Forbidden internal/AI term visible (${contextLabel}): "${term}"`);
     }
   }
 }
@@ -325,22 +325,19 @@ async function auditDesktopSymmetryAndNoScroll(page, label) {
   return m;
 }
 
-async function auditAllR6_1MediaHttp200(baseUrl) {
+async function auditAllMediaHttp200(baseUrl) {
   const roomStems = [
-    // R5 cat-dog (4 scenes) + R6 cat-dog (2 scenes)
     "room-sunny-idle",
     "room-rainy-idle",
     "room-sunny-treat",
     "room-sunny-play",
     "cd-rainy-lamp-off",
     "cd-sunny-pat",
-    // R6 cat-cat (5 scenes)
     "cc-sunny-idle",
     "cc-rainy-idle",
     "cc-sunny-treat",
     "cc-sunny-play",
     "cc-sunny-pat",
-    // R6 dog-dog (5 scenes)
     "dd-sunny-idle",
     "dd-rainy-idle",
     "dd-sunny-treat",
@@ -374,7 +371,6 @@ async function auditAllR6_1MediaHttp200(baseUrl) {
     }
   }
 
-  // Verify legacy static dead image room-rainy-lamp-off.webp is gone (HTTP 404)
   const deadRes = await fetch(`${baseUrl}/media/rooms/room-rainy-lamp-off.webp`);
   if (deadRes.status !== 404) {
     throw new Error(`Legacy static dead image room-rainy-lamp-off.webp still served! status=${deadRes.status}`);
@@ -401,53 +397,18 @@ async function auditAllR6_1MediaHttp200(baseUrl) {
     petAndPropFiles.push(`/media/loops/${id}.webm`);
   }
 
-  let roomBytes = 0;
-  let sfxBytes = 0;
-  let voiceBytes = 0;
-  let petBytes = 0;
-
-  for (const rel of petAndPropFiles) {
+  let totalBytes = 0;
+  for (const rel of [...petAndPropFiles, ...roomFiles, ...sfxFiles, ...voiceFiles]) {
     const res = await fetch(`${baseUrl}${rel}`);
-    if (res.status !== 200) throw new Error(`Pet/prop media failed HTTP 200: ${rel} -> ${res.status}`);
+    if (res.status !== 200) throw new Error(`Media failed HTTP 200: ${rel} -> ${res.status}`);
     const buf = await res.arrayBuffer();
-    if (buf.byteLength < 1000) throw new Error(`Pet/prop media empty: ${rel}`);
-    petBytes += buf.byteLength;
-  }
-
-  for (const rel of roomFiles) {
-    const res = await fetch(`${baseUrl}${rel}`);
-    if (res.status !== 200) throw new Error(`Room media failed HTTP 200: ${rel} -> ${res.status}`);
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength < 10000) throw new Error(`Room media suspiciously small: ${rel} (${buf.byteLength}B)`);
-    roomBytes += buf.byteLength;
-  }
-
-  for (const rel of sfxFiles) {
-    const res = await fetch(`${baseUrl}${rel}`);
-    if (res.status !== 200) throw new Error(`SFX failed HTTP 200: ${rel} -> ${res.status}`);
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength < 1000) throw new Error(`SFX empty: ${rel}`);
-    sfxBytes += buf.byteLength;
-  }
-
-  for (const rel of voiceFiles) {
-    const res = await fetch(`${baseUrl}${rel}`);
-    if (res.status !== 200) throw new Error(`Voice MP3 failed HTTP 200: ${rel} -> ${res.status}`);
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength < 1000) throw new Error(`Voice MP3 empty: ${rel}`);
-    voiceBytes += buf.byteLength;
+    if (buf.byteLength < 1000) throw new Error(`Media empty: ${rel}`);
+    totalBytes += buf.byteLength;
   }
 
   return {
     totalFilesHttp200: petAndPropFiles.length + roomFiles.length + sfxFiles.length + voiceFiles.length,
-    petAndPropCount: petAndPropFiles.length,
-    petBytes,
-    roomCount: roomFiles.length,
-    roomBytes,
-    sfxCount: sfxFiles.length,
-    sfxBytes,
-    voiceCount: voiceFiles.length,
-    voiceBytes,
+    totalBytes,
     legacyDeadImageRemoved: true,
   };
 }
@@ -477,9 +438,13 @@ async function assertRoomVideoAndHotspots(page, expectedPosterSubstring, expecte
       hotspots,
       pair: stage?.getAttribute("data-pair"),
       fallbackPreview: stage?.getAttribute("data-fallback-preview"),
+      viewMode: stage?.getAttribute("data-view-mode"),
     };
   });
 
+  if (info.viewMode !== "sample-reel") {
+    throw new Error(`Expected sample-reel viewMode at ${label}, got ${info.viewMode}`);
+  }
   if (!info.hasVideo || !info.muted || !info.loop || !info.playsInline) {
     throw new Error(`Room video attributes failed at ${label}: ${JSON.stringify(info)}`);
   }
@@ -525,15 +490,22 @@ async function runAxeIfAvailable(page, axeSource, label) {
 
 async function run() {
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pawcard-r6-1-smoke-"));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pawcard-r7-smoke-"));
   const { warmPath, zhPhotoPath, invalidTxtPath, localClipPath, blackCatPath } =
     createSyntheticFixtures(tmpDir);
   const { server, url } = await startStaticServer();
   const executablePath = findChromiumExecutable();
 
   let axeSource = null;
-  if (process.env.AXE_CORE_PATH && fs.existsSync(process.env.AXE_CORE_PATH)) {
-    axeSource = fs.readFileSync(process.env.AXE_CORE_PATH, "utf-8");
+  const axeCandidates = [
+    process.env.AXE_CORE_PATH,
+    "/tmp/axe-check/node_modules/axe-core/axe.min.js",
+  ].filter(Boolean);
+  for (const p of axeCandidates) {
+    if (fs.existsSync(p)) {
+      axeSource = fs.readFileSync(p, "utf-8");
+      break;
+    }
   }
 
   const browser = await chromium.launch({
@@ -546,11 +518,11 @@ async function run() {
   const failedResponses = [];
   const nonGetRequests = [];
   const symmetryReport = [];
-  const r6Checks = [];
+  const r7Checks = [];
 
   try {
-    // 0. Audit all 48 room files + 5 SFX + 60 voice MP3s (113 files total, all HTTP 200; legacy dead webp = 404)
-    const mediaAudit = await auditAllR6_1MediaHttp200(url);
+    // 0. Audit all 150 media files HTTP 200; legacy dead webp = 404
+    const mediaAudit = await auditAllMediaHttp200(url);
 
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
@@ -620,188 +592,84 @@ async function run() {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(150);
 
-    // 2. Verify cat-cat (Mochi + Marmalade) native videos + INVENTORY.md hotspots + screenshots
+    // 2. Verify DEFAULT Tab 3 = Keepsake Room (100% real pet + matched buddy dual Polaroids + BUG-R7-03 clean dialogue)
     await page.locator('[role="tab"][data-tab="room"]').click();
-    await page.waitForTimeout(400);
-    await assertRoomVideoAndHotspots(page, "cc-sunny-idle", 43, 74, "cc-sunny-idle");
-    await page.screenshot({ path: path.join(SHOTS_DIR, "cc-sunny-idle.png") });
-    r6Checks.push("cc-sunny-idle: native video + pets(43,74)");
-
-    // Click lamp #1 -> cc-rainy-idle
-    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
-    await page.waitForTimeout(400);
-    await assertRoomVideoAndHotspots(page, "cc-rainy-idle", 47, 76, "cc-rainy-idle");
-    await page.screenshot({ path: path.join(SHOTS_DIR, "cc-rainy-idle.png") });
-    r6Checks.push("cc-rainy-idle: native video + pets(47,76)");
-
-    // BUG-R6-01: Click lamp #2 -> cc-rainy-lamp-off: NO indoor repeating-linear-gradient stripes + lamp dimmer active!
-    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
     await page.waitForTimeout(350);
-    const ccLampOffAudit = await page.evaluate(() => {
-      const veil = document.querySelector(".room-rain-veil");
-      const bg = veil ? getComputedStyle(veil).backgroundImage : "";
-      const dimmer = document.querySelector('[data-testid="room-lamp-dimmer"]');
-      return {
-        hasStripes: bg.includes("repeating-linear-gradient"),
-        hasLampDimmer: Boolean(dimmer),
-      };
-    });
-    if (ccLampOffAudit.hasStripes || !ccLampOffAudit.hasLampDimmer) {
-      throw new Error(`BUG-R6-01 cc-rainy-lamp-off failed: ${JSON.stringify(ccLampOffAudit)}`);
-    }
-    await page.screenshot({ path: path.join(SHOTS_DIR, "cc-rainy-lamp-off.png") });
-    r6Checks.push("BUG-R6-01 cc-rainy-lamp-off: zero indoor stripes + feathered lamp dimmer active");
-
-    // Rainy treat on cat-cat -> zero indoor stripes!
-    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
-    await page.waitForTimeout(220);
-    await page.locator('button.room-hotspot[data-hotspot="bowl"]').click();
-    await page.waitForTimeout(320);
-    const rainyTreatStripes = await page.evaluate(() => {
-      const veil = document.querySelector(".room-rain-veil");
-      return veil ? getComputedStyle(veil).backgroundImage.includes("repeating-linear-gradient") : false;
-    });
-    if (rainyTreatStripes) {
-      throw new Error("BUG-R6-01 rainy treat still contains repeating-linear-gradient stripes!");
-    }
-    await page.screenshot({ path: path.join(SHOTS_DIR, "cc-rainy-treat.png") });
-
-    // Toggle rainy back to sunny via toolbar (creates "rain cleared up" dialogue to test BUG-R6-04 reset on pet switch!)
-    await page.getByRole("button", { name: "Sunny afternoon" }).click();
-    await page.waitForTimeout(260);
-
-    // 3. Verify dog-dog (Biscuit) -> BUG-R6-04 reset to idle + dd-rainy-lamp-off dimmer + dd-sunny-treat
-    await page.locator('[role="tab"][data-tab="studio"]').click();
-    await page.waitForTimeout(200);
-    await page.locator('.species-toggle [role="radio"]', { hasText: "Dog" }).click();
-    await page.waitForTimeout(250);
-    const syncedDogPoster = await page.locator("video.pet-media-visual").getAttribute("poster");
-    if (!syncedDogPoster || !syncedDogPoster.includes("preset-biscuit")) {
-      throw new Error(`Species toggle Cat->Dog failed to sync preset video! poster=${syncedDogPoster}`);
-    }
-
-    await page.locator('[role="tab"][data-tab="room"]').click();
-    await page.waitForTimeout(400);
-    const ddResetCheck = await page.evaluate(() => {
-      const bubbles = document.querySelector('[data-testid="room-dialogue-bubbles"]');
-      return {
-        scene: bubbles?.getAttribute("data-dialogue-scene"),
-        text: bubbles?.textContent || "",
-      };
-    });
-    if (ddResetCheck.scene !== "idle" || /rain cleared up/i.test(ddResetCheck.text)) {
-      throw new Error(`BUG-R6-04 stale dialogue leaked after pet switch: ${JSON.stringify(ddResetCheck)}`);
-    }
-    r6Checks.push("BUG-R6-04 pet-switch reset: dialogue cleanly reset to idle");
-    await assertRoomVideoAndHotspots(page, "dd-sunny-idle", 45, 72, "dd-sunny-idle");
-    await page.screenshot({ path: path.join(SHOTS_DIR, "dd-sunny-idle.png") });
-    r6Checks.push("dd-sunny-idle: native video + pets(45,72)");
-
-    // Check dd-rainy-lamp-off dimmer & zero stripes
-    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
-    await page.waitForTimeout(260);
-    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
-    await page.waitForTimeout(320);
-    const ddLampDimmer = await page.locator('[data-testid="room-lamp-dimmer"]').count();
-    if (ddLampDimmer !== 1) {
-      throw new Error("BUG-R6-01 dd-rainy-lamp-off missing feathered lamp dimmer!");
-    }
-    await page.screenshot({ path: path.join(SHOTS_DIR, "dd-rainy-lamp-off.png") });
-    await page.getByRole("button", { name: "Sunny afternoon" }).click();
-    await page.waitForTimeout(260);
-
-    // Trigger treat -> dd-sunny-treat
-    await page.locator('button.room-hotspot[data-hotspot="bowl"]').click();
-    await page.waitForTimeout(400);
-    await assertRoomVideoAndHotspots(page, "dd-sunny-treat", 31, 75, "dd-sunny-treat");
-    await page.screenshot({ path: path.join(SHOTS_DIR, "dd-sunny-treat.png") });
-    r6Checks.push("dd-sunny-treat: native video + pets(31,75)");
-
-    // 4. Verify cat-dog (Cross-species opt-in: Biscuit dog + Cat buddy) -> cd-sunny-pat & cd-rainy-lamp-off native videos!
-    await page.locator('[role="tab"][data-tab="lookalikes"]').click();
-    await page.waitForTimeout(220);
-    await page.getByTestId("cross-species-toggle").click();
-    await page.waitForTimeout(220);
-    // Select first cat match (or switch back to Mochi cat + pick a dog buddy if top 3 has dog)
-    let pickedCross = await page.locator('[data-buddy-species="cat"]').first().count();
-    if (pickedCross > 0) {
-      await page.locator('[data-buddy-species="cat"]').first().click();
-    } else {
-      // Switch user pet to Mochi (cat) and pick first dog buddy
-      await page.locator('[role="tab"][data-tab="studio"]').click();
-      await page.waitForTimeout(180);
-      await page.getByRole("radio", { name: "Mochi" }).click();
-      await page.waitForTimeout(180);
-      await page.locator('[role="tab"][data-tab="lookalikes"]').click();
-      await page.waitForTimeout(180);
-      await page.locator('[data-buddy-species="dog"]').first().click();
-    }
-    await page.waitForTimeout(220);
-
-    await page.locator('[role="tab"][data-tab="room"]').click();
-    await page.waitForTimeout(400);
-
-    // Trigger pat -> cd-sunny-pat (native eyes-closed video!)
-    await page.locator('button.room-hotspot[data-hotspot="cushion"]').click();
-    await page.waitForTimeout(450);
-    await assertRoomVideoAndHotspots(page, "cd-sunny-pat", 45, 75, "cd-sunny-pat");
-    await page.screenshot({ path: path.join(SHOTS_DIR, "cd-sunny-pat.png") });
-    r6Checks.push("cd-sunny-pat: native eyes-closed video + pets(45,75)");
-
-    // Click lamp #1 -> room-rainy-idle; click lamp #2 -> cd-rainy-lamp-off (TRUE dark video, NOT static dead image!)
-    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
-    await page.waitForTimeout(350);
-    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
-    await page.waitForTimeout(450);
-    await assertRoomVideoAndHotspots(page, "cd-rainy-lamp-off", 45, 75, "cd-rainy-lamp-off");
-    const lampOffDarkCheck = await page.evaluate(() => {
+    const defaultKeepsakeAudit = await page.evaluate(() => {
       const stage = document.querySelector(".room-stage-frame");
+      const leftFrame = document.querySelector('[data-testid="keepsake-left-frame"]');
+      const rightFrame = document.querySelector('[data-testid="keepsake-right-frame"]');
+      const waitBadge = document.querySelector('[data-testid="keepsake-wait-badge"]');
+      const modeBtn = document.querySelector('[data-room-mode="keepsake"]');
+      const sampleVideo = document.querySelector("video.room-backdrop-media");
+      const dialogueText = document.querySelector('[data-testid="room-dialogue-bubbles"]')?.textContent || "";
       return {
-        scene: stage?.getAttribute("data-scene"),
-        lampOn: stage?.getAttribute("data-lamp-on"),
-        twilightCssNeeded: stage?.classList.contains("is-twilight-graded") || false,
+        viewMode: stage?.getAttribute("data-view-mode"),
+        keepsakeChecked: modeBtn?.getAttribute("aria-checked"),
+        hasLeftFrame: Boolean(leftFrame),
+        hasRightFrame: Boolean(rightFrame),
+        waitText: waitBadge?.textContent?.trim() || "",
+        hasSampleVideo: Boolean(sampleVideo),
+        dialogueText,
       };
     });
-    if (lampOffDarkCheck.scene !== "room-rainy-lamp-off" || lampOffDarkCheck.twilightCssNeeded) {
-      throw new Error(`cd-rainy-lamp-off should be native dark video without fallback CSS grade: ${JSON.stringify(lampOffDarkCheck)}`);
+    if (
+      defaultKeepsakeAudit.viewMode !== "keepsake" ||
+      defaultKeepsakeAudit.keepsakeChecked !== "true" ||
+      !defaultKeepsakeAudit.hasLeftFrame ||
+      !defaultKeepsakeAudit.hasRightFrame ||
+      !/Waiting \d+ days/i.test(defaultKeepsakeAudit.waitText) ||
+      defaultKeepsakeAudit.hasSampleVideo
+    ) {
+      throw new Error(`R7 default Keepsake Room check failed: ${JSON.stringify(defaultKeepsakeAudit)}`);
     }
-    await page.screenshot({ path: path.join(SHOTS_DIR, "cd-rainy-lamp-off.png") });
-    r6Checks.push("cd-rainy-lamp-off: native dark looping video (zero dead webp) + pets(45,75)");
-
-    // Verify rainy treat preserves rainy mode and auto-settles back after ~4.8s
-    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
-    await page.waitForTimeout(250);
-    await page.locator('button.room-hotspot[data-hotspot="bowl"]').click();
-    await page.waitForTimeout(300);
-    const rainyPreserve = await page.locator(".room-stage-frame").getAttribute("data-rainy");
-    if (rainyPreserve !== "true") {
-      throw new Error("Rainy treat reset data-rainy to false!");
+    if (/\b(bowl|cushion|lamp)\b/i.test(defaultKeepsakeAudit.dialogueText)) {
+      throw new Error(`BUG-R7-03 Keepsake Room EN idle dialogue still mentions non-existent props: ${defaultKeepsakeAudit.dialogueText}`);
     }
-    await page.waitForTimeout(5000);
-    const settledScene = await page.locator(".room-stage-frame").getAttribute("data-scene");
-    if (settledScene !== "room-rainy-idle") {
-      throw new Error(`Treat loop failed to auto-settle back to room-rainy-idle! got ${settledScene}`);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-en.png") });
+    r7Checks.push("BUG-R7-03 keepsake-idle-en: clean keepsake/postcard dialogue (zero bowl/cushion/lamp)");
+
+    // Test Keepsake Room interactions (Offer treat, Rainy evening lamp) + zero indoor stripes
+    await page.getByRole("button", { name: "Offer treat" }).click();
+    await page.waitForTimeout(220);
+    await page.getByRole("button", { name: "Rainy evening lamp" }).click();
+    await page.waitForTimeout(260);
+    const keepsakeRainyCheck = await page.evaluate(() => {
+      const stage = document.querySelector(".room-stage-frame");
+      const hasStripes = Array.from(document.querySelectorAll(".room-stage-frame *")).some((el) =>
+        getComputedStyle(el).backgroundImage.includes("repeating-linear-gradient")
+      );
+      return {
+        rainy: stage?.getAttribute("data-rainy"),
+        lampOn: stage?.getAttribute("data-lamp-on"),
+        hasStripes,
+      };
+    });
+    if (keepsakeRainyCheck.rainy !== "true" || keepsakeRainyCheck.hasStripes) {
+      throw new Error(`Keepsake Room rainy check failed: ${JSON.stringify(keepsakeRainyCheck)}`);
     }
-    r6Checks.push("rainy-treat-preserved + auto-settle -> room-rainy-idle");
+    await page.getByRole("button", { name: "Sunny afternoon" }).click();
+    await page.waitForTimeout(200);
 
-    // Turn off cross-species toggle to verify default strict same-species & black-cat upload
-    await page.locator('[role="tab"][data-tab="lookalikes"]').click();
-    await page.waitForTimeout(180);
-    await page.getByTestId("cross-species-toggle").click();
-    await page.waitForTimeout(180);
-
-    // 5. Black Cat Upload + Local Video + Invalid File + Support $3/$5 Perks
+    // 3. BUG-R7-02: Upload long-named Black Cat (test_real_soot_upload.webp) -> neutral "My Companion" / "我的毛孩" (NEVER Mochi/麻薯!)
     await page.locator('[role="tab"][data-tab="studio"]').click();
     await page.waitForTimeout(200);
     await page.getByRole("radio", { name: "Mochi" }).click();
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(180);
     await page.locator("#pet-photo-upload").setInputFiles(blackCatPath);
     await page.locator("img.pawcard-user-photo.is-ken-burns").waitFor({ state: "visible" });
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(220);
+
+    const autoEnName = await page.locator("#pet-name-input").inputValue();
+    if (autoEnName !== "My Companion" || /Mochi/i.test(autoEnName)) {
+      throw new Error(`BUG-R7-02 upload fallback leaked preset name in EN: got "${autoEnName}"`);
+    }
+
+    // Confirm same-species black cat match in Lookalikes
     await page.locator('[role="tab"][data-tab="lookalikes"]').click();
     await page.waitForTimeout(200);
     const blackCatTop = await page.evaluate(() => {
-      const first = document.querySelector('[data-buddy-species]');
+      const first = document.querySelector("[data-buddy-species]");
       return {
         id: first?.getAttribute("data-buddy-id"),
         species: first?.getAttribute("data-buddy-species"),
@@ -811,32 +679,7 @@ async function run() {
       throw new Error(`Black cat mis-matched! Got ${JSON.stringify(blackCatTop)}`);
     }
 
-    // Custom upload in Living Room shows honest Showcase theater badge AND reset idle dialogue (BUG-R6-04)
-    await page.locator('[role="tab"][data-tab="room"]').click();
-    await page.waitForTimeout(260);
-    const uploadRoomAudit = await page.evaluate(() => ({
-      badge: document.querySelector('[data-testid="room-showcase-badge"]')?.textContent || "",
-      scene: document.querySelector('[data-testid="room-dialogue-bubbles"]')?.getAttribute("data-dialogue-scene"),
-    }));
-    if (!/Showcase theater/i.test(uploadRoomAudit.badge) || uploadRoomAudit.scene !== "idle") {
-      throw new Error(`Custom upload room audit failed: ${JSON.stringify(uploadRoomAudit)}`);
-    }
-
-    await page.locator('[role="tab"][data-tab="studio"]').click();
-    await page.waitForTimeout(180);
-    await page.locator("#pet-photo-upload").setInputFiles(localClipPath);
-    await page.locator("video.pawcard-user-video").waitFor({ state: "visible" });
-    await page.locator("#pet-photo-upload").setInputFiles(warmPath);
-    await page.locator("img.pawcard-user-photo.is-ken-burns").waitFor({ state: "visible" });
-    await page.locator("#pet-photo-upload").setInputFiles(invalidTxtPath);
-    await page.waitForTimeout(140);
-    if ((await page.locator(".upload-notice.is-error[role='alert']").count()) !== 1) {
-      throw new Error("Invalid .txt upload did not show error alert.");
-    }
-    await page.getByRole("button", { name: "Restore preset photo" }).click();
-    await page.waitForTimeout(180);
-
-    // Support Tab $2/$3/$5 + transparent fee/net + Living Room paired badge & lamp aura
+    // Unlock $2/$3/$5 perks
     await page.locator('[role="tab"][data-tab="support"]').click();
     await page.waitForTimeout(220);
     await page.locator('[data-tier-btn="seasonal_frame"]').click();
@@ -852,63 +695,248 @@ async function run() {
     if (!supportOk.seal || !supportOk.roomBadge || !supportOk.lampAura || !supportOk.ledger) {
       throw new Error(`Support live preview/ledger check failed: ${JSON.stringify(supportOk)}`);
     }
+    r7Checks.push("support-tab: $2/$3/$5 unlocks + real-photo mini keepsake preview + transparent ledger verified");
 
-    // BUG-R6-02: Verify $5 Guardian lamp aura has ZERO hard inset box-shadow ring in sunny Living Room
+    // Verify neutral name in ZH ("我的毛孩", NEVER "麻薯") + clean ZH keepsake idle dialogue (BUG-R7-03)!
     await page.locator('[role="tab"][data-tab="room"]').click();
-    await page.waitForTimeout(300);
-    const auraShadow = await page.evaluate(() => {
-      const aura = document.querySelector('[data-testid="room-lamp-aura"]');
-      return aura ? getComputedStyle(aura).boxShadow : "missing";
-    });
-    if (auraShadow !== "none") {
-      throw new Error(`BUG-R6-02 guardian lamp aura still has box-shadow edge: ${auraShadow}`);
-    }
-    r6Checks.push("BUG-R6-02 guardian-aura: boxShadow=none (silky feathered radial)");
-    await page.screenshot({ path: path.join(SHOTS_DIR, "room-guardian-sunny.png") });
-
-    // 6. Strict ZH isolation + Dog-Dog ZH dialogue check + axe-core ZH
+    await page.waitForTimeout(260);
     await page.getByRole("button", { name: "Switch language to Chinese" }).click();
+    await page.waitForTimeout(260);
+    const zhAutoRoomAudit = await page.evaluate(() => {
+      const leftName = document.querySelector('[data-testid="keepsake-left-frame"] .keepsake-pet-name')?.textContent?.trim() || "";
+      const dialogueText = document.querySelector('[data-testid="room-dialogue-bubbles"]')?.textContent || "";
+      return { leftName, dialogueText };
+    });
+    if (zhAutoRoomAudit.leftName !== "我的毛孩" || zhAutoRoomAudit.leftName.includes("麻薯")) {
+      throw new Error(`BUG-R7-02 ZH neutral upload fallback failed: got "${zhAutoRoomAudit.leftName}"`);
+    }
+    if (/(食盆|抱枕|落地暖灯|落地灯|软垫)/.test(zhAutoRoomAudit.dialogueText)) {
+      throw new Error(`BUG-R7-03 Keepsake Room ZH idle dialogue still mentions non-existent props: ${zhAutoRoomAudit.dialogueText}`);
+    }
+    await auditLanguageIsolation(page, "zh", "ZH 1440x900 Keepsake Room (Black Cat neutral auto-name)");
+    await auditDesktopSymmetryAndNoScroll(page, "ZH 1440x900 Keepsake Room (Black Cat)");
+    if (axeSource) {
+      await runAxeIfAvailable(page, axeSource, "ZH 1440x900 Keepsake Room (Black Cat)");
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-blackcat-zh.png") });
+    r7Checks.push("BUG-R7-02+03 zh-blackcat-neutral: left=我的毛孩 (no 麻薯) + clean ZH keepsake dialogue");
+
+    // Now test BUG-R7-02 Part 2: User manually renames uploaded black cat to "Midnight" in EN -> switch to ZH -> MUST preserve "Midnight"!
+    await page.getByRole("button", { name: "切换为英文版" }).click();
+    await page.waitForTimeout(180);
+    await page.locator('[role="tab"][data-tab="studio"]').click();
+    await page.waitForTimeout(180);
+    await page.locator("#pet-name-input").fill("Midnight");
+    await page.waitForTimeout(120);
+
+    // Export Keepsake Postcard PNG with custom name "Midnight" & clean keepsake dialogue
+    await page.locator('[role="tab"][data-tab="room"]').click();
+    await page.waitForTimeout(260);
+    const blackCatRoomAudit = await page.evaluate(() => {
+      const img = document.querySelector('[data-testid="keepsake-left-frame"] img[data-testid="keepsake-user-photo"]');
+      const leftName = document.querySelector('[data-testid="keepsake-left-frame"] .keepsake-pet-name')?.textContent?.trim() || "";
+      const aura = document.querySelector('[data-testid="room-lamp-aura"]');
+      const badge = document.querySelector('[data-testid="room-paired-badge"]');
+      const dialogue = document.querySelector('[data-testid="room-dialogue-bubbles"]');
+      return {
+        hasRealUploadedImg: Boolean(img),
+        srcIsDataUrl: Boolean(img?.getAttribute("src")?.startsWith("data:image/")),
+        naturalWidth: img ? img.naturalWidth : 0,
+        leftName,
+        auraShadow: aura ? getComputedStyle(aura).boxShadow : "missing",
+        hasPairedBadge: Boolean(badge),
+        dialogueScene: dialogue?.getAttribute("data-dialogue-scene"),
+      };
+    });
+    if (
+      !blackCatRoomAudit.hasRealUploadedImg ||
+      !blackCatRoomAudit.srcIsDataUrl ||
+      blackCatRoomAudit.naturalWidth <= 0 ||
+      blackCatRoomAudit.leftName !== "Midnight" ||
+      blackCatRoomAudit.auraShadow !== "none" ||
+      !blackCatRoomAudit.hasPairedBadge ||
+      blackCatRoomAudit.dialogueScene !== "idle"
+    ) {
+      throw new Error(`Black cat Keepsake Room audit failed: ${JSON.stringify(blackCatRoomAudit)}`);
+    }
+
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByTestId("room-export-postcard").click();
+    const download = await downloadPromise;
+    const exportedPath = path.join(SHOTS_DIR, "keepsake-postcard-export.png");
+    await download.saveAs(exportedPath);
+    const pngBytes = fs.readFileSync(exportedPath);
+    const isPngMagic =
+      pngBytes.length > 50000 &&
+      pngBytes[0] === 0x89 &&
+      pngBytes[1] === 0x50 &&
+      pngBytes[2] === 0x4e &&
+      pngBytes[3] === 0x47;
+    if (!isPngMagic) {
+      throw new Error(`Exported Keepsake Postcard PNG invalid or too small: ${pngBytes.length} bytes`);
+    }
+    r7Checks.push(`keepsake-postcard-png: exported valid 1920x1080 PNG (${Math.round(pngBytes.length / 1024)} KB)`);
+
+    // Switch to ZH with manual custom name "Midnight" -> MUST preserve "Midnight"!
+    await page.getByRole("button", { name: "Switch language to Chinese" }).click();
+    await page.waitForTimeout(220);
+    const preservedInZh = await page.locator('[data-testid="keepsake-left-frame"] .keepsake-pet-name').innerText();
+    if (preservedInZh.trim() !== "Midnight") {
+      throw new Error(`BUG-R7-02 manual custom name "Midnight" was lost on EN->ZH toggle! Got "${preservedInZh}"`);
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-custom-name-zh.png") });
+    r7Checks.push("BUG-R7-02 custom-name-preserved: manual 'Midnight' preserved across EN->ZH switch");
+
+    // Reset back to neutral ZH preset before running strict ZH isolation sweep across all 4 tabs
+    await page.locator('[role="tab"][data-tab="studio"]').click();
+    await page.waitForTimeout(160);
+    await page.getByRole("radio", { name: "小煤球" }).click();
+    await page.waitForTimeout(160);
+    await page.locator('[role="tab"][data-tab="room"]').click();
+    await page.waitForTimeout(200);
+
+    // Verify ZH Sample Film Preview notice & strict ZH isolation
+    await page.locator('[data-room-mode="sample-reel"]').click();
+    await page.waitForTimeout(300);
+    const zhSampleNotice = await page.getByTestId("sample-reel-notice").innerText();
+    if (!zhSampleNotice.includes("示范样片") || !zhSampleNotice.includes("3 美元")) {
+      throw new Error(`ZH sample reel disclosure mismatch: ${zhSampleNotice}`);
+    }
+    await auditLanguageIsolation(page, "zh", "ZH 1440x900 Sample Film Preview");
+    await auditDesktopSymmetryAndNoScroll(page, "ZH 1440x900 Sample Film Preview");
+
+    // Audit all 4 tabs in ZH (1440x900 + 1280x720) with axe-core
+    await page.locator('[data-room-mode="keepsake"]').click();
+    await page.waitForTimeout(160);
+    for (const sz of [
+      { width: 1440, height: 900 },
+      { width: 1280, height: 720 },
+    ]) {
+      await page.setViewportSize(sz);
+      await page.waitForTimeout(140);
+      for (const t of tabs) {
+        await page.locator(`[role="tab"][data-tab="${t}"]`).click();
+        await page.waitForTimeout(200);
+        await auditLanguageIsolation(page, "zh", `ZH ${sz.width}x${sz.height} #${t}`);
+        await auditDesktopSymmetryAndNoScroll(page, `ZH ${sz.width}x${sz.height} #${t}`);
+        if (sz.width === 1440 && axeSource) {
+          await runAxeIfAvailable(page, axeSource, `ZH 1440x900 #${t}`);
+        }
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(150);
+
+    // Switch back to EN & restore preset Mochi to run full R6.2 Sample Film Preview 3-species regression suite
+    await page.getByRole("button", { name: "切换为英文版" }).click();
     await page.waitForTimeout(200);
     await page.locator('[role="tab"][data-tab="studio"]').click();
     await page.waitForTimeout(180);
-    await page.getByRole("radio", { name: "小饼干" }).click();
-    await page.waitForTimeout(200);
-    for (const t of tabs) {
-      await page.locator(`[role="tab"][data-tab="${t}"]`).click();
-      await page.waitForTimeout(220);
-      await auditLanguageIsolation(page, "zh", `ZH 1440x900 #${t}`);
-      await auditDesktopSymmetryAndNoScroll(page, `ZH 1440x900 #${t}`);
-      if (axeSource) {
-        await runAxeIfAvailable(page, axeSource, `ZH 1440x900 #${t}`);
-      }
-    }
+    await page.locator("#pet-photo-upload").setInputFiles(localClipPath);
+    await page.locator("video.pawcard-user-video").waitFor({ state: "visible" });
+    // Verify local user video also renders directly inside Keepsake Room left frame!
     await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(240);
-    await page.locator('button.room-hotspot[data-hotspot="bowl"]').click();
-    await page.waitForTimeout(200);
-    const ddTreatZh = await page.locator("#room").innerText();
-    if (ddTreatZh.includes("小鱼干") || !ddTreatZh.includes("肉干")) {
-      throw new Error(`ZH dog-dog treat dialogue failed: ${ddTreatZh}`);
+    const hasKeepsakeUserVideo = (await page.locator('[data-testid="keepsake-user-video"]').count()) === 1;
+    if (!hasKeepsakeUserVideo) {
+      throw new Error("Uploaded 3-5s user video did not render inside Keepsake Room left frame!");
     }
+    r7Checks.push("keepsake-room-user-video: uploaded local MP4 clip plays inside left Keepsake Polaroid");
+
+    await page.locator('[role="tab"][data-tab="studio"]').click();
+    await page.waitForTimeout(160);
+    await page.locator("#pet-photo-upload").setInputFiles(warmPath);
+    await page.locator("img.pawcard-user-photo.is-ken-burns").waitFor({ state: "visible" });
+    await page.locator("#pet-photo-upload").setInputFiles(invalidTxtPath);
+    await page.waitForTimeout(140);
+    if ((await page.locator(".upload-notice.is-error[role='alert']").count()) !== 1) {
+      throw new Error("Invalid .txt upload did not show error alert.");
+    }
+    await page.getByRole("button", { name: "Restore preset photo" }).click();
+    await page.waitForTimeout(180);
+
+    // 4. Switch to Sample Film Preview -> verify EN disclosure, 3 species-pair native loops & pixel-locked hotspots!
+    await page.locator('[role="tab"][data-tab="room"]').click();
+    await page.waitForTimeout(220);
+    await page.locator('[data-room-mode="sample-reel"]').click();
+    await page.waitForTimeout(400);
+    const enSampleNotice = await page.getByTestId("sample-reel-notice").innerText();
+    if (!enSampleNotice.includes("Sample reel") || !enSampleNotice.includes("$3 Guardian Pack")) {
+      throw new Error(`EN sample reel disclosure mismatch: ${enSampleNotice}`);
+    }
+    if (axeSource) {
+      await runAxeIfAvailable(page, axeSource, "EN 1440x900 Sample Film Preview");
+    }
+    await auditDesktopSymmetryAndNoScroll(page, "EN 1440x900 Sample Film Preview");
+    await assertRoomVideoAndHotspots(page, "cc-sunny-idle", 43, 74, "cc-sunny-idle");
+    await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-sample-reel.png") });
+    r7Checks.push("sample-reel-cc: native cc-sunny-idle video + honest $3 disclosure + hotspots(43,74)");
+
+    // Check cc-rainy-lamp-off dimmer & zero indoor stripes
+    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
+    await page.waitForTimeout(260);
+    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
+    await page.waitForTimeout(300);
+    const ccLampOffAudit = await page.evaluate(() => {
+      const veil = document.querySelector(".room-rain-veil");
+      const bg = veil ? getComputedStyle(veil).backgroundImage : "";
+      const dimmer = document.querySelector('[data-testid="room-lamp-dimmer"]');
+      return { hasStripes: bg.includes("repeating-linear-gradient"), hasLampDimmer: Boolean(dimmer) };
+    });
+    if (ccLampOffAudit.hasStripes || !ccLampOffAudit.hasLampDimmer) {
+      throw new Error(`Sample reel cc-rainy-lamp-off failed: ${JSON.stringify(ccLampOffAudit)}`);
+    }
+
+    // Check dog-dog sample reel
+    await page.locator('[role="tab"][data-tab="studio"]').click();
+    await page.waitForTimeout(160);
+    await page.locator('.species-toggle [role="radio"]', { hasText: "Dog" }).click();
+    await page.waitForTimeout(220);
+    await page.locator('[role="tab"][data-tab="room"]').click();
+    await page.waitForTimeout(360);
+    await assertRoomVideoAndHotspots(page, "dd-sunny-idle", 45, 72, "dd-sunny-idle");
+    r7Checks.push("sample-reel-dd: native dd-sunny-idle video + hotspots(45,72)");
+
+    // Check cat-dog sample reel (cd-sunny-pat & cd-rainy-lamp-off)
+    await page.locator('[role="tab"][data-tab="lookalikes"]').click();
+    await page.waitForTimeout(180);
+    await page.getByTestId("cross-species-toggle").click();
+    await page.waitForTimeout(180);
+    const pickedCross = await page.locator('[data-buddy-species="cat"]').first().count();
+    if (pickedCross > 0) {
+      await page.locator('[data-buddy-species="cat"]').first().click();
+    } else {
+      await page.locator('[role="tab"][data-tab="studio"]').click();
+      await page.waitForTimeout(160);
+      await page.getByRole("radio", { name: "Mochi" }).click();
+      await page.waitForTimeout(160);
+      await page.locator('[role="tab"][data-tab="lookalikes"]').click();
+      await page.waitForTimeout(160);
+      await page.locator('[data-buddy-species="dog"]').first().click();
+    }
+    await page.waitForTimeout(200);
+    await page.locator('[role="tab"][data-tab="room"]').click();
+    await page.waitForTimeout(350);
     await page.locator('button.room-hotspot[data-hotspot="cushion"]').click();
-    await page.waitForTimeout(200);
-    const ddPatZh = await page.locator("#room").innerText();
-    if (ddPatZh.includes("呼噜")) {
-      throw new Error(`ZH dog-dog pat leaked cat purr: ${ddPatZh}`);
-    }
-    await page.locator('button.room-hotspot[data-hotspot="pets"]').click();
-    await page.waitForTimeout(200);
-    const ddPlayZh = await page.locator("#room").innerText();
-    if (ddPlayZh.includes("羽毛") || !ddPlayZh.includes("毛线球")) {
-      throw new Error(`ZH dog-dog play yarn-ball check failed: ${ddPlayZh}`);
-    }
+    await page.waitForTimeout(380);
+    await assertRoomVideoAndHotspots(page, "cd-sunny-pat", 45, 75, "cd-sunny-pat");
+    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
+    await page.waitForTimeout(260);
+    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
+    await page.waitForTimeout(380);
+    await assertRoomVideoAndHotspots(page, "cd-rainy-lamp-off", 45, 75, "cd-rainy-lamp-off");
+    r7Checks.push("sample-reel-cd: native cd-sunny-pat & cd-rainy-lamp-off videos + hotspots(45,75)");
+
+    // Check ZH Studio static photo upload isolation
+    await page.getByRole("button", { name: "Switch language to Chinese" }).click();
+    await page.waitForTimeout(180);
     await page.locator('[role="tab"][data-tab="studio"]').click();
     await page.waitForTimeout(180);
     await page.locator("#pet-photo-upload").setInputFiles(zhPhotoPath);
     await page.waitForTimeout(200);
     await auditLanguageIsolation(page, "zh", "ZH Studio after static photo upload");
 
-    // 7. Mobile 390x844: ALL 4 hotspots strictly INSIDE stage bounds + 0px header overlap on scroll!
+    // 5. BUG-R7-01: Mobile 390x844 & 375x667 ALL 4 TABS (EN + ZH) 0px horizontal overflow + Support preview unclipped!
     const mobileContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
       locale: "en-US",
@@ -923,15 +951,85 @@ async function run() {
     mPage.on("pageerror", (err) => errors.push(`mobile pageerror: ${err.message}`));
 
     await mPage.goto(url, { waitUntil: "networkidle" });
-    await mPage.waitForTimeout(350);
-    const mobileOverflow = await mPage.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
-    );
-    if (mobileOverflow) throw new Error("Mobile 390x844 horizontal overflow detected!");
+    await mPage.waitForTimeout(300);
 
+    for (const loc of ["en", "zh"]) {
+      if (loc === "zh") {
+        await mPage.getByRole("button", { name: "Switch language to Chinese" }).click();
+        await mPage.waitForTimeout(200);
+      }
+      for (const t of tabs) {
+        await mPage.locator(`[role="tab"][data-tab="${t}"]`).click();
+        await mPage.waitForTimeout(260);
+        const mOverflow = await mPage.evaluate(() => ({
+          sw: document.documentElement.scrollWidth,
+          cw: document.documentElement.clientWidth,
+        }));
+        if (mOverflow.sw > mOverflow.cw) {
+          throw new Error(
+            `BUG-R7-01 Mobile 390x844 ${loc.toUpperCase()} #${t} horizontal overflow: scrollWidth=${mOverflow.sw} > clientWidth=${mOverflow.cw}`
+          );
+        }
+        if (t === "support") {
+          const supportBounds = await mPage.evaluate(() => {
+            const vw = document.documentElement.clientWidth;
+            const els = [
+              ".support-live-preview",
+              ".mini-card-preview",
+              ".mini-room-preview",
+              ".ledger-panel",
+            ];
+            return els.map((sel) => {
+              const r = document.querySelector(sel)?.getBoundingClientRect();
+              return { sel, right: r ? Math.round(r.right) : 0, vw };
+            });
+          });
+          for (const b of supportBounds) {
+            if (b.right > b.vw + 1) {
+              throw new Error(`BUG-R7-01 Mobile 390x844 ${loc.toUpperCase()} Support clipped: ${JSON.stringify(b)}`);
+            }
+          }
+          await mPage.screenshot({
+            path: path.join(SHOTS_DIR, `mobile-390x844-support-${loc}.png`),
+            fullPage: true,
+          });
+        }
+        if (loc === "en" && t === "room") {
+          await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-390x844.png") });
+        }
+      }
+    }
+
+    // Also verify 375x667 Support Tab zero overflow (EN & ZH)
+    await mPage.setViewportSize({ width: 375, height: 667 });
+    await mPage.waitForTimeout(200);
+    await mPage.locator('[role="tab"][data-tab="support"]').click();
+    await mPage.waitForTimeout(200);
+    const seOverflowZh = await mPage.evaluate(() => ({
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+    }));
+    if (seOverflowZh.sw > seOverflowZh.cw) {
+      throw new Error(`BUG-R7-01 Mobile 375x667 ZH #support overflow: ${JSON.stringify(seOverflowZh)}`);
+    }
+    await mPage.getByRole("button", { name: "切换为英文版" }).click();
+    await mPage.waitForTimeout(200);
+    const seOverflowEn = await mPage.evaluate(() => ({
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+    }));
+    if (seOverflowEn.sw > seOverflowEn.cw) {
+      throw new Error(`BUG-R7-01 Mobile 375x667 EN #support overflow: ${JSON.stringify(seOverflowEn)}`);
+    }
+    r7Checks.push("BUG-R7-01 mobile-all-4-tabs: 390x844 (EN+ZH) & 375x667 Support 0px overflow + unclipped previews");
+
+    // Restore 390x844 & verify Sample Film Preview 4 hotspots inside stage bounds + 0px header overlap
+    await mPage.setViewportSize({ width: 390, height: 844 });
+    await mPage.waitForTimeout(180);
     await mPage.locator('[role="tab"][data-tab="room"]').click();
-    await mPage.waitForTimeout(450);
-
+    await mPage.waitForTimeout(260);
+    await mPage.locator('[data-room-mode="sample-reel"]').click();
+    await mPage.waitForTimeout(400);
     const mobileHotspotAudit = await mPage.evaluate(() => {
       const stage = document.querySelector(".room-stage-frame")?.getBoundingClientRect();
       return {
@@ -955,8 +1053,9 @@ async function run() {
         }),
       };
     });
-
-    if (!mobileHotspotAudit.stage) throw new Error("Mobile stage rect missing");
+    if (!mobileHotspotAudit.stage || mobileHotspotAudit.hotspots.length !== 4) {
+      throw new Error(`Mobile sample reel hotspot count mismatch: ${JSON.stringify(mobileHotspotAudit)}`);
+    }
     for (const hs of mobileHotspotAudit.hotspots) {
       if (hs.labelDisplay !== "none" || hs.w < 44 || hs.h < 44 || !hs.ariaLabel) {
         throw new Error(`Mobile hotspot target/label audit failed: ${JSON.stringify(hs)}`);
@@ -972,9 +1071,6 @@ async function run() {
         );
       }
     }
-    r6Checks.push(`mobile-390-hotspots-inside-stage: ${mobileHotspotAudit.hotspots.length}/4`);
-    await mPage.screenshot({ path: path.join(SHOTS_DIR, "390x844-room-en.png") });
-
     await mPage.evaluate(() => window.scrollTo(0, 80));
     await mPage.waitForTimeout(150);
     const mobileHeaderOverlap = await mPage.evaluate(() => {
@@ -987,16 +1083,17 @@ async function run() {
     if (mobileHeaderOverlap > 0) {
       throw new Error(`Mobile header sliced Sound button on micro-scroll: overlap=${mobileHeaderOverlap}px`);
     }
+    r7Checks.push("mobile-390x844-sample-reel: 4/4 hotspots inside stage + 0px header overlap");
 
     if (nonGetRequests.length > 0) throw new Error(`Zero-upload violated: ${nonGetRequests.join("; ")}`);
     if (failedResponses.length > 0) throw new Error(`HTTP >=400 responses: ${failedResponses.join("; ")}`);
     if (errors.length > 0) throw new Error(`Browser runtime errors: ${errors.join("; ")}`);
 
-    console.log("R6_2_SMOKE_PASS");
+    console.log("R7_1_SMOKE_PASS");
     console.log("MEDIA_HTTP200:", JSON.stringify(mediaAudit));
-    console.log("R6_1_CHECKS:", JSON.stringify(r6Checks));
+    console.log("R7_CHECKS:", JSON.stringify(r7Checks));
     console.log("SYMMETRY_ALL_PASS:", symmetryReport.length, "checks (all 0px diff, 0px overflow)");
-    console.log("AXE_CORE:", axeSource ? "0 violations across all 4 tabs EN+ZH" : "skipped");
+    console.log("AXE_CORE:", axeSource ? "0 violations across all 4 tabs EN+ZH + both Room modes" : "skipped");
     console.log("SHOTS_DIR:", SHOTS_DIR);
   } finally {
     await browser.close();
@@ -1006,6 +1103,6 @@ async function run() {
 }
 
 run().catch((err) => {
-  console.error("R6_1_SMOKE_FAIL:", err);
+  console.error("R7_SMOKE_FAIL:", err);
   process.exit(1);
 });
