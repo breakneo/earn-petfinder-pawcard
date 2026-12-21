@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { PET_PRESETS } from "../data/companions";
 import { PET_MEDIA_SLOTS } from "../data/mediaSlots";
 import type {
@@ -75,8 +75,8 @@ export function PawCardStudio({
         <div className="studio-hero-copy">
           <h1 id="studio-heading" className="pane-title">
             {locale === "zh"
-              ? "1 张照片做成活体纪念卡，让等待最久的流浪伙伴被看见"
-              : "1 photo → a living keepsake → spotlighting shelter pets waiting longest"}
+              ? "1 张照片做成活体纪念卡，点亮等待最久的流浪伙伴"
+              : "Turn 1 photo into a living keepsake for long-stay shelter pets"}
           </h1>
           <p className="pane-subtitle">
             {locale === "zh"
@@ -171,9 +171,15 @@ export function PawCardStudio({
               data-testid="studio-next-lookalikes"
               onClick={onJumpToLookalikes}
             >
-              {locale === "zh"
-                ? `下一步：寻找同款流浪伙伴 ${buddyDisplayName} →`
-                : `Next: Meet shelter twin ${buddyDisplayName} →`}
+              {locale === "zh" ? (
+                <>
+                  下一步：寻找同款流浪伙伴 <span className="nowrap-token">{buddyDisplayName}</span> →
+                </>
+              ) : (
+                <>
+                  Next: Meet shelter twin <span className="nowrap-token">{buddyDisplayName}</span> →
+                </>
+              )}
             </button>
             <div className="card-secondary-actions">
               <button type="button" className="btn-secondary compact-btn" onClick={onExportPng}>
@@ -231,7 +237,7 @@ export function PawCardStudio({
             <label htmlFor="pet-photo-upload" className="control-label">
               {locale === "zh"
                 ? "或上传你家猫狗照片 / 3–5 秒实拍短片（永不离开浏览器）"
-                : "Or drop a pet photo or 3–5s live clip (never leaves your browser)"}
+                : "Or choose a pet photo or 3–5s live clip (never leaves your browser)"}
             </label>
             <div
               className={`dropzone ${isDragging ? "is-dragging" : ""}`}
@@ -259,9 +265,17 @@ export function PawCardStudio({
                 }}
               />
               <span className="dropzone-title">
-                {locale === "zh"
-                  ? "点击选择照片或 3–5 秒短片，或直接拖拽到这里"
-                  : "Choose a photo or 3–5s clip, or drag and drop here"}
+                {locale === "zh" ? (
+                  <>
+                    点击选择照片或 3–5 秒短片
+                    <span className="desktop-only-hint">，或直接拖拽到这里</span>
+                  </>
+                ) : (
+                  <>
+                    Choose a photo or 3–5s clip
+                    <span className="desktop-only-hint">, or drag and drop here</span>
+                  </>
+                )}
               </span>
               <span className="dropzone-hint">
                 {locale === "zh"
@@ -329,14 +343,18 @@ export function PawCardStudio({
             <div className="sliders-grid">
               {(
                 [
-                  { key: "goofy", en: "Goofy & playful", zh: "调皮活力" },
-                  { key: "shy", en: "Shy & observant", zh: "害羞慢热" },
-                  { key: "cuddly", en: "Cuddly & velcro", zh: "粘人贴贴" },
+                  { key: "goofy", tone: "coral", en: "Goofy & playful", zh: "调皮活力" },
+                  { key: "shy", tone: "meadow", en: "Shy & observant", zh: "害羞慢热" },
+                  { key: "cuddly", tone: "honey", en: "Cuddly & velcro", zh: "粘人贴贴" },
                 ] as const
               ).map((item) => (
                 <div key={item.key} className="slider-row">
                   <div className="slider-head">
-                    <label htmlFor={`slider-${item.key}`}>
+                    <label htmlFor={`slider-${item.key}`} className="slider-label-with-dot">
+                      <span
+                        className={`slider-tone-dot tone-${item.tone}`}
+                        aria-hidden="true"
+                      />
                       {locale === "zh" ? item.zh : item.en}
                     </label>
                     <span className="tabular-num">{pet.traits[item.key]}%</span>
@@ -347,13 +365,16 @@ export function PawCardStudio({
                     min={0}
                     max={100}
                     value={pet.traits[item.key]}
+                    aria-valuetext={`${pet.traits[item.key]}%`}
+                    data-trait-tone={item.tone}
+                    style={{ "--slider-pct": `${pet.traits[item.key]}%` } as CSSProperties}
                     onChange={(e) =>
                       onChangeTraits({
                         ...pet.traits,
                         [item.key]: Number(e.target.value),
                       })
                     }
-                    className="trait-slider"
+                    className={`trait-slider trait-${item.tone}`}
                   />
                 </div>
               ))}

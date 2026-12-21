@@ -179,6 +179,7 @@ export function CozyLivingRoom({
   const [backdropVideoFailed, setBackdropVideoFailed] = useState(false);
   const [activeSpeaker, setActiveSpeaker] = useState<"a" | "b" | null>(null);
   const [dismissedTooltip, setDismissedTooltip] = useState<RoomInteractionKey | null>(null);
+  const [dismissedWeatherTooltip, setDismissedWeatherTooltip] = useState(false);
 
   const isKeepsakeMode = viewMode === "keepsake";
   const hasDecor = unlockedTiers.has("cozy_decor");
@@ -272,8 +273,8 @@ export function CozyLivingRoom({
 
   const buddyWishLine =
     locale === "zh"
-      ? getShortWish(matchedBuddy.storyZh, 22)
-      : getShortWish(matchedBuddy.storyEn, 46);
+      ? getShortWish(matchedBuddy.storyZh, 80)
+      : getShortWish(matchedBuddy.storyEn, 130);
 
   const dialogueStateKey = (() => {
     if (interactionCount === 0) return "idle" as const;
@@ -846,7 +847,13 @@ export function CozyLivingRoom({
           )}
           <span className="speaker-title">{displayUserName}</span>
           <span className="speaker-role-chip">{userSpeciesTag}</span>
-          {activeSpeaker === "a" && <span className="speaker-wave" aria-hidden="true" />}
+          {soundEnabled && activeSpeaker === "a" && (
+            <span className="speaker-wave" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
         </span>
         <p className="speaker-line">{dialogue.a[locale]}</p>
       </div>
@@ -859,7 +866,13 @@ export function CozyLivingRoom({
           )}
           <span className="speaker-title">{displayBuddyName}</span>
           <span className="speaker-role-chip">{buddySpeciesTag}</span>
-          {activeSpeaker === "b" && <span className="speaker-wave" aria-hidden="true" />}
+          {soundEnabled && activeSpeaker === "b" && (
+            <span className="speaker-wave" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
         </span>
         <p className="speaker-line">{dialogue.b[locale]}</p>
       </div>
@@ -1000,9 +1013,11 @@ export function CozyLivingRoom({
           {isKeepsakeMode ? (
             <p className="room-mode-note is-authentic" data-testid="keepsake-authentic-note">
               <span className="authentic-dot" aria-hidden="true" />
-              {locale === "zh"
-                ? "你的毛孩与同款待领养伙伴同框 · 浏览器本地免费运行"
-                : "Your companion framed beside your shelter buddy · Free local keepsake"}
+              <span>
+                {locale === "zh"
+                  ? "你的毛孩与同款待领养伙伴同框 · 浏览器本地免费运行"
+                  : "Your companion framed beside your shelter buddy · Free local keepsake"}
+              </span>
             </p>
           ) : (
             <p className="room-mode-note is-sample-notice" data-testid="sample-reel-notice">
@@ -1379,100 +1394,84 @@ export function CozyLivingRoom({
             </>
           )}
 
-          {/* Bottom-Right Stage Corner Dock: Optional $3 Paired Keepsake Badge + Sun/Moon Weather Toggle */}
+          {/* Bottom-Right Stage Corner Weather Toggle (Sun / Moon) */}
           <div className="room-corner-dock" data-testid="room-corner-dock">
-            {hasDecor && (
-              <div
-                className="room-paired-badge"
-                data-testid="room-paired-badge"
-                aria-label={
-                  locale === "zh"
-                    ? `专属双宠印记：${displayUserName} 与 ${displayBuddyName}`
-                    : `Paired keepsake badge for ${displayUserName} and ${displayBuddyName}`
-                }
-              >
-                <span className="paired-badge-swatches" aria-hidden="true">
-                  <span
-                    className="paired-badge-dot"
-                    style={{ backgroundColor: userPet.palette.primary }}
-                  />
-                  <span
-                    className="paired-badge-dot"
-                    style={{ backgroundColor: matchedBuddy.palette.primary }}
-                  />
-                </span>
-                <span className="paired-badge-copy">
-                  <strong>
-                    {displayUserName}{" "}
-                    <span
-                      className="paired-badge-heart"
-                      data-testid="paired-badge-heart"
-                      aria-hidden="true"
-                    >
-                      ♥
-                    </span>{" "}
-                    {displayBuddyName}
-                  </strong>
-                  <span>{locale === "zh" ? "专属双宠印记" : "Paired Keepsake"}</span>
-                </span>
-              </div>
-            )}
-
             <button
               type="button"
-              className={`room-weather-toggle ${isRainy ? "is-rainy" : "is-sunny"}`}
+              className={`room-weather-toggle ${isRainy ? "is-rainy" : "is-sunny"} ${
+                dismissedWeatherTooltip ? "is-tooltip-dismissed" : ""
+              }`}
               data-testid="room-weather-toggle"
               data-weather-icon={isRainy ? "sun" : "moon"}
               aria-pressed={isRainy}
               aria-label={weatherToggleLabel}
               title={weatherToggleLabel}
               onClick={() => handleAction("rainy", "toolbar")}
+              onMouseEnter={() => {
+                if (dismissedWeatherTooltip) setDismissedWeatherTooltip(false);
+              }}
+              onMouseLeave={() => {
+                if (dismissedWeatherTooltip) setDismissedWeatherTooltip(false);
+              }}
+              onBlur={() => {
+                if (dismissedWeatherTooltip) setDismissedWeatherTooltip(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setDismissedWeatherTooltip(true);
+                }
+              }}
             >
               {isRainy ? (
                 <svg
                   className="weather-toggle-icon"
                   viewBox="0 0 24 24"
-                  width="20"
-                  height="20"
+                  width="22"
+                  height="22"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2"
+                  strokeWidth="2.1"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   aria-hidden="true"
                   focusable="false"
                 >
-                  <circle cx="12" cy="12" r="4" fill="currentColor" fillOpacity="0.25" />
-                  <line x1="12" y1="2" x2="12" y2="4.5" />
-                  <line x1="12" y1="19.5" x2="12" y2="22" />
-                  <line x1="4.93" y1="4.93" x2="6.7" y2="6.7" />
-                  <line x1="17.3" y1="17.3" x2="19.07" y2="19.07" />
-                  <line x1="2" y1="12" x2="4.5" y2="12" />
-                  <line x1="19.5" y1="12" x2="22" y2="12" />
-                  <line x1="4.93" y1="19.07" x2="6.7" y2="17.3" />
-                  <line x1="17.3" y1="6.7" x2="19.07" y2="4.93" />
+                  <circle cx="12" cy="12" r="4.4" fill="currentColor" fillOpacity="0.34" />
+                  <line x1="12" y1="2.2" x2="12" y2="4.8" />
+                  <line x1="12" y1="19.2" x2="12" y2="21.8" />
+                  <line x1="5.07" y1="5.07" x2="6.9" y2="6.9" />
+                  <line x1="17.1" y1="17.1" x2="18.93" y2="18.93" />
+                  <line x1="2.2" y1="12" x2="4.8" y2="12" />
+                  <line x1="19.2" y1="12" x2="21.8" y2="12" />
+                  <line x1="5.07" y1="18.93" x2="6.9" y2="17.1" />
+                  <line x1="17.1" y1="6.9" x2="18.93" y2="5.07" />
                 </svg>
               ) : (
                 <svg
                   className="weather-toggle-icon"
                   viewBox="0 0 24 24"
-                  width="20"
-                  height="20"
+                  width="22"
+                  height="22"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="2"
+                  strokeWidth="1.95"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   aria-hidden="true"
                   focusable="false"
                 >
                   <path
-                    d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
+                    d="M20.4 13.4A8.5 8.5 0 1 1 10.6 3.6a6.7 6.7 0 0 0 9.8 9.8Z"
                     fill="currentColor"
-                    fillOpacity="0.24"
+                    fillOpacity="0.32"
                   />
+                  <circle cx="17.6" cy="5.6" r="1.05" fill="currentColor" stroke="none" />
+                  <circle cx="19.8" cy="8.6" r="0.7" fill="currentColor" stroke="none" />
                 </svg>
               )}
+              <span className="weather-toggle-tooltip" aria-hidden="true">
+                {weatherToggleLabel}
+              </span>
             </button>
           </div>
 
@@ -1507,6 +1506,47 @@ export function CozyLivingRoom({
           )}
         </div>
 
+          {/* $3 Paired Keepsake Badge: desktop floats cleanly next to corner toggle; mobile docks below stage with zero hotspot overlap */}
+          {hasDecor && (
+            <div
+              className={`room-paired-badge ${isKeepsakeMode ? "is-keepsake-badge" : "is-sample-badge"}`}
+              data-testid="room-paired-badge"
+              aria-label={
+                locale === "zh"
+                  ? `专属双宠印记：${displayUserName} 与 ${displayBuddyName}`
+                  : `Paired keepsake badge for ${displayUserName} and ${displayBuddyName}`
+              }
+            >
+              <svg
+                className="paired-badge-sparkle"
+                viewBox="0 0 20 20"
+                width="16"
+                height="16"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path
+                  d="M10 1.8 12.1 7.3 17.8 9.4 12.1 11.5 10 17.2 7.9 11.5 2.2 9.4 7.9 7.3Z"
+                  fill="#D99326"
+                />
+              </svg>
+              <span className="paired-badge-copy">
+                <strong>
+                  {displayUserName}{" "}
+                  <span
+                    className="paired-badge-heart"
+                    data-testid="paired-badge-heart"
+                    aria-hidden="true"
+                  >
+                    ♥
+                  </span>{" "}
+                  {displayBuddyName}
+                </strong>
+                <span>{locale === "zh" ? "专属双宠印记" : "Paired Keepsake"}</span>
+              </span>
+            </div>
+          )}
+
         {/* Synchronized Dual Companion Dialogue:
             - Keepsake Room: clean 2-col bar aligned beneath Left & Right Polaroids (zero photo overlap!)
             - Sample Film Preview: floating upper-left open-wall overlay anchored inside room-stage-body */}
@@ -1532,25 +1572,30 @@ export function CozyLivingRoom({
                     <svg
                       className="room-tool-icon"
                       viewBox="0 0 24 24"
-                      width="20"
-                      height="20"
+                      width="24"
+                      height="24"
                       fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.9"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
                       aria-hidden="true"
                       focusable="false"
                     >
+                      {/* Warm Amber/Orange duotone pet food bowl heaped with kibble */}
                       <path
-                        d="M3.5 13h17l-1.5 5.4a2.2 2.2 0 0 1-2.1 1.6H7.1A2.2 2.2 0 0 1 5 18.4L3.5 13Z"
-                        fill="currentColor"
-                        fillOpacity="0.12"
+                        d="M6.4 12.6a3.4 3.4 0 0 1 5.6-2.4 3.4 3.4 0 0 1 5.6 2.4H6.4Z"
+                        fill="#F59E0B"
                       />
-                      <path d="M6.8 13a3.2 3.2 0 0 1 5.2-2.2A3.2 3.2 0 0 1 17.2 13" />
-                      <circle cx="9.6" cy="7.4" r="1" fill="currentColor" stroke="none" />
-                      <circle cx="14.4" cy="7.4" r="1" fill="currentColor" stroke="none" />
-                      <circle cx="12" cy="5.5" r="1" fill="currentColor" stroke="none" />
+                      <circle cx="9.2" cy="8.1" r="1.3" fill="#D97706" />
+                      <circle cx="14.8" cy="8.1" r="1.3" fill="#D97706" />
+                      <circle cx="12" cy="6.1" r="1.35" fill="#F59E0B" />
+                      <path
+                        d="M3.2 12.8h17.6l-1.6 5.6a2.4 2.4 0 0 1-2.3 1.7H7.1a2.4 2.4 0 0 1-2.3-1.7l-1.6-5.6Z"
+                        fill="#D95B16"
+                      />
+                      <path
+                        d="M5.2 14.3h13.6"
+                        stroke="#FDE68A"
+                        strokeWidth="1.7"
+                        strokeLinecap="round"
+                      />
                     </svg>
                   ),
                 },
@@ -1562,23 +1607,25 @@ export function CozyLivingRoom({
                     <svg
                       className="room-tool-icon"
                       viewBox="0 0 24 24"
-                      width="20"
-                      height="20"
+                      width="24"
+                      height="24"
                       fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.9"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
                       aria-hidden="true"
                       focusable="false"
                     >
+                      {/* Rose Red/Pink duotone heart + gentle petting palm */}
                       <path
-                        d="M12 6.6c.75-1.3 2.55-1.55 3.55-.45.95 1.05.78 2.65-.35 3.7L12 12.7l-3.2-2.85c-1.13-1.05-1.3-2.65-.35-3.7 1-1.1 2.8-.85 3.55.45Z"
-                        fill="currentColor"
-                        fillOpacity="0.16"
+                        d="M12.2 5.9c.95-1.55 3.1-1.85 4.3-.55 1.15 1.25.95 3.2-.4 4.45L12.2 13.3l-3.9-3.5c-1.35-1.25-1.55-3.2-.4-4.45 1.2-1.3 3.35-1 4.3.55Z"
+                        fill="#E11D48"
                       />
-                      <path d="M4 15.8h3.4l2.4 1.5h4.9a1.6 1.6 0 0 1 0 3.2H9.2L4 18.7" />
-                      <path d="M4 14.5v5.5" />
+                      <path
+                        d="M4.2 15.1h3.5l2.5 1.5h5.3a1.75 1.75 0 0 1 0 3.5H9.1l-4.9-2v-3Z"
+                        fill="#FB7185"
+                        stroke="#BE123C"
+                        strokeWidth="1.4"
+                        strokeLinejoin="round"
+                      />
+                      <rect x="3.2" y="14.1" width="2.2" height="6.2" rx="1.1" fill="#BE123C" />
                     </svg>
                   ),
                 },
@@ -1590,21 +1637,26 @@ export function CozyLivingRoom({
                     <svg
                       className="room-tool-icon"
                       viewBox="0 0 24 24"
-                      width="20"
-                      height="20"
+                      width="24"
+                      height="24"
                       fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.9"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
                       aria-hidden="true"
                       focusable="false"
                     >
-                      <circle cx="11.2" cy="11.2" r="7.2" fill="currentColor" fillOpacity="0.1" />
-                      <path d="M5.6 8.2c2.8 1.5 6.3 1.7 10.6.4" />
-                      <path d="M4.4 12.6c3.4-1.5 7.2-1.2 11.4 1.1" />
-                      <path d="M8.6 17.8c1.1-3.2 2.9-5.9 6.3-8.4" />
-                      <path d="M16.5 16.2c1.4 1.2 2.8 2 4.3 1.2.6-.3.9-.9.8-1.5" />
+                      {/* Emerald Green/Teal duotone yarn ball + playful trailing thread */}
+                      <circle cx="10.8" cy="11.2" r="7.4" fill="#10B981" />
+                      <path
+                        d="M5.1 8.4c2.8 1.5 6.4 1.7 10.7.3M4.1 12.6c3.5-1.5 7.4-1.2 11.6 1.1M8.3 17.8c1.1-3.3 2.9-6 6.4-8.5"
+                        stroke="#065F46"
+                        strokeWidth="1.65"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M16.2 16.2c1.5 1.3 3.1 2.1 4.5 1.2.7-.4.95-1.1.75-1.8"
+                        stroke="#059669"
+                        strokeWidth="2.1"
+                        strokeLinecap="round"
+                      />
                     </svg>
                   ),
                 },
@@ -1618,9 +1670,9 @@ export function CozyLivingRoom({
                 <button
                   key={tool.key}
                   type="button"
-                  className={`room-tool-btn is-icon-btn ${isRecent ? "is-recent" : ""} ${
-                    isDismissed ? "is-tooltip-dismissed" : ""
-                  }`}
+                  className={`room-tool-btn is-icon-btn is-tone-${tool.key} ${
+                    isRecent ? "is-recent" : ""
+                  } ${isDismissed ? "is-tooltip-dismissed" : ""}`}
                   data-testid={`room-tool-${tool.key}`}
                   data-tool-action={tool.key}
                   aria-label={label}
