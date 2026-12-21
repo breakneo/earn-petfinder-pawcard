@@ -25,7 +25,7 @@ interface PawCardStudioProps {
   onChangeSpecies: (species: Species) => void;
   onChangeTraits: (traits: PersonalityTraits) => void;
   onChangePhotoFrameStyle: (style: PhotoFrameStyle) => void;
-  onRestoreIllustration: () => void;
+  onRestorePresetPhoto: () => void;
   onExportPng: () => void;
 }
 
@@ -43,7 +43,7 @@ export function PawCardStudio({
   onChangeSpecies,
   onChangeTraits,
   onChangePhotoFrameStyle,
-  onRestoreIllustration,
+  onRestorePresetPhoto,
   onExportPng,
 }: PawCardStudioProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -97,9 +97,9 @@ export function PawCardStudio({
               <button
                 type="button"
                 className="btn-secondary compact-btn"
-                onClick={onRestoreIllustration}
+                onClick={onRestorePresetPhoto}
               >
-                {locale === "zh" ? "恢复默认立绘" : "Restore illustration"}
+                {locale === "zh" ? "恢复默认照片" : "Restore preset photo"}
               </button>
             </div>
           )}
@@ -246,7 +246,7 @@ export function PawCardStudio({
             <div className="sliders-stack">
               {(
                 [
-                  { key: "goofy", en: "Goofy & playful", zh: "调皮爱玩" },
+                  { key: "goofy", en: "Goofy & playful", zh: "调皮活力" },
                   { key: "shy", en: "Shy & observant", zh: "害羞慢热" },
                   { key: "cuddly", en: "Cuddly & velcro", zh: "粘人贴贴" },
                 ] as const

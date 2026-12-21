@@ -1,4 +1,14 @@
+import { MEDIA_ASSETS_ENABLED, PET_MEDIA_SLOTS, ROOM_PROP_SLOTS } from "../data/mediaSlots";
 import type { Locale, MatchedShelterBuddy, PetProfile, PhotoFrameStyle, TierId } from "../types";
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => resolve(null);
+    el.src = src;
+  });
+}
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -291,7 +301,8 @@ function drawCoverImage(
   dx: number,
   dy: number,
   dw: number,
-  dh: number
+  dh: number,
+  focusY = 0.5
 ) {
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
@@ -307,7 +318,7 @@ function drawCoverImage(
     sx = (iw - sw) / 2;
   } else {
     sh = iw / dstRatio;
-    sy = (ih - sh) / 2;
+    sy = (ih - sh) * focusY;
   }
   ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
 }
@@ -418,22 +429,17 @@ export async function renderPawCardCanvas(
   }
 
   if (pet.photoDataUrl) {
-    const img = await new Promise<HTMLImageElement | null>((resolve) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => resolve(null);
-      el.src = pet.photoDataUrl!;
-    });
+    const img = await loadImage(pet.photoDataUrl);
     if (img) {
       if (photoFrameStyle === "circle") {
         // Soft sunlit backdrop behind centered circular cameo portrait
-        const cx = 315;
+        const cx = width / 2;
         const cy = 436;
-        const radius = 178;
+        const radius = 192;
 
         ctx.save();
         ctx.fillStyle = pet.palette.secondary;
-        ctx.globalAlpha = 0.45;
+        ctx.globalAlpha = 0.42;
         ctx.beginPath();
         ctx.arc(cx, cy, radius + 24, 0, Math.PI * 2);
         ctx.fill();
@@ -461,11 +467,11 @@ export async function renderPawCardCanvas(
         ctx.stroke();
         ctx.restore();
       } else {
-        // Rounded stationery photo frame with crisp mat border
-        const fx = 112;
-        const fy = 238;
-        const fw = 380;
-        const fh = 396;
+        // Full-bleed rounded stationery photo frame cleanly centered inside stage
+        const fx = 104;
+        const fy = 228;
+        const fw = width - 208;
+        const fh = 416;
 
         ctx.save();
         drawRoundedRect(ctx, fx - 8, fy - 8, fw + 16, fh + 16, 30);
@@ -480,14 +486,33 @@ export async function renderPawCardCanvas(
         drawCoverImage(ctx, img, fx, fy, fw, fh);
         ctx.restore();
       }
-
-      // Live illustrated companion medallion beside the user's photo
-      drawIllustratedPet(ctx, 668, 430, pet, 0.8);
     } else {
       drawIllustratedPet(ctx, width / 2, 428, pet, 1);
     }
   } else {
-    drawIllustratedPet(ctx, width / 2, 428, pet, 1);
+    const presetSlot = MEDIA_ASSETS_ENABLED ? PET_MEDIA_SLOTS[pet.id] : undefined;
+    const presetImg = presetSlot ? await loadImage(presetSlot.portraitUrl) : null;
+    if (presetImg) {
+      ctx.save();
+      drawRoundedRect(ctx, 76, 206, width - 152, 460, 28);
+      ctx.clip();
+      drawCoverImage(ctx, presetImg, 76, 206, width - 152, 460, 0.12);
+      ctx.restore();
+    } else {
+      drawIllustratedPet(ctx, width / 2, 428, pet, 1);
+    }
+  }
+
+  // Real pressed sakura & matte-gold frame overlay when $2 Seasonal Blossom Frame is unlocked
+  if (hasSeasonal && MEDIA_ASSETS_ENABLED && ROOM_PROP_SLOTS["prop-blossom-frame"]) {
+    const blossomImg = await loadImage(ROOM_PROP_SLOTS["prop-blossom-frame"].imageUrl);
+    if (blossomImg) {
+      ctx.save();
+      drawRoundedRect(ctx, 76, 206, width - 152, 460, 28);
+      ctx.clip();
+      ctx.drawImage(blossomImg, -36, 138, width + 72, 596);
+      ctx.restore();
+    }
   }
 
   // Guardian Wax Seal if unlocked (generous inner cream ring margin around text)
@@ -508,7 +533,7 @@ export async function renderPawCardCanvas(
     ctx.textAlign = "center";
     if (locale === "zh") {
       ctx.font = "700 14px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText("30天守护", sealX, sealY - 4, 82);
+      ctx.fillText("30天", sealX, sealY - 5, 82);
       ctx.fillText("守护印章", sealX, sealY + 15, 82);
     } else {
       ctx.font = "700 12.5px 'Plus Jakarta Sans', sans-serif";

@@ -9,7 +9,7 @@ import { chromium } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const SHOTS_DIR = path.resolve(WEB_DIR, "..", "docs", "screenshots");
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || path.resolve(WEB_DIR, "..", "docs", "screenshots");
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -284,12 +284,16 @@ async function auditLanguageIsolation(page, mode, contextLabel) {
     const ariaLabels = Array.from(document.querySelectorAll("[aria-label]"))
       .map((el) => el.getAttribute("aria-label") || "")
       .join(" ");
+    const imgAlts = Array.from(document.querySelectorAll("img[alt]"))
+      .map((el) => el.getAttribute("alt") || "")
+      .join(" ");
     return {
       lang: document.documentElement.lang,
       title: document.title,
       bodyText: document.body.innerText,
       placeholders,
       ariaLabels,
+      imgAlts,
       impactDialogCount: document.querySelectorAll("dialog.impact-dialog").length,
     };
   });
@@ -299,28 +303,88 @@ async function auditLanguageIsolation(page, mode, contextLabel) {
   }
 
   const combinedVisible = `${snapshot.title}\n${snapshot.bodyText}\n${snapshot.placeholders}`;
+  const combinedAccessible = `${snapshot.ariaLabels} ${snapshot.imgAlts}`;
   assertNoForbiddenTerms(combinedVisible, contextLabel);
 
   if (mode === "en") {
     const cjkMatches = combinedVisible.match(/[\u4e00-\u9fff]/g) || [];
-    const ariaCjk = snapshot.ariaLabels.match(/[\u4e00-\u9fff]/g) || [];
+    const ariaCjk = combinedAccessible.match(/[\u4e00-\u9fff]/g) || [];
     if (cjkMatches.length > 0 || ariaCjk.length > 0) {
       throw new Error(
-        `EN bilingual isolation failed (${contextLabel}): found ${cjkMatches.length} visible CJK chars (${cjkMatches.slice(0, 10).join("")}) and ${ariaCjk.length} aria CJK chars.`
+        `EN bilingual isolation failed (${contextLabel}): found ${cjkMatches.length} visible CJK chars (${cjkMatches.slice(0, 10).join("")}) and ${ariaCjk.length} aria/alt CJK chars.`
       );
     }
     return { cjkCount: 0, latinWordCount: null };
   }
 
-  // ZH mode: zero stray Latin words (/[A-Za-z]{2,}/) across title, bodyText, placeholders, and ariaLabels
+  // ZH mode: zero stray Latin words (/[A-Za-z]{2,}/) across title, bodyText, placeholders, ariaLabels, and img alt
   const visibleLatin = combinedVisible.match(/[A-Za-z]{2,}/g) || [];
-  const ariaLatin = snapshot.ariaLabels.match(/[A-Za-z]{2,}/g) || [];
+  const ariaLatin = combinedAccessible.match(/[A-Za-z]{2,}/g) || [];
   if (visibleLatin.length > 0 || ariaLatin.length > 0) {
     throw new Error(
-      `ZH bilingual isolation failed (${contextLabel}): found ${visibleLatin.length} visible Latin words [${[...new Set(visibleLatin)].join(", ")}] and ${ariaLatin.length} aria Latin words [${[...new Set(ariaLatin)].join(", ")}].`
+      `ZH bilingual isolation failed (${contextLabel}): found ${visibleLatin.length} visible Latin words [${[...new Set(visibleLatin)].join(", ")}] and ${ariaLatin.length} aria/alt Latin words [${[...new Set(ariaLatin)].join(", ")}].`
     );
   }
   return { cjkCount: null, latinWordCount: 0 };
+}
+
+async function auditPhotorealisticMedia(page, label, { expectReducedMotion = false } = {}) {
+  // Ensure below-the-fold lazy media has scrolled into view before asserting load state
+  const report = await page.evaluate(async () => {
+    const imgs = Array.from(document.querySelectorAll("img"));
+    const videos = Array.from(document.querySelectorAll("video"));
+    const imgResults = imgs.map((img) => ({
+      src: img.getAttribute("src") || "",
+      complete: img.complete,
+      naturalWidth: img.naturalWidth,
+      naturalHeight: img.naturalHeight,
+    }));
+    const videoResults = videos.map((v) => ({
+      poster: v.getAttribute("poster") || "",
+      sources: Array.from(v.querySelectorAll("source")).map((s) => s.getAttribute("src") || ""),
+      muted: v.muted,
+      loop: v.loop,
+      playsInline: v.playsInline,
+      readyState: v.readyState,
+      errorCode: v.error ? v.error.code : null,
+      videoWidth: v.videoWidth,
+      videoHeight: v.videoHeight,
+    }));
+    return { imgResults, videoResults };
+  });
+
+  const brokenImgs = report.imgResults.filter((i) => !i.complete || i.naturalWidth <= 0);
+  if (brokenImgs.length > 0) {
+    throw new Error(
+      `Broken <img> detected (${label}): ${brokenImgs.map((b) => `${b.src} (complete=${b.complete}, w=${b.naturalWidth})`).join(", ")}`
+    );
+  }
+
+  if (expectReducedMotion) {
+    if (report.videoResults.length !== 0) {
+      throw new Error(`Expected 0 <video> elements under prefers-reduced-motion (${label}), got ${report.videoResults.length}`);
+    }
+    if (report.imgResults.length < 5) {
+      throw new Error(`Expected photorealistic static <img> fallbacks under prefers-reduced-motion (${label}), got ${report.imgResults.length}`);
+    }
+    return report;
+  }
+
+  if (report.videoResults.length < 2) {
+    throw new Error(`Expected at least 2 looping <video> elements (${label}), got ${report.videoResults.length}`);
+  }
+  for (const v of report.videoResults) {
+    if (v.errorCode !== null) {
+      throw new Error(`Video playback error (${label}): poster=${v.poster} errorCode=${v.errorCode}`);
+    }
+    if (!v.muted || !v.loop || !v.playsInline) {
+      throw new Error(`Video missing muted/loop/playsInline (${label}): poster=${v.poster}`);
+    }
+    if (v.readyState < 1) {
+      throw new Error(`Video did not load metadata/frame (${label}): poster=${v.poster} readyState=${v.readyState}`);
+    }
+  }
+  return report;
 }
 
 async function auditLayoutMetrics(page, label, expectFullWidthDesktop) {
@@ -388,12 +452,15 @@ async function run() {
   });
 
   const errors = [];
+  const failedResponses = [];
   const nonGetRequests = [];
   const viewportSummary = [];
+  const mediaSummary = [];
 
   try {
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
+      locale: "en-US",
       acceptDownloads: true,
     });
     // Mandatory TTS silence patch
@@ -413,6 +480,11 @@ async function run() {
         nonGetRequests.push(`${req.method()} ${req.url()}`);
       }
     });
+    page.on("response", (res) => {
+      if (res.status() >= 400) {
+        failedResponses.push(`${res.status()} ${res.url()}`);
+      }
+    });
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
     });
@@ -421,7 +493,16 @@ async function run() {
     });
 
     await page.goto(url, { waitUntil: "networkidle" });
+    await page.waitForTimeout(600);
+
+    // Scroll once to Lookalike so lazy media initializes, then return to top
+    await page.locator("#lookalike").scrollIntoViewIfNeeded();
     await page.waitForTimeout(450);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(300);
+
+    const sunnyMedia = await auditPhotorealisticMedia(page, "Desktop EN Sunny 1440x900");
+    mediaSummary.push(`Sunny EN: imgs=${sunnyMedia.imgResults.length} videos=${sunnyMedia.videoResults.length}`);
 
     // 1. Desktop EN audits across 1440x900 & 1280x720
     await auditLanguageIsolation(page, "en", "EN 1440x900");
@@ -492,11 +573,14 @@ async function run() {
       throw new Error(`Expected local zero-upload notice after warm PNG upload, got: ${warmNotice}`);
     }
 
-    // Toggle to circular portrait frame and capture desktop-uploaded-photo.png
+    // Toggle to circular portrait frame and verify ZERO cartoon medallion SVG on uploaded photo
     await page.getByRole("radio", { name: "Circle portrait" }).click();
     await page.waitForTimeout(200);
     if ((await page.locator(".pawcard-photo-frame.is-circle").count()) !== 1) {
       throw new Error("Circle portrait frame toggle did not activate .is-circle class.");
+    }
+    if ((await page.locator(".pawcard-avatar-medallion, .pet-avatar-svg").count()) !== 0) {
+      throw new Error("Cartoon SVG avatar or medallion still present after local photo upload!");
     }
     await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-uploaded-photo.png") });
 
@@ -561,11 +645,14 @@ async function run() {
       throw new Error(`Old success notice remained after invalid .txt upload: ${invalidNoticeText}`);
     }
 
-    // 3f. Restore illustration
-    await page.getByRole("button", { name: "Restore illustration" }).click();
-    await page.waitForTimeout(150);
+    // 3f. Restore preset photo (must restore real photographic preset, zero cartoon SVG)
+    await page.getByRole("button", { name: "Restore preset photo" }).click();
+    await page.waitForTimeout(200);
     if ((await page.locator(".pawcard-user-photo").count()) !== 0) {
-      throw new Error("Restore illustration did not clear uploaded photo preview.");
+      throw new Error("Restore preset photo did not clear uploaded photo preview.");
+    }
+    if ((await page.locator(".pet-avatar-svg").count()) !== 0) {
+      throw new Error("Restore preset photo fell back to cartoon SVG instead of photorealistic preset!");
     }
 
     // 4. Switch preset to Soot, unlock ALL $2/$3/$5 tiers, verify care record + card & room PNG exports
@@ -609,8 +696,25 @@ async function run() {
     await page.getByRole("button", { name: "Offer treat" }).click();
     await page.getByRole("button", { name: "Toss feather toy" }).click();
     await page.getByRole("button", { name: "Rainy evening lamp" }).click();
-    await page.waitForTimeout(550);
+    await page.waitForTimeout(650);
+    const rainyMedia = await auditPhotorealisticMedia(page, "Desktop EN Rainy + All Perks");
+    mediaSummary.push(`Rainy+Perks EN: imgs=${rainyMedia.imgResults.length} videos=${rainyMedia.videoResults.length}`);
     await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-cozy-room.png") });
+
+    // Capture Lookalike section screenshot with photorealistic shelter companion loop
+    await page.locator("#lookalike").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-lookalike.png") });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(200);
+
+    // Capture ZH Rainy + All Perks screenshot for Oracle review
+    await page.getByRole("button", { name: "Switch language to Chinese" }).click();
+    await page.waitForTimeout(300);
+    await auditLanguageIsolation(page, "zh", "ZH Rainy + All Perks");
+    await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-zh-rainy-perks.png") });
+    await page.getByRole("button", { name: "切换为英文版" }).click();
+    await page.waitForTimeout(250);
 
     const [roomPostcardDl] = await Promise.all([
       page.waitForEvent("download"),
@@ -627,7 +731,10 @@ async function run() {
     await page.screenshot({ path: path.join(SHOTS_DIR, "desktop-sandbox.png") });
 
     // 5. Mobile 390x844 graceful fallback check (EN & ZH)
-    const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobileContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      locale: "en-US",
+    });
     await mobileContext.addInitScript(() => {
       if ("speechSynthesis" in window && window.speechSynthesis) {
         window.speechSynthesis.speak = (u) => {
@@ -641,6 +748,11 @@ async function run() {
         nonGetRequests.push(`mobile ${req.method()} ${req.url()}`);
       }
     });
+    mPage.on("response", (res) => {
+      if (res.status() >= 400) {
+        failedResponses.push(`mobile ${res.status()} ${res.url()}`);
+      }
+    });
     mPage.on("console", (msg) => {
       if (msg.type() === "error") errors.push(`mobile console.error: ${msg.text()}`);
     });
@@ -649,7 +761,7 @@ async function run() {
     });
 
     await mPage.goto(url, { waitUntil: "networkidle" });
-    await mPage.waitForTimeout(350);
+    await mPage.waitForTimeout(500);
     await auditLanguageIsolation(mPage, "en", "Mobile EN 390x844");
     const mEn = await auditLayoutMetrics(mPage, "Mobile EN 390x844", false);
     viewportSummary.push(`Mobile EN 390x844: main=${mEn.mainWidth}px overflow=${mEn.overflow}`);
@@ -657,16 +769,79 @@ async function run() {
 
     await mPage.locator("#room").scrollIntoViewIfNeeded();
     await mPage.getByRole("button", { name: "Toss feather toy" }).click();
-    await mPage.waitForTimeout(350);
+    await mPage.waitForTimeout(400);
     await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-cozy-room.png") });
 
     await mPage.evaluate(() => window.scrollTo(0, 0));
     await mPage.getByRole("button", { name: "Switch language to Chinese" }).click();
-    await mPage.waitForTimeout(250);
+    await mPage.waitForTimeout(300);
     await auditLanguageIsolation(mPage, "zh", "Mobile ZH 390x844");
     const mZh = await auditLayoutMetrics(mPage, "Mobile ZH 390x844", false);
     viewportSummary.push(`Mobile ZH 390x844: main=${mZh.mainWidth}px overflow=${mZh.overflow}`);
+    await mPage.screenshot({ path: path.join(SHOTS_DIR, "mobile-zh.png") });
 
+    // 6. Reduced-Motion Static Fallback Audit (prefers-reduced-motion: reduce)
+    const reducedContext = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      locale: "en-US",
+      reducedMotion: "reduce",
+    });
+    await reducedContext.addInitScript(() => {
+      if ("speechSynthesis" in window && window.speechSynthesis) {
+        window.speechSynthesis.speak = (u) => {
+          if (u && typeof u.onend === "function") setTimeout(() => u.onend(new Event("end")), 0);
+        };
+      }
+    });
+    const rPage = await reducedContext.newPage();
+    rPage.on("response", (res) => {
+      if (res.status() >= 400) {
+        failedResponses.push(`reduced ${res.status()} ${res.url()}`);
+      }
+    });
+    rPage.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(`reduced console.error: ${msg.text()}`);
+    });
+    rPage.on("pageerror", (err) => {
+      errors.push(`reduced pageerror: ${err.message}`);
+    });
+    await rPage.goto(url, { waitUntil: "networkidle" });
+    await rPage.locator("#lookalike").scrollIntoViewIfNeeded();
+    await rPage.waitForTimeout(300);
+    await rPage.evaluate(() => window.scrollTo(0, 0));
+    await rPage.waitForTimeout(300);
+    const reducedMedia = await auditPhotorealisticMedia(rPage, "Reduced-Motion EN 1440x900", {
+      expectReducedMotion: true,
+    });
+    mediaSummary.push(`Reduced-Motion: imgs=${reducedMedia.imgResults.length} videos=${reducedMedia.videoResults.length}`);
+    await rPage.screenshot({ path: path.join(SHOTS_DIR, "desktop-reduced-motion.png") });
+    await reducedContext.close();
+
+    // 7. Auto-detect zh-CN default language on first paint
+    const zhAutoContext = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      locale: "zh-CN",
+    });
+    await zhAutoContext.addInitScript(() => {
+      if ("speechSynthesis" in window && window.speechSynthesis) {
+        window.speechSynthesis.speak = (u) => {
+          if (u && typeof u.onend === "function") setTimeout(() => u.onend(new Event("end")), 0);
+        };
+      }
+    });
+    const zhAutoPage = await zhAutoContext.newPage();
+    await zhAutoPage.goto(url, { waitUntil: "networkidle" });
+    await zhAutoPage.waitForTimeout(300);
+    const autoLang = await zhAutoPage.evaluate(() => document.documentElement.lang);
+    if (autoLang !== "zh-CN") {
+      throw new Error(`Expected navigator.language=zh-CN to initialize in zh-CN, got lang=${autoLang}`);
+    }
+    await auditLanguageIsolation(zhAutoPage, "zh", "Auto-detected ZH 1440x900");
+    await zhAutoContext.close();
+
+    if (failedResponses.length > 0) {
+      throw new Error(`HTTP >=400 / 404 responses detected:\n${failedResponses.join("\n")}`);
+    }
     if (nonGetRequests.length > 0) {
       throw new Error(`Zero-upload privacy violation — detected non-GET network requests:\n${nonGetRequests.join("\n")}`);
     }
@@ -675,8 +850,12 @@ async function run() {
     }
 
     console.log("[PawCard Smoke] PASS");
-    console.log("  Bilingual Isolation: EN CJK=0 | ZH LatinWords=0 (checked DOM, title, placeholders, aria-labels, unlocked care record)");
+    console.log("  Bilingual Isolation: EN CJK=0 | ZH LatinWords=0 (checked DOM, title, placeholders, aria-labels, img alt, unlocked care record)");
     console.log("  Cost & Transparency Panel: ABSENT from consumer UI (0 dialogs, 0 judge/margin/ML terms)");
+    console.log("  Photorealistic Media Audit: 0 HTTP 4xx/5xx, all <img> complete & naturalWidth>0, all <video> muted/loop/playsInline & error-free:");
+    for (const line of mediaSummary) {
+      console.log(`    - ${line}`);
+    }
     console.log("  Viewports:");
     for (const line of viewportSummary) {
       console.log(`    - ${line}`);

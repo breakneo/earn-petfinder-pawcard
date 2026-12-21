@@ -9,8 +9,8 @@
   --ink-primary: #182a22;
   --ink-muted: #4a5d53;
 
-  --accent-coral: #d95b38;
-  --accent-coral-hover: #bf4a2a;
+  --accent-coral: #be4927;
+  --accent-coral-hover: #a13a1c;
   --accent-meadow: #2f7a54;
   --accent-honey: #d99326;
 
@@ -246,10 +246,11 @@ body {
 }
 
 .pawcard-subtitle {
-  font-size: var(--text-sm);
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--ink-muted);
   margin: 0 0 0.1rem;
+  white-space: nowrap;
 }
 
 .pawcard-pet-name {
@@ -329,21 +330,19 @@ body {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
-  object-position: center;
+  object-position: center 14%;
   display: block;
 }
 
-.pawcard-avatar-medallion {
+.blossom-frame-overlay {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
-  width: 34%;
-  aspect-ratio: 1 / 1;
-  background: rgba(251, 251, 247, 0.96);
-  border-radius: 50%;
-  border: 3px solid var(--bg-surface);
-  box-shadow: 0 8px 20px rgba(24, 42, 34, 0.18);
-  padding: 3px;
+  inset: -13.5%;
+  inline-size: 127%;
+  block-size: 127%;
+  object-fit: fill;
+  z-index: 3;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(138, 86, 62, 0.16));
 }
 
 .photo-frame-bar {
@@ -399,7 +398,7 @@ body {
   position: absolute;
   right: 10px;
   top: 10px;
-  z-index: 3;
+  z-index: 4;
   width: 68px;
   height: 68px;
   border-radius: 50%;
@@ -733,12 +732,153 @@ body {
   box-shadow: 0 12px 30px rgba(24, 42, 34, 0.05);
 }
 
-.room-canvas {
+.room-stage-frame {
+  position: relative;
   inline-size: 100%;
-  block-size: auto;
   aspect-ratio: 2 / 1;
+  background: #ebe4d6;
+  overflow: clip;
+}
+
+.room-backdrop-media {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
   display: block;
-  background: #f7f5ee;
+  z-index: 1;
+}
+
+.room-prop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.room-prop-img {
+  position: absolute;
+  block-size: auto;
+  display: block;
+  user-select: none;
+  transition: filter 280ms var(--ease-out);
+}
+
+.room-stage-frame.is-rainy .room-prop-img:not(.prop-guardian-lantern) {
+  filter: brightness(0.86) saturate(0.95) sepia(0.08) drop-shadow(0 8px 10px rgba(16, 12, 8, 0.42));
+}
+
+.prop-cat-tree {
+  left: 44.8%;
+  bottom: 33.5%;
+  inline-size: 8.6%;
+  filter: drop-shadow(0 7px 8px rgba(34, 24, 16, 0.28));
+}
+
+.prop-velvet-cushion {
+  left: 65.5%;
+  bottom: 14.5%;
+  inline-size: 13.6%;
+  filter: drop-shadow(0 8px 10px rgba(34, 24, 16, 0.3));
+}
+
+.prop-ceramic-bowl {
+  left: 12%;
+  bottom: 11.5%;
+  inline-size: 7.2%;
+  filter: drop-shadow(0 5px 6px rgba(34, 24, 16, 0.28));
+}
+
+.prop-monstera-pot {
+  left: 0.8%;
+  bottom: 4.5%;
+  inline-size: 10.6%;
+  filter: drop-shadow(0 10px 12px rgba(24, 18, 12, 0.34));
+}
+
+.prop-guardian-lantern {
+  left: 48.5%;
+  top: 0;
+  inline-size: 7.8%;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 6px 14px rgba(245, 184, 65, 0.38));
+}
+
+.room-lantern-glow {
+  position: absolute;
+  left: 48.5%;
+  top: 14.5%;
+  inline-size: 24%;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 212, 126, 0.46) 0%, rgba(255, 212, 126, 0) 70%);
+}
+
+.room-wall-portrait {
+  position: absolute;
+  left: 25.2%;
+  top: 14.5%;
+  inline-size: 15.8%;
+  block-size: 22.5%;
+  padding: 4px;
+  border-radius: 6px;
+  background: linear-gradient(145deg, #b89056, #906b38);
+  box-shadow: 0 7px 16px rgba(26, 20, 14, 0.24);
+  transition: filter 280ms var(--ease-out);
+}
+
+.room-stage-frame.is-rainy .room-wall-portrait {
+  filter: brightness(0.76) sepia(0.14);
+}
+
+.room-wall-portrait-mat {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 5px;
+  border-radius: 3px;
+  background: #f4efe4;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  overflow: hidden;
+}
+
+.room-wall-portrait-img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  border-radius: 2px;
+  display: block;
+}
+
+.room-wall-portrait-heart {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  background: rgba(251, 248, 241, 0.94);
+  color: var(--accent-coral);
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(24, 42, 34, 0.16);
+}
+
+.room-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+  background: transparent;
 }
 
 .room-toolbar {
@@ -840,9 +980,14 @@ body {
   background: var(--bg-tint);
   border-radius: var(--radius-lg);
   aspect-ratio: 1 / 1;
-  padding: 0.85rem;
+  padding: 0;
   border: 1px solid var(--border-subtle);
+  box-shadow: 0 10px 26px rgba(24, 42, 34, 0.08);
   overflow: clip;
+}
+
+.lookalike-portrait-frame .pet-media-visual {
+  object-position: center 22%;
 }
 
 .rule4b-caption {

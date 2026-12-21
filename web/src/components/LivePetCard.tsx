@@ -1,6 +1,26 @@
-import { useState } from "react";
-import { MEDIA_ASSETS_ENABLED, PET_MEDIA_SLOTS } from "../data/mediaSlots";
+import { useEffect, useState } from "react";
+import { MEDIA_ASSETS_ENABLED, PET_MEDIA_SLOTS, ROOM_PROP_SLOTS } from "../data/mediaSlots";
 import type { CoatPalette, Locale, PersonalityTraits, PetProfile, PhotoFrameStyle, Species, TierId } from "../types";
+
+export function usePrefersReducedMotion(): boolean {
+  const [prefersReduced, setPrefersReduced] = useState<boolean>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return false;
+    }
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onChange = (e: MediaQueryListEvent) => setPrefersReduced(e.matches);
+    setPrefersReduced(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  return prefersReduced;
+}
 
 interface PetSvgProps {
   species: Species;
@@ -191,30 +211,36 @@ export function PetMediaAvatar({
   eager = false,
   className = "",
 }: PetMediaAvatarProps) {
-  const [failed, setFailed] = useState(false);
+  const prefersReduced = usePrefersReducedMotion();
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setVideoFailed(false);
+    setImgFailed(false);
+  }, [petId]);
+
   const slot = MEDIA_ASSETS_ENABLED ? PET_MEDIA_SLOTS[petId] : undefined;
 
-  if (slot && !failed) {
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    if (prefersReduced) {
+  if (slot && !imgFailed) {
+    if (prefersReduced || videoFailed) {
       return (
         <img
           src={slot.portraitUrl}
           alt={locale === "zh" ? `${name} 的实拍肖像` : `${name} portrait`}
           width={slot.width}
           height={slot.height}
+          fetchPriority={eager ? "high" : undefined}
           loading={eager ? undefined : "lazy"}
           className={`pet-media-visual ${className}`}
-          onError={() => setFailed(true)}
+          onError={() => setImgFailed(true)}
         />
       );
     }
 
     return (
       <video
+        key={slot.id}
         className={`pet-media-visual ${className}`}
         width={slot.width}
         height={slot.height}
@@ -223,13 +249,13 @@ export function PetMediaAvatar({
         loop
         muted
         playsInline
-        preload="metadata"
+        preload={eager ? "auto" : "metadata"}
         {...(!eager ? ({ loading: "lazy" } as Record<string, string>) : {})}
         aria-label={locale === "zh" ? `${name} 的动态肖像` : `${name} living portrait`}
-        onError={() => setFailed(true)}
+        onError={() => setVideoFailed(true)}
       >
         <source src={slot.loopWebmUrl} type="video/webm" />
-        <source src={slot.loopMp4Url} type="video/mp4" />
+        <source src={slot.loopMp4Url} type="video/mp4" onError={() => setVideoFailed(true)} />
       </video>
     );
   }
@@ -286,29 +312,41 @@ export function LivePetCard({
       <div className="pawcard-header">
         <div>
           <p className="pawcard-subtitle">
-            {locale === "zh" ? "爪迹活体藏卡" : "Living Keepsake"} · {traitSummary}
+            {locale === "zh" ? "爪迹活体藏卡" : "Keepsake"} · {traitSummary}
           </p>
           <h2 className="pawcard-pet-name">{displayName}</h2>
         </div>
 
         <div
           className="swatch-row"
+          role="img"
           aria-label={locale === "zh" ? "提取的毛色色板" : "Extracted coat palette"}
         >
-          <span className="swatch-dot" style={{ backgroundColor: pet.palette.primary }} />
-          <span className="swatch-dot" style={{ backgroundColor: pet.palette.secondary }} />
-          <span className="swatch-dot" style={{ backgroundColor: pet.palette.accent }} />
+          <span className="swatch-dot" aria-hidden="true" style={{ backgroundColor: pet.palette.primary }} />
+          <span className="swatch-dot" aria-hidden="true" style={{ backgroundColor: pet.palette.secondary }} />
+          <span className="swatch-dot" aria-hidden="true" style={{ backgroundColor: pet.palette.accent }} />
         </div>
       </div>
 
       <div className="pawcard-stage">
-        {hasSeasonal && (
-          <div className="seasonal-petals" aria-hidden="true">
-            <span className="petal petal-1" />
-            <span className="petal petal-2" />
-            <span className="petal petal-3" />
-            <span className="petal petal-4" />
-          </div>
+        {hasSeasonal && MEDIA_ASSETS_ENABLED && ROOM_PROP_SLOTS["prop-blossom-frame"] ? (
+          <img
+            src={ROOM_PROP_SLOTS["prop-blossom-frame"].imageUrl}
+            alt=""
+            aria-hidden="true"
+            width={ROOM_PROP_SLOTS["prop-blossom-frame"].width}
+            height={ROOM_PROP_SLOTS["prop-blossom-frame"].height}
+            className="blossom-frame-overlay"
+          />
+        ) : (
+          hasSeasonal && (
+            <div className="seasonal-petals" aria-hidden="true">
+              <span className="petal petal-1" />
+              <span className="petal petal-2" />
+              <span className="petal petal-3" />
+              <span className="petal petal-4" />
+            </div>
+          )
         )}
 
         {pet.photoDataUrl ? (
@@ -318,14 +356,6 @@ export function LivePetCard({
                 src={pet.photoDataUrl}
                 alt={locale === "zh" ? `${displayName} 的本地照片预览` : `${displayName} local photo preview`}
                 className="pawcard-user-photo"
-              />
-            </div>
-            <div className="pawcard-avatar-medallion">
-              <PetIllustrationSvg
-                species={pet.species}
-                palette={pet.palette}
-                traits={pet.traits}
-                locale={locale}
               />
             </div>
           </div>
@@ -346,8 +376,8 @@ export function LivePetCard({
             className="guardian-wax-seal"
             aria-label={locale === "zh" ? "已解锁 30 天守护印章" : "30-Day Guardian Seal unlocked"}
           >
-            <span>{locale === "zh" ? "守护" : "30-DAY"}</span>
-            <strong>{locale === "zh" ? "印章" : "GUARDIAN"}</strong>
+            <span>{locale === "zh" ? "30天" : "30-DAY"}</span>
+            <strong>{locale === "zh" ? "守护印章" : "GUARDIAN"}</strong>
           </div>
         )}
       </div>
