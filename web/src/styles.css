@@ -1185,6 +1185,89 @@ body {
   box-shadow: 0 12px 30px rgba(24, 42, 34, 0.06);
 }
 
+/* Top Mode Switcher Bar inside Keepsake Room Shell */
+.room-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.4rem 0.85rem;
+  background: var(--bg-page);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.room-mode-switcher .segment-item {
+  font-size: 0.8rem;
+  padding: 0.3rem 0.65rem;
+}
+
+.room-mode-switcher .segment-item[aria-checked="true"] {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 2px 6px rgba(24, 42, 34, 0.08);
+}
+
+.room-mode-note {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.room-head-actions .btn-primary.compact-btn {
+  inline-size: auto;
+  padding: 0.44rem 0.92rem;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.room-mode-note.is-authentic {
+  color: var(--accent-meadow);
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+
+.authentic-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-meadow);
+  flex-shrink: 0;
+  transform: translateY(-1px);
+}
+
+.room-mode-note.is-sample-notice {
+  color: var(--ink-primary);
+}
+
+.mode-note-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent-coral);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mode-note-link:hover {
+  color: #a63d1e;
+}
+
+.room-stage-body {
+  position: relative;
+}
+
 /* 16:9 Panoramic Interactive Stage sized to fit inside single desktop viewport */
 .room-stage-frame {
   position: relative;
@@ -1192,6 +1275,307 @@ body {
   aspect-ratio: 16 / 9;
   background: #ebe4d6;
   overflow: clip;
+}
+
+/* =========================================================
+   R7 Keepsake Room: Warm Atmospheric Living Room + Dual Real-Photo Polaroids
+   ========================================================= */
+.room-stage-frame.is-keepsake-stage {
+  aspect-ratio: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1rem, 2.2vw, 1.85rem) clamp(1rem, 2.8vw, 2.4rem);
+  background: #efe7d8;
+}
+
+.keepsake-atmosphere-bg {
+  position: absolute;
+  inset: -6%;
+  inline-size: 112%;
+  block-size: 112%;
+  object-fit: cover;
+  z-index: 1;
+  pointer-events: none;
+  filter: blur(18px) brightness(1.03) saturate(0.92);
+  transition: filter 360ms var(--ease-out);
+}
+
+.keepsake-atmosphere-bg.is-rainy-warm {
+  filter: blur(18px) brightness(0.68) saturate(0.86);
+}
+
+.keepsake-atmosphere-bg.is-rainy-dark {
+  filter: blur(18px) brightness(0.46) saturate(0.6) hue-rotate(-10deg);
+}
+
+.keepsake-atmosphere-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(251, 247, 238, 0.48) 0%,
+    rgba(241, 231, 212, 0.56) 100%
+  );
+  transition: background 360ms var(--ease-out);
+}
+
+.keepsake-atmosphere-scrim.is-rainy-warm {
+  background:
+    radial-gradient(ellipse 56% 72% at 88% 26%, rgba(255, 206, 120, 0.28) 0%, transparent 68%),
+    linear-gradient(180deg, rgba(22, 30, 42, 0.46) 0%, rgba(36, 28, 22, 0.56) 100%);
+}
+
+.keepsake-atmosphere-scrim.is-rainy-dark {
+  background: linear-gradient(
+    180deg,
+    rgba(14, 22, 34, 0.62) 0%,
+    rgba(12, 18, 28, 0.72) 100%
+  );
+}
+
+.keepsake-duo-wall {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(0.85rem, 2.2vw, 2rem);
+  inline-size: min(100%, 760px);
+  margin-inline: auto;
+}
+
+.keepsake-polaroid {
+  position: relative;
+  margin: 0;
+  background: #fffdf8;
+  border: 1.5px solid rgba(214, 207, 192, 0.95);
+  border-radius: 16px;
+  padding: 0.72rem 0.72rem 0.68rem;
+  box-shadow: 0 16px 34px rgba(24, 42, 34, 0.16), 0 3px 10px rgba(24, 42, 34, 0.08);
+  transition: transform 240ms var(--ease-out), border-color 220ms var(--ease-out), box-shadow 220ms var(--ease-out);
+}
+
+.keepsake-polaroid.is-left {
+  transform: rotate(-1.25deg);
+}
+
+.keepsake-polaroid.is-right {
+  transform: rotate(1.25deg);
+}
+
+.keepsake-polaroid:hover {
+  transform: rotate(0deg) translateY(-3px);
+}
+
+.room-stage-frame.has-sunbeam-decor .keepsake-polaroid {
+  border-color: rgba(217, 147, 38, 0.72);
+  box-shadow: 0 18px 36px rgba(24, 42, 34, 0.18), 0 0 0 2px rgba(255, 222, 144, 0.35);
+}
+
+.keepsake-duo-wall.is-fx-treat .keepsake-polaroid {
+  animation: keepsake-happy-bob 700ms var(--ease-out) 2;
+}
+
+.keepsake-duo-wall.is-fx-play .keepsake-polaroid.is-left {
+  animation: keepsake-play-tilt-l 650ms var(--ease-out) 2;
+}
+
+.keepsake-duo-wall.is-fx-play .keepsake-polaroid.is-right {
+  animation: keepsake-play-tilt-r 650ms var(--ease-out) 2;
+}
+
+.keepsake-duo-wall.is-fx-pat .keepsake-polaroid {
+  box-shadow: 0 16px 38px rgba(217, 147, 38, 0.28), 0 0 0 3px rgba(255, 226, 168, 0.45);
+}
+
+@keyframes keepsake-happy-bob {
+  0%, 100% { translate: 0 0; }
+  45% { translate: 0 -6px; }
+}
+
+@keyframes keepsake-play-tilt-l {
+  0%, 100% { transform: rotate(-1.25deg); }
+  50% { transform: rotate(-3.2deg) translateY(-4px); }
+}
+
+@keyframes keepsake-play-tilt-r {
+  0%, 100% { transform: rotate(1.25deg); }
+  50% { transform: rotate(3.2deg) translateY(-4px); }
+}
+
+.polaroid-ribbon {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  background: var(--ink-primary);
+  color: #fbfbf7;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  padding: 0.16rem 0.68rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 4px 10px rgba(24, 42, 34, 0.2);
+}
+
+.polaroid-ribbon.is-shelter {
+  background: var(--accent-meadow);
+}
+
+.keepsake-photo-window {
+  position: relative;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  max-block-size: clamp(160px, 27dvh, 265px);
+  border-radius: 10px;
+  overflow: clip;
+  background: var(--bg-tint);
+  border: 1px solid rgba(24, 42, 34, 0.08);
+}
+
+.keepsake-preset-wrap {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.keepsake-photo-media {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+  display: block;
+}
+
+.keepsake-wait-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  background: rgba(180, 62, 30, 0.94);
+  color: #fffdf8;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.18rem 0.56rem;
+  border-radius: 999px;
+  box-shadow: 0 4px 10px rgba(24, 42, 34, 0.24);
+  white-space: nowrap;
+}
+
+.keepsake-polaroid-caption {
+  padding-block-start: 0.52rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.polaroid-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+}
+
+.keepsake-pet-name {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.polaroid-species-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent-meadow);
+  background: #edf5ef;
+  padding: 0.08rem 0.44rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.polaroid-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  min-inline-size: 0;
+}
+
+.polaroid-swatches {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.polaroid-swatch-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(24, 42, 34, 0.14);
+}
+
+.polaroid-swatch-dot + .polaroid-swatch-dot {
+  margin-inline-start: -3px;
+}
+
+.polaroid-coat-label,
+.polaroid-wish-line {
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.keepsake-heart-connector {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #fffdf8;
+  border: 2px solid var(--accent-coral);
+  color: var(--accent-coral);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  box-shadow: 0 8px 20px rgba(24, 42, 34, 0.18);
+  flex-shrink: 0;
+  transition: transform 220ms var(--ease-out), border-color 220ms var(--ease-out);
+}
+
+.keepsake-heart-connector.is-golden {
+  background: #fff6e0;
+  border-color: var(--accent-honey);
+  box-shadow: 0 8px 22px rgba(217, 147, 38, 0.28);
+}
+
+/* Aligned 2-Column Dialogue Strip beneath Keepsake Room Polaroids (zero photo overlap!) */
+.room-dialogue-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  padding: 0.55rem 0.9rem;
+  background: var(--bg-page);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.room-dialogue-strip .dialogue-bubble {
+  background: var(--bg-surface);
+  box-shadow: 0 2px 8px rgba(24, 42, 34, 0.05);
+  padding: 0.42rem 0.72rem;
+}
+
+.room-dialogue-strip .dialogue-bubble.is-speaker-b {
+  margin-inline-start: 0;
 }
 
 .room-backdrop-media {
@@ -1993,6 +2377,77 @@ body {
   background: #ebe4d6;
 }
 
+.mini-room-stage.is-keepsake-mini {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mini-room-bg-blur {
+  position: absolute;
+  inset: -8%;
+  inline-size: 116%;
+  block-size: 116%;
+  object-fit: cover;
+  filter: blur(8px) brightness(1.02) saturate(0.9);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.mini-keepsake-frames {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  inline-size: 86%;
+}
+
+.mini-polaroid {
+  width: 41%;
+  aspect-ratio: 1 / 1;
+  background: #fffdf8;
+  padding: 3px 3px 8px;
+  border-radius: 6px;
+  box-shadow: 0 4px 10px rgba(24, 42, 34, 0.2);
+  overflow: hidden;
+  display: block;
+}
+
+.mini-polaroid.is-left {
+  transform: rotate(-2deg);
+}
+
+.mini-polaroid.is-right {
+  transform: rotate(2deg);
+}
+
+.mini-polaroid img,
+.mini-polaroid-fill {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  border-radius: 3px;
+  display: block;
+}
+
+.mini-polaroid-heart {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fffdf8;
+  border: 1.5px solid var(--accent-coral);
+  color: var(--accent-coral);
+  font-size: 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(24, 42, 34, 0.16);
+}
+
 .mini-room-img {
   inline-size: 100%;
   block-size: 100%;
@@ -2205,8 +2660,16 @@ body {
     overflow-y: auto;
   }
 
-  .room-stage-shell {
-    inline-size: min(100%, calc((100dvh - 264px) * 16 / 9));
+  .room-stage-shell.is-sample-shell {
+    inline-size: min(100%, calc((100dvh - 338px) * 16 / 9));
+  }
+
+  .room-stage-shell.is-keepsake-shell {
+    inline-size: min(100%, 1180px);
+  }
+
+  .room-stage-frame.is-keepsake-stage {
+    block-size: clamp(270px, calc(100dvh - 372px), 500px);
   }
 }
 
@@ -2309,12 +2772,42 @@ body {
     height: 40px;
   }
 
-  .room-stage-shell {
-    inline-size: min(100%, calc((100dvh - 302px) * 16 / 9));
+  .room-stage-shell.is-sample-shell {
+    inline-size: min(100%, calc((100dvh - 354px) * 16 / 9));
+  }
+
+  .room-stage-frame.is-keepsake-stage {
+    block-size: clamp(240px, calc(100dvh - 376px), 315px);
+    padding: 0.65rem 1.4rem;
+  }
+
+  .keepsake-photo-window {
+    max-block-size: 164px;
+  }
+
+  .keepsake-polaroid {
+    padding: 0.48rem 0.54rem 0.44rem;
+  }
+
+  .keepsake-polaroid-caption {
+    padding-block-start: 0.3rem;
+    gap: 0.1rem;
+  }
+
+  .room-dialogue-strip {
+    padding: 0.34rem 0.78rem;
+  }
+
+  .room-dialogue-strip .dialogue-bubble {
+    padding: 0.3rem 0.62rem;
+  }
+
+  .room-mode-bar {
+    padding: 0.3rem 0.78rem;
   }
 
   .room-bottom-bar {
-    padding: 0.42rem 0.85rem;
+    padding: 0.36rem 0.85rem;
   }
 
   .room-tool-btn {
@@ -2322,17 +2815,33 @@ body {
   }
 
   .tier-column {
-    padding: 0.72rem 0.9rem;
-    row-gap: 0.32rem;
+    padding: 0.54rem 0.8rem;
+    row-gap: 0.2rem;
+  }
+
+  .tier-perk,
+  .ledger-sub {
+    font-size: 0.76rem;
+    line-height: 1.28;
   }
 
   .support-live-preview,
   .ledger-panel {
-    padding: 0.68rem 0.9rem;
+    padding: 0.52rem 0.8rem;
+  }
+
+  .ledger-head {
+    margin-block-end: 0.36rem;
+  }
+
+  .mini-card-preview,
+  .mini-room-preview {
+    padding: 0.42rem;
+    gap: 0.28rem;
   }
 
   .ledger-table-wrap {
-    max-block-size: 150px;
+    max-block-size: 118px;
   }
 }
 
@@ -2451,6 +2960,83 @@ body {
   .room-moment-caption {
     text-align: left;
   }
+
+  .room-mode-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+    padding: 0.55rem 0.7rem;
+  }
+
+  .room-mode-switcher {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    inline-size: 100%;
+  }
+
+  .room-mode-switcher .segment-item {
+    font-size: 0.76rem;
+    padding: 0.42rem 0.35rem;
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .room-stage-frame.is-keepsake-stage {
+    block-size: auto;
+    padding: 1.15rem 0.65rem 0.9rem;
+  }
+
+  .keepsake-duo-wall {
+    gap: 0.42rem;
+  }
+
+  .keepsake-polaroid {
+    padding: 0.45rem 0.45rem 0.5rem;
+    border-radius: 12px;
+  }
+
+  .keepsake-polaroid.is-left,
+  .keepsake-polaroid.is-right {
+    transform: none;
+  }
+
+  .polaroid-ribbon {
+    font-size: 0.62rem;
+    padding: 0.12rem 0.48rem;
+    top: -10px;
+  }
+
+  .keepsake-photo-window {
+    aspect-ratio: 1 / 1;
+    max-block-size: 160px;
+  }
+
+  .keepsake-wait-badge {
+    font-size: 0.62rem;
+    padding: 0.14rem 0.4rem;
+    top: 5px;
+    right: 5px;
+  }
+
+  .keepsake-pet-name {
+    font-size: 0.9rem;
+  }
+
+  .polaroid-coat-label,
+  .polaroid-wish-line {
+    font-size: 0.68rem;
+  }
+
+  .keepsake-heart-connector {
+    width: 28px;
+    height: 28px;
+    font-size: 0.85rem;
+  }
+
+  .room-dialogue-strip {
+    grid-template-columns: 1fr;
+    padding: 0.55rem 0.7rem;
+  }
 }
 
 @media (max-width: 640px) {
@@ -2521,6 +3107,9 @@ body {
   .play-yarn-arc,
   .room-rain-veil,
   .room-backdrop-media.is-fade-in,
+  .keepsake-duo-wall.is-fx-treat .keepsake-polaroid,
+  .keepsake-duo-wall.is-fx-play .keepsake-polaroid.is-left,
+  .keepsake-duo-wall.is-fx-play .keepsake-polaroid.is-right,
   .speaker-wave {
     animation: none;
   }

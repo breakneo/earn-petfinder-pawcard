@@ -17,6 +17,7 @@ import type {
   PhotoFrameStyle,
   RoomInteractionKey,
   RoomSceneKey,
+  RoomViewMode,
   SandboxLedgerEntry,
   Species,
   TierId,
@@ -26,7 +27,7 @@ import type {
 const WORKBENCH_TABS: Array<{ id: WorkbenchTabId; en: string; zh: string }> = [
   { id: "studio", en: "Studio", zh: "制卡工坊" },
   { id: "lookalikes", en: "Lookalikes", zh: "寻亲匹配" },
-  { id: "room", en: "Living Room", zh: "迷你云客厅" },
+  { id: "room", en: "Keepsake Room", zh: "同框纪念室" },
   { id: "support", en: "Support", zh: "守护支持" },
 ];
 
@@ -125,7 +126,8 @@ export default function App() {
     }
   }, []);
 
-  // Living Room state (preserved across tab switches)
+  // Keepsake Room state (preserved across tab switches; defaults to 100% real-photo Keepsake Room)
+  const [roomViewMode, setRoomViewMode] = useState<RoomViewMode>("keepsake");
   const [isRainy, setIsRainy] = useState(false);
   const [lampOn, setLampOn] = useState(false);
   const [roomScene, setRoomScene] = useState<RoomSceneKey>("room-sunny-idle");
@@ -311,6 +313,7 @@ export default function App() {
           ...prev,
           id: `upload-${Date.now()}`,
           name: friendlyName,
+          nameZh: formatUploadedPetName(file.name, prev.nameZh || "小伙伴", "zh"),
           palette: analyzed.palette,
           photoDataUrl: analyzed.photoDataUrl,
           mediaType: "video",
@@ -371,6 +374,7 @@ export default function App() {
         ...prev,
         id: `upload-${Date.now()}`,
         name: friendlyName,
+        nameZh: formatUploadedPetName(file.name, prev.nameZh || "小伙伴", "zh"),
         palette: analyzed.palette,
         photoDataUrl: analyzed.photoDataUrl,
         mediaType: isGifFile ? "gif" : "image",
@@ -508,8 +512,9 @@ export default function App() {
     setUnlockedTiers(nextUnlocked);
 
     const railFee = Number((tier.priceUsd * 0.024 + 0.18).toFixed(2));
+    const craftCost = Number((tier.craftCostUsd ?? 0).toFixed(2));
     const infra = 0.001;
-    const net = Number(Math.max(0, tier.priceUsd - railFee).toFixed(2));
+    const net = Number(Math.max(0, tier.priceUsd - railFee - craftCost).toFixed(2));
 
     const entry: SandboxLedgerEntry = {
       id: `${tierId}-${Date.now()}`,
@@ -521,6 +526,7 @@ export default function App() {
       buddyNameZh: activeMatch.buddy.nameZh,
       grossUsd: tier.priceUsd,
       railFeeUsd: railFee,
+      craftCostUsd: craftCost,
       infraUsd: infra,
       netToShelterUsd: net,
       timestamp: new Date().toLocaleTimeString([], {
@@ -621,6 +627,10 @@ export default function App() {
       let nextName = prev.name;
       if (matchedPreset && (prev.name === matchedPreset.name || prev.name === matchedPreset.nameZh)) {
         nextName = next === "zh" ? matchedPreset.nameZh ?? matchedPreset.name : matchedPreset.name;
+      } else if (next === "zh" && /^[A-Za-z0-9 _-]+$/.test(prev.name.trim())) {
+        nextName = prev.nameZh && /[\u4e00-\u9fff]/.test(prev.nameZh) ? prev.nameZh : "小伙伴";
+      } else if (next === "en" && /[\u4e00-\u9fff]/.test(prev.name)) {
+        nextName = "Buddy";
       }
       return {
         ...prev,
@@ -738,6 +748,7 @@ export default function App() {
                 matchedBuddy={activeMatch.buddy}
                 unlockedTiers={unlockedTiers}
                 locale={locale}
+                viewMode={roomViewMode}
                 isRainy={isRainy}
                 lampOn={lampOn}
                 roomScene={roomScene}
@@ -746,6 +757,7 @@ export default function App() {
                 interactionCount={interactionCount}
                 isActionSettled={isActionSettled}
                 postcardSaved={postcardSaved}
+                onChangeViewMode={setRoomViewMode}
                 onToggleSound={() => setSoundEnabled((prev) => !prev)}
                 onTriggerInteraction={handleRoomInteraction}
                 onPostcardSaved={() => setPostcardSaved(true)}

@@ -185,8 +185,8 @@ export function LookalikeSection({
           <div className="lookalike-room-link">
             <button type="button" className="btn-secondary" onClick={onJumpToRoom}>
               {locale === "zh"
-                ? `去迷你云客厅陪 ${buddy.nameZh} 玩一会儿 →`
-                : `Visit ${buddy.name} in the Living Room →`}
+                ? `去同框纪念室与 ${buddy.nameZh} 合影互动 →`
+                : `Visit ${buddy.name} in the Keepsake Room →`}
             </button>
           </div>
         </div>

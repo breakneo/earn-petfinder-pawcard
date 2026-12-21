@@ -8,6 +8,8 @@ export type PhotoFrameStyle = "rounded" | "circle";
 
 export type WorkbenchTabId = "studio" | "lookalikes" | "room" | "support";
 
+export type RoomViewMode = "keepsake" | "sample-reel";
+
 export type RoomSceneKey =
   | "room-sunny-idle"
   | "room-rainy-idle"
@@ -109,6 +111,7 @@ export type TierId = "seasonal_frame" | "cozy_decor" | "guardian_seal";
 export interface SupportTier {
   id: TierId;
   priceUsd: number;
+  craftCostUsd?: number;
   titleEn: string;
   titleZh: string;
   perkEn: string;
@@ -125,6 +128,7 @@ export interface SandboxLedgerEntry {
   buddyNameZh: string;
   grossUsd: number;
   railFeeUsd: number;
+  craftCostUsd: number;
   infraUsd: number;
   netToShelterUsd: number;
   timestamp: string;

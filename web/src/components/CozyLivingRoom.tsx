@@ -9,21 +9,24 @@ import {
 } from "../data/mediaSlots";
 import { getRoomDialogue, petAudio } from "../lib/petAudio";
 import type {
+  CoatPalette,
   Locale,
   PetProfile,
   RoomInteractionKey,
   RoomSceneKey,
+  RoomViewMode,
   RoomVoiceKey,
   ShelterBuddy,
   TierId,
 } from "../types";
-import { usePrefersReducedMotion } from "./LivePetCard";
+import { PetMediaAvatar, usePrefersReducedMotion } from "./LivePetCard";
 
 interface CozyLivingRoomProps {
   userPet: PetProfile;
   matchedBuddy: ShelterBuddy;
   unlockedTiers: Set<TierId>;
   locale: Locale;
+  viewMode: RoomViewMode;
   isRainy: boolean;
   lampOn: boolean;
   roomScene: RoomSceneKey;
@@ -32,6 +35,7 @@ interface CozyLivingRoomProps {
   interactionCount: number;
   isActionSettled: boolean;
   postcardSaved: boolean;
+  onChangeViewMode: (mode: RoomViewMode) => void;
   onToggleSound: () => void;
   onTriggerInteraction: (action: RoomInteractionKey, source?: "hotspot" | "toolbar") => void;
   onPostcardSaved: () => void;
@@ -65,11 +69,64 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  focusY = 0.25
+) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return;
+  const srcRatio = iw / ih;
+  const dstRatio = dw / dh;
+  let sx = 0;
+  let sy = 0;
+  let sw = iw;
+  let sh = ih;
+  if (srcRatio > dstRatio) {
+    sw = ih * dstRatio;
+    sx = (iw - sw) / 2;
+  } else {
+    sh = iw / dstRatio;
+    sy = (ih - sh) * focusY;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+function describeCoatTone(palette: CoatPalette, locale: Locale): string {
+  const [r, g, b] = palette.rgbNormalized;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (lum < 0.28) {
+    return locale === "zh" ? "丝绒深色毛发" : "Velvet dark coat";
+  }
+  if (lum > 0.74) {
+    return locale === "zh" ? "柔和奶油毛色" : "Soft cream coat";
+  }
+  if (r - b > 0.26 && r > 0.56) {
+    return locale === "zh" ? "暖橘琥珀毛色" : "Warm amber coat";
+  }
+  if (r - b > 0.14) {
+    return locale === "zh" ? "暖棕栗色毛发" : "Warm chestnut coat";
+  }
+  return locale === "zh" ? "银灰柔和毛色" : "Soft silver coat";
+}
+
+function getShortWish(story: string, maxLen: number): string {
+  const firstClause = story.split(/[。.!?]/)[0]?.trim() || story.trim();
+  if (firstClause.length <= maxLen) return firstClause;
+  return `${firstClause.slice(0, maxLen - 1)}…`;
+}
+
 export function CozyLivingRoom({
   userPet,
   matchedBuddy,
   unlockedTiers,
   locale,
+  viewMode,
   isRainy,
   lampOn,
   roomScene,
@@ -78,6 +135,7 @@ export function CozyLivingRoom({
   interactionCount,
   isActionSettled,
   postcardSaved,
+  onChangeViewMode,
   onToggleSound,
   onTriggerInteraction,
   onPostcardSaved,
@@ -87,6 +145,7 @@ export function CozyLivingRoom({
   const [backdropVideoFailed, setBackdropVideoFailed] = useState(false);
   const [activeSpeaker, setActiveSpeaker] = useState<"a" | "b" | null>(null);
 
+  const isKeepsakeMode = viewMode === "keepsake";
   const hasDecor = unlockedTiers.has("cozy_decor");
   const hasGuardian = unlockedTiers.has("guardian_seal");
 
@@ -95,7 +154,9 @@ export function CozyLivingRoom({
   const hotspots = resolveRoomHotspots(roomScene, speciesPair, isRainy);
 
   const isCustomUpload = Boolean(userPet.photoDataUrl || userPet.videoObjectUrl);
-  const showShowcaseBadge = sceneMedia.isFallbackPreview || isCustomUpload;
+  const isCustomVideo = userPet.mediaType === "video" && Boolean(userPet.videoObjectUrl);
+  const isCustomGif = userPet.mediaType === "gif" && Boolean(userPet.videoObjectUrl);
+  const showShowcaseBadge = !isKeepsakeMode && (sceneMedia.isFallbackPreview || isCustomUpload);
 
   // Preserve dark rainy evening mood during treat/play/pat instead of flashing sunny daylight
   const isRainyActionOverlay =
@@ -107,12 +168,18 @@ export function CozyLivingRoom({
     sceneMedia.needsTwilightGrade || (isRainyActionOverlay && !lampOn);
   const needsRainyWarmGrade = isRainyActionOverlay && lampOn;
   const showRainStreakVeil = isRainy && (needsTwilightGrade || needsRainyWarmGrade);
-  const showLampDimmer = isRainy && !lampOn && sceneMedia.needsTwilightGrade;
+  const showLampDimmer = !isKeepsakeMode && isRainy && !lampOn && sceneMedia.needsTwilightGrade;
   const showLampAura = (isRainy && lampOn) || (hasGuardian && (!isRainy || lampOn));
+
+  const keepsakeBackdropUrl = isRainy
+    ? lampOn
+      ? "/media/rooms/room-rainy-idle.webp"
+      : "/media/rooms/cd-rainy-lamp-off.webp"
+    : "/media/rooms/room-sunny-idle.webp";
 
   useEffect(() => {
     setBackdropVideoFailed(false);
-  }, [roomScene, speciesPair]);
+  }, [roomScene, speciesPair, viewMode]);
 
   useEffect(() => {
     return () => {
@@ -155,6 +222,24 @@ export function CozyLivingRoom({
       ? "狗狗"
       : "Dog";
 
+  const userCoatLabel = describeCoatTone(userPet.palette, locale);
+  const userFrameRibbon = isCustomVideo
+    ? locale === "zh"
+      ? "我的实拍短片"
+      : "Your Live Clip"
+    : isCustomUpload
+    ? locale === "zh"
+      ? "我的真实照片"
+      : "Your Real Photo"
+    : locale === "zh"
+    ? "我的毛孩肖像"
+    : "Your Companion";
+
+  const buddyWishLine =
+    locale === "zh"
+      ? getShortWish(matchedBuddy.storyZh, 22)
+      : getShortWish(matchedBuddy.storyEn, 46);
+
   const dialogueStateKey = (() => {
     if (interactionCount === 0) return "idle" as const;
     if (activeInteraction === "rainy") {
@@ -165,7 +250,6 @@ export function CozyLivingRoom({
   })();
 
   const dialogue = getRoomDialogue(dialogueStateKey, userPet.species, matchedBuddy.species);
-
   const isDogPair = speciesPair === "dog-dog";
 
   const showcaseBadgeText = (() => {
@@ -182,23 +266,27 @@ export function CozyLivingRoom({
   const momentCaption = (() => {
     if (postcardSaved) {
       return locale === "zh"
-        ? "已保存此刻的高清云客厅明信片。"
-        : "Saved a 16:9 postcard snapshot of your Mini Cozy Living Room.";
+        ? "已导出高清寻亲明信片，快分享给朋友，帮等待中的伙伴被看见。"
+        : "Exported a crisp Keepsake Postcard—share it to help your shelter twin be seen.";
     }
     if (interactionCount === 0) {
-      return locale === "zh"
-        ? "点击画面中的食盆、毛线球、抱枕或落地暖灯，即可触发双毛孩互动与对话。"
-        : "Click the treat bowl, companions, cushion, or floor lamp to start a moment.";
+      return isKeepsakeMode
+        ? locale === "zh"
+          ? "画面中 100% 展示你的真毛孩与同款流浪伙伴，点击下方按钮即可喂零食、轻抚、逗玩或切换雨夜暖灯。"
+          : "100% your real pet beside your shelter twin—use the controls below for treats, pats, play, or rainy lamp."
+        : locale === "zh"
+        ? "点击画面中的食盆、毛线球、抱枕或落地暖灯，即可触发示范短片互动与对话。"
+        : "Click the treat bowl, companions, cushion, or floor lamp to preview sample moments.";
     }
     if (isActionSettled && activeInteraction !== "rainy") {
       if (activeInteraction === "treat") {
         return locale === "zh"
-          ? `${displayUserName} 与 ${displayBuddyName} 享受完零食，又惬意地回到客厅小憩。`
+          ? `${displayUserName} 与 ${displayBuddyName} 享受完零食，又惬意地靠在一起小憩。`
           : `${displayUserName} and ${displayBuddyName} finished their treats and settled back in.`;
       }
       if (activeInteraction === "play") {
         return locale === "zh"
-          ? `${displayUserName} 与 ${displayBuddyName} 追完毛线球，正趴回地毯慢慢歇口气。`
+          ? `${displayUserName} 与 ${displayBuddyName} 追完毛线球，正趴回软毯慢慢歇口气。`
           : `${displayUserName} and ${displayBuddyName} wrapped up their yarn-ball chase and relaxed.`;
       }
       return locale === "zh"
@@ -209,14 +297,14 @@ export function CozyLivingRoom({
       if (isRainy && !lampOn) {
         return locale === "zh"
           ? `落地暖灯已轻轻关上，${displayUserName} 与 ${displayBuddyName} 在幽静蓝调雨夜中安稳入睡。`
-          : `The floor lamp clicked off as ${displayUserName} and ${displayBuddyName} drifted into a quiet twilight rain nap.`;
+          : `The floor lamp clicked off as ${displayUserName} and ${displayBuddyName} drifted into a quiet twilight nap.`;
       }
       return isRainy
         ? locale === "zh"
           ? `窗外下起小雨，落地暖灯亮了起来，${displayUserName} 与 ${displayBuddyName} 一起听雨取暖。`
           : `The floor lamp clicked on as soft rain tapped the window around ${displayUserName} and ${displayBuddyName}.`
         : locale === "zh"
-        ? `午后阳光重新洒满木地板，${displayUserName} 与 ${displayBuddyName} 惬意地晒着太阳。`
+        ? `午后阳光重新洒满纪念室，${displayUserName} 与 ${displayBuddyName} 惬意地晒着太阳。`
         : `Golden afternoon sunlight returned across the room for ${displayUserName} and ${displayBuddyName}.`;
     }
     if (activeInteraction === "treat") {
@@ -283,119 +371,401 @@ export function CozyLivingRoom({
     const ctx = out.getContext("2d");
     if (!ctx) return;
 
-    const backdropImg = await loadImage(sceneMedia.posterUrl);
-    if (backdropImg) {
-      const iw = backdropImg.naturalWidth || backdropImg.width;
-      const ih = backdropImg.naturalHeight || backdropImg.height;
-      const srcRatio = iw / ih;
-      const dstRatio = exportW / exportH;
-      let sx = 0;
-      let sy = 0;
-      let sw = iw;
-      let sh = ih;
-      if (srcRatio > dstRatio) {
-        sw = ih * dstRatio;
-        sx = (iw - sw) / 2;
+    if (isKeepsakeMode) {
+      // 1. Warm blurred real-scene living room backdrop
+      const bgImg = await loadImage(keepsakeBackdropUrl);
+      if (bgImg) {
+        ctx.save();
+        ctx.filter = isRainy
+          ? lampOn
+            ? "blur(18px) brightness(0.68) saturate(0.88)"
+            : "blur(18px) brightness(0.46) saturate(0.62) hue-rotate(-10deg)"
+          : "blur(18px) brightness(1.03) saturate(0.92)";
+        drawCoverImage(ctx, bgImg, -40, -40, exportW + 80, exportH + 80, 0.5);
+        ctx.restore();
       } else {
-        sh = iw / dstRatio;
-        sy = (ih - sh) / 2;
+        ctx.fillStyle = isRainy ? "#222E3B" : "#F3ECE0";
+        ctx.fillRect(0, 0, exportW, exportH);
       }
+
+      // Soft warm gallery atmosphere scrim
+      const scrim = ctx.createLinearGradient(0, 0, 0, exportH);
+      if (isRainy) {
+        scrim.addColorStop(0, lampOn ? "rgba(22, 30, 42, 0.44)" : "rgba(14, 22, 34, 0.62)");
+        scrim.addColorStop(1, lampOn ? "rgba(38, 30, 24, 0.56)" : "rgba(12, 18, 28, 0.72)");
+      } else {
+        scrim.addColorStop(0, "rgba(251, 247, 238, 0.50)");
+        scrim.addColorStop(1, "rgba(241, 231, 212, 0.58)");
+      }
+      ctx.fillStyle = scrim;
+      ctx.fillRect(0, 0, exportW, exportH);
+
+      // $3 Golden sunbeam wash
+      if (hasDecor) {
+        const wash = ctx.createLinearGradient(0, 0, exportW * 0.74, exportH * 0.74);
+        wash.addColorStop(0, "rgba(255, 222, 146, 0.34)");
+        wash.addColorStop(0.5, "rgba(255, 228, 168, 0.12)");
+        wash.addColorStop(1, "rgba(255, 228, 168, 0)");
+        ctx.fillStyle = wash;
+        ctx.fillRect(0, 0, exportW, exportH);
+      }
+
+      // $5 Guardian / Rainy Warm Lamp Radial Glow
+      if (showLampAura) {
+        const lx = exportW * 0.91;
+        const ly = exportH * 0.24;
+        const glow = ctx.createRadialGradient(lx, ly, 24, lx, ly, 360);
+        glow.addColorStop(0, hasGuardian ? "rgba(255, 216, 118, 0.62)" : "rgba(255, 206, 114, 0.42)");
+        glow.addColorStop(0.55, "rgba(252, 196, 88, 0.16)");
+        glow.addColorStop(1, "rgba(255, 212, 126, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 360, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Load both REAL pet photos in parallel
+      const [userImg, buddyImg] = await Promise.all([
+        userAvatarSrc ? loadImage(userAvatarSrc) : Promise.resolve(null),
+        buddyAvatarSrc ? loadImage(buddyAvatarSrc) : Promise.resolve(null),
+      ]);
+
+      // Helper to render one crisp Polaroid frame
+      const drawPolaroid = (opts: {
+        cx: number;
+        cy: number;
+        w: number;
+        h: number;
+        tiltDeg: number;
+        img: HTMLImageElement | null;
+        fallbackColor: string;
+        name: string;
+        speciesTag: string;
+        subline: string;
+        swatches?: [string, string, string];
+        topBadge?: string;
+        ribbonLabel: string;
+      }) => {
+        ctx.save();
+        ctx.translate(opts.cx, opts.cy);
+        ctx.rotate((opts.tiltDeg * Math.PI) / 180);
+
+        const x = -opts.w / 2;
+        const y = -opts.h / 2;
+
+        // Card drop shadow + ivory stationery sheet
+        ctx.shadowColor = "rgba(20, 32, 26, 0.24)";
+        ctx.shadowBlur = 38;
+        ctx.shadowOffsetY = 18;
+        drawRoundedRect(ctx, x, y, opts.w, opts.h, 24);
+        ctx.fillStyle = "#FFFDF8";
+        ctx.fill();
+
+        ctx.shadowColor = "transparent";
+        ctx.lineWidth = hasDecor ? 3 : 2;
+        ctx.strokeStyle = hasDecor ? "rgba(217, 147, 38, 0.72)" : "rgba(218, 212, 198, 0.95)";
+        ctx.stroke();
+
+        // Top ribbon tag
+        const ribW = 220;
+        const ribH = 38;
+        drawRoundedRect(ctx, -ribW / 2, y - 19, ribW, ribH, 19);
+        ctx.fillStyle = "#182A22";
+        ctx.fill();
+        ctx.fillStyle = "#FBFBF7";
+        ctx.font = "700 18px 'Plus Jakarta Sans', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(opts.ribbonLabel, 0, y + 6, ribW - 24);
+        ctx.textAlign = "left";
+
+        // Inner photo window
+        const pad = 28;
+        const photoW = opts.w - pad * 2;
+        const photoH = 510;
+        const px = x + pad;
+        const py = y + 34;
+
+        ctx.save();
+        drawRoundedRect(ctx, px, py, photoW, photoH, 16);
+        ctx.clip();
+        if (opts.img) {
+          drawCoverImage(ctx, opts.img, px, py, photoW, photoH, 0.22);
+        } else {
+          ctx.fillStyle = opts.fallbackColor;
+          ctx.fillRect(px, py, photoW, photoH);
+        }
+        ctx.restore();
+
+        // Subtle inner border around photo
+        drawRoundedRect(ctx, px, py, photoW, photoH, 16);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "rgba(24, 42, 34, 0.12)";
+        ctx.stroke();
+
+        // Optional wait-days badge on photo top-right
+        if (opts.topBadge) {
+          ctx.font = "700 20px 'Plus Jakarta Sans', sans-serif";
+          const tw = Math.min(280, ctx.measureText(opts.topBadge).width + 36);
+          const bx = px + photoW - tw - 16;
+          const by = py + 16;
+          drawRoundedRect(ctx, bx, by, tw, 42, 21);
+          ctx.fillStyle = "rgba(190, 73, 39, 0.94)";
+          ctx.fill();
+          ctx.fillStyle = "#FFFDF8";
+          ctx.textAlign = "center";
+          ctx.fillText(opts.topBadge, bx + tw / 2, by + 28, tw - 20);
+          ctx.textAlign = "left";
+        }
+
+        // Caption area below photo
+        const capY = py + photoH + 48;
+        ctx.fillStyle = "#182A22";
+        ctx.font = "700 34px 'Fraunces', Georgia, serif";
+        ctx.fillText(opts.name, px + 4, capY, photoW - 140);
+
+        // Species pill on right of caption
+        ctx.font = "700 18px 'Plus Jakarta Sans', sans-serif";
+        const spW = Math.max(76, ctx.measureText(opts.speciesTag).width + 30);
+        drawRoundedRect(ctx, px + photoW - spW, capY - 28, spW, 34, 17);
+        ctx.fillStyle = "#EDF5EF";
+        ctx.fill();
+        ctx.fillStyle = "#2A6B4A";
+        ctx.textAlign = "center";
+        ctx.fillText(opts.speciesTag, px + photoW - spW / 2, capY - 5);
+        ctx.textAlign = "left";
+
+        // Subline + optional coat palette dots
+        let subX = px + 4;
+        const subY = capY + 42;
+        if (opts.swatches) {
+          opts.swatches.forEach((col, i) => {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(subX + 10 + i * 24, subY - 7, 9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = "#FFFFFF";
+            ctx.stroke();
+          });
+          subX += 84;
+        }
+        ctx.fillStyle = "#4F6057";
+        ctx.font = "600 21px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText(opts.subline, subX, subY, photoW - (subX - px) - 4);
+
+        ctx.restore();
+      };
+
+      drawPolaroid({
+        cx: 565,
+        cy: 465,
+        w: 610,
+        h: 700,
+        tiltDeg: -1.35,
+        img: userImg,
+        fallbackColor: userPet.palette.secondary,
+        name: displayUserName,
+        speciesTag: userSpeciesTag,
+        subline: userCoatLabel,
+        swatches: [userPet.palette.primary, userPet.palette.secondary, userPet.palette.accent],
+        ribbonLabel: userFrameRibbon,
+      });
+
+      drawPolaroid({
+        cx: 1355,
+        cy: 465,
+        w: 610,
+        h: 700,
+        tiltDeg: 1.35,
+        img: buddyImg,
+        fallbackColor: matchedBuddy.palette.secondary,
+        name: displayBuddyName,
+        speciesTag: buddySpeciesTag,
+        subline: locale === "zh" ? matchedBuddy.coatNoteZh : matchedBuddy.coatNoteEn,
+        topBadge:
+          locale === "zh"
+            ? `已等待 ${matchedBuddy.waitDays} 天`
+            : `Waiting ${matchedBuddy.waitDays} days`,
+        ribbonLabel: locale === "zh" ? "同款待领养伙伴" : "Shelter Lookalike",
+      });
+
+      // Center heart connector medallion
       ctx.save();
-      if (needsTwilightGrade) {
-        ctx.filter = "brightness(0.54) contrast(1.12) saturate(0.72) hue-rotate(-14deg)";
-      } else if (needsRainyWarmGrade) {
-        ctx.filter = "brightness(0.72) contrast(1.06) saturate(0.84) hue-rotate(-6deg)";
-      }
-      ctx.drawImage(backdropImg, sx, sy, sw, sh, 0, 0, exportW, exportH);
-      ctx.restore();
-    } else {
-      ctx.fillStyle = isRainy ? "#242F3B" : "#F7F5EE";
-      ctx.fillRect(0, 0, exportW, exportH);
-    }
-
-    if (hasDecor) {
-      const wash = ctx.createLinearGradient(0, 0, exportW * 0.72, exportH * 0.72);
-      wash.addColorStop(0, "rgba(255, 224, 152, 0.28)");
-      wash.addColorStop(0.5, "rgba(255, 228, 168, 0.10)");
-      wash.addColorStop(1, "rgba(255, 228, 168, 0)");
-      ctx.fillStyle = wash;
-      ctx.fillRect(0, 0, exportW, exportH);
-    }
-
-    if (showLampAura) {
-      const lx = exportW * 0.93;
-      const ly = exportH * 0.29;
-      const glow = ctx.createRadialGradient(lx, ly, 24, lx, ly, 280);
-      glow.addColorStop(0, hasGuardian ? "rgba(255, 212, 112, 0.58)" : "rgba(255, 206, 114, 0.40)");
-      glow.addColorStop(1, "rgba(255, 212, 126, 0)");
-      ctx.fillStyle = glow;
+      ctx.shadowColor = "rgba(24, 42, 34, 0.22)";
+      ctx.shadowBlur = 22;
+      ctx.shadowOffsetY = 8;
       ctx.beginPath();
-      ctx.arc(lx, ly, 280, 0, Math.PI * 2);
+      ctx.arc(960, 420, 44, 0, Math.PI * 2);
+      ctx.fillStyle = hasDecor ? "#FFF6E0" : "#FFFDF8";
       ctx.fill();
-    }
-
-    // $3 Paired Keepsake Badge rendered onto exported room postcard
-    if (hasDecor) {
-      const badgeW = 430;
-      const badgeH = 74;
-      const bx = exportW - badgeW - 44;
-      const by = exportH - 132 - badgeH - 22;
-      ctx.save();
-      drawRoundedRect(ctx, bx, by, badgeW, badgeH, 37);
-      ctx.fillStyle = "rgba(251, 247, 236, 0.94)";
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "#D99326";
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = hasDecor ? "#D99326" : "#D95B38";
       ctx.stroke();
-
-      ctx.fillStyle = userPet.palette.primary;
-      ctx.beginPath();
-      ctx.arc(bx + 36, by + badgeH / 2, 11, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = matchedBuddy.palette.primary;
-      ctx.beginPath();
-      ctx.arc(bx + 58, by + badgeH / 2, 11, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#182A22";
-      ctx.font = "700 22px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText(
-        `${displayUserName} ♥ ${displayBuddyName}`,
-        bx + 84,
-        by + 33,
-        badgeW - 104
-      );
-      ctx.fillStyle = "#8B5A12";
-      ctx.font = "600 17px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText(
-        locale === "zh" ? "专属双宠印记" : "Paired Keepsake Badge",
-        bx + 84,
-        by + 57,
-        badgeW - 104
-      );
+      ctx.fillStyle = "#D95B38";
+      ctx.font = "700 40px 'Plus Jakarta Sans', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("♥", 960, 434);
+      ctx.textAlign = "left";
       ctx.restore();
-    }
 
-    // Translucent postcard footer strip
-    ctx.fillStyle = "rgba(24, 42, 34, 0.80)";
-    ctx.fillRect(0, exportH - 132, exportW, 132);
-    ctx.fillStyle = "#FBFBF7";
-    ctx.font = "700 30px 'Fraunces', Georgia, serif";
-    ctx.fillText(
-      locale === "zh"
-        ? `爪迹迷你云客厅 · ${userPetNameZh} 与 ${matchedBuddy.nameZh}`
-        : `PawCard Cozy Living Room · ${userPetNameEn} & ${matchedBuddy.name}`,
-      56,
-      exportH - 76
-    );
-    ctx.fillStyle = "rgba(251, 251, 247, 0.9)";
-    ctx.font = "500 24px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText(
-      `${displayUserName}: "${dialogue.a[locale]}"   ${displayBuddyName}: "${dialogue.b[locale]}"`,
-      56,
-      exportH - 34,
-      exportW - 112
-    );
+      // $3 Paired Keepsake Badge
+      if (hasDecor) {
+        const badgeW = 420;
+        const badgeH = 68;
+        const bx = exportW - badgeW - 44;
+        const by = exportH - 166 - badgeH - 18;
+        ctx.save();
+        drawRoundedRect(ctx, bx, by, badgeW, badgeH, 34);
+        ctx.fillStyle = "rgba(251, 247, 236, 0.96)";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#D99326";
+        ctx.stroke();
+        ctx.fillStyle = userPet.palette.primary;
+        ctx.beginPath();
+        ctx.arc(bx + 34, by + badgeH / 2, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = matchedBuddy.palette.primary;
+        ctx.beginPath();
+        ctx.arc(bx + 54, by + badgeH / 2, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#182A22";
+        ctx.font = "700 21px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText(`${displayUserName} ♥ ${displayBuddyName}`, bx + 78, by + 30, badgeW - 96);
+        ctx.fillStyle = "#8B5A12";
+        ctx.font = "600 16px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText(
+          locale === "zh" ? "专属双宠印记 · 守护支持" : "Paired Keepsake Badge",
+          bx + 78,
+          by + 53,
+          badgeW - 96
+        );
+        ctx.restore();
+      }
+
+      // Warm botanical postcard footer strip with rescue visibility callout
+      ctx.fillStyle = "rgba(24, 42, 34, 0.88)";
+      ctx.fillRect(0, exportH - 166, exportW, 166);
+      ctx.fillStyle = "#FBFBF7";
+      ctx.font = "700 32px 'Fraunces', Georgia, serif";
+      ctx.fillText(
+        locale === "zh"
+          ? `爪迹同框寻亲明信片 · ${userPetNameZh} 与 ${matchedBuddy.nameZh}`
+          : `PawCard Keepsake Postcard · ${userPetNameEn} & ${matchedBuddy.name}`,
+        56,
+        exportH - 110
+      );
+      ctx.fillStyle = "#F7D9B4";
+      ctx.font = "600 23px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(
+        locale === "zh"
+          ? `${matchedBuddy.nameZh} 已在救助站等待 ${matchedBuddy.waitDays} 天 · 转发这张同框明信片，帮它被未来的家人看见`
+          : `${matchedBuddy.name} has waited ${matchedBuddy.waitDays} days for a home · Share this keepsake postcard to help them be seen`,
+        56,
+        exportH - 68,
+        exportW - 112
+      );
+      ctx.fillStyle = "rgba(251, 251, 247, 0.86)";
+      ctx.font = "500 21px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(
+        `${displayUserName}: "${dialogue.a[locale]}"   ·   ${displayBuddyName}: "${dialogue.b[locale]}"`,
+        56,
+        exportH - 28,
+        exportW - 112
+      );
+    } else {
+      // Sample Film Preview postcard export (preserves R6.2 behavior)
+      const backdropImg = await loadImage(sceneMedia.posterUrl);
+      if (backdropImg) {
+        ctx.save();
+        if (needsTwilightGrade) {
+          ctx.filter = "brightness(0.54) contrast(1.12) saturate(0.72) hue-rotate(-14deg)";
+        } else if (needsRainyWarmGrade) {
+          ctx.filter = "brightness(0.72) contrast(1.06) saturate(0.84) hue-rotate(-6deg)";
+        }
+        drawCoverImage(ctx, backdropImg, 0, 0, exportW, exportH, 0.5);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = isRainy ? "#242F3B" : "#F7F5EE";
+        ctx.fillRect(0, 0, exportW, exportH);
+      }
+
+      if (hasDecor) {
+        const wash = ctx.createLinearGradient(0, 0, exportW * 0.72, exportH * 0.72);
+        wash.addColorStop(0, "rgba(255, 224, 152, 0.28)");
+        wash.addColorStop(0.5, "rgba(255, 228, 168, 0.10)");
+        wash.addColorStop(1, "rgba(255, 228, 168, 0)");
+        ctx.fillStyle = wash;
+        ctx.fillRect(0, 0, exportW, exportH);
+      }
+
+      if (showLampAura) {
+        const lx = exportW * 0.93;
+        const ly = exportH * 0.29;
+        const glow = ctx.createRadialGradient(lx, ly, 24, lx, ly, 280);
+        glow.addColorStop(0, hasGuardian ? "rgba(255, 212, 112, 0.58)" : "rgba(255, 206, 114, 0.40)");
+        glow.addColorStop(1, "rgba(255, 212, 126, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 280, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (hasDecor) {
+        const badgeW = 430;
+        const badgeH = 74;
+        const bx = exportW - badgeW - 44;
+        const by = exportH - 132 - badgeH - 22;
+        ctx.save();
+        drawRoundedRect(ctx, bx, by, badgeW, badgeH, 37);
+        ctx.fillStyle = "rgba(251, 247, 236, 0.94)";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#D99326";
+        ctx.stroke();
+        ctx.fillStyle = userPet.palette.primary;
+        ctx.beginPath();
+        ctx.arc(bx + 36, by + badgeH / 2, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = matchedBuddy.palette.primary;
+        ctx.beginPath();
+        ctx.arc(bx + 58, by + badgeH / 2, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#182A22";
+        ctx.font = "700 22px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText(`${displayUserName} ♥ ${displayBuddyName}`, bx + 84, by + 33, badgeW - 104);
+        ctx.fillStyle = "#8B5A12";
+        ctx.font = "600 17px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillText(
+          locale === "zh" ? "专属双宠印记" : "Paired Keepsake Badge",
+          bx + 84,
+          by + 57,
+          badgeW - 104
+        );
+        ctx.restore();
+      }
+
+      ctx.fillStyle = "rgba(24, 42, 34, 0.80)";
+      ctx.fillRect(0, exportH - 132, exportW, 132);
+      ctx.fillStyle = "#FBFBF7";
+      ctx.font = "700 30px 'Fraunces', Georgia, serif";
+      ctx.fillText(
+        locale === "zh"
+          ? `爪迹示范短片明信片 · ${userPetNameZh} 与 ${matchedBuddy.nameZh}`
+          : `PawCard Sample Film Postcard · ${userPetNameEn} & ${matchedBuddy.name}`,
+        56,
+        exportH - 76
+      );
+      ctx.fillStyle = "rgba(251, 251, 247, 0.9)";
+      ctx.font = "500 24px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(
+        `${displayUserName}: "${dialogue.a[locale]}"   ${displayBuddyName}: "${dialogue.b[locale]}"`,
+        56,
+        exportH - 34,
+        exportW - 112
+      );
+    }
 
     const link = document.createElement("a");
     const slug =
@@ -403,24 +773,73 @@ export function CozyLivingRoom({
         .toLowerCase()
         .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, "-")
         .replace(/^-+|-+$/g, "") || "pet";
-    link.download = `pawcard-cozy-room-${slug}.png`;
+    link.download = isKeepsakeMode
+      ? `pawcard-keepsake-postcard-${slug}.png`
+      : `pawcard-sample-room-${slug}.png`;
     link.href = out.toDataURL("image/png");
     link.click();
 
     onPostcardSaved();
   };
 
+  const renderDialogueBubbles = (layoutClass: string) => (
+    <div
+      className={layoutClass}
+      aria-live="polite"
+      data-dialogue-scene={dialogueStateKey}
+      data-dialogue-pair={speciesPair}
+      data-testid="room-dialogue-bubbles"
+    >
+      <div className={`dialogue-bubble is-speaker-a ${activeSpeaker === "a" ? "is-speaking" : ""}`}>
+        <span className="speaker-name">
+          {userAvatarSrc ? (
+            <img src={userAvatarSrc} alt="" aria-hidden="true" className="speaker-avatar" />
+          ) : (
+            <span className="speaker-dot dot-coral" aria-hidden="true" />
+          )}
+          <span className="speaker-title">{displayUserName}</span>
+          <span className="speaker-role-chip">{userSpeciesTag}</span>
+          {activeSpeaker === "a" && <span className="speaker-wave" aria-hidden="true" />}
+        </span>
+        <p className="speaker-line">{dialogue.a[locale]}</p>
+      </div>
+      <div className={`dialogue-bubble is-speaker-b ${activeSpeaker === "b" ? "is-speaking" : ""}`}>
+        <span className="speaker-name">
+          {buddyAvatarSrc ? (
+            <img src={buddyAvatarSrc} alt="" aria-hidden="true" className="speaker-avatar" />
+          ) : (
+            <span className="speaker-dot dot-meadow" aria-hidden="true" />
+          )}
+          <span className="speaker-title">{displayBuddyName}</span>
+          <span className="speaker-role-chip">{buddySpeciesTag}</span>
+          {activeSpeaker === "b" && <span className="speaker-wave" aria-hidden="true" />}
+        </span>
+        <p className="speaker-line">{dialogue.b[locale]}</p>
+      </div>
+    </div>
+  );
+
   return (
     <section id="room" className="workbench-pane room-pane" aria-labelledby="room-heading">
       <div className="pane-header room-pane-head">
         <div>
           <h1 id="room-heading" className="pane-title">
-            {locale === "zh" ? "迷你云客厅" : "Mini Cozy Living Room"}
+            {isKeepsakeMode
+              ? locale === "zh"
+                ? "同框纪念室"
+                : "Keepsake Room"
+              : locale === "zh"
+              ? "示范短片预览"
+              : "Sample Film Preview"}
           </h1>
           <p className="pane-subtitle">
-            {locale === "zh"
-              ? `${displayUserName} 与同款伙伴 ${displayBuddyName} 正在客厅相伴，点击画面中的食盆、毛线球、抱枕或落地暖灯即可互动。`
-              : `${displayUserName} and ${displayBuddyName} are hanging out together. Click the bowl, companions, cushion, or floor lamp to interact.`}
+            {isKeepsakeMode
+              ? locale === "zh"
+                ? `${displayUserName} 与同款待领养伙伴 ${displayBuddyName} 真实同框相伴，导出寻亲明信片帮它更快被看见。`
+                : `Your real ${displayUserName} framed beside shelter twin ${displayBuddyName}—export a keepsake postcard to help them be seen.`
+              : locale === "zh"
+              ? `点击画面中的食盆、毛线球、抱枕或落地暖灯，体验双毛孩客厅互动与对话。`
+              : `Click the bowl, companions, cushion, or floor lamp to explore the sample interactive living room.`}
           </p>
         </div>
 
@@ -470,10 +889,11 @@ export function CozyLivingRoom({
 
           <button
             type="button"
-            className="btn-secondary compact-btn"
+            className="btn-primary compact-btn"
+            data-testid="room-export-postcard"
             onClick={() => void handleSnapPostcard()}
           >
-            {locale === "zh" ? "保存客厅明信片" : "Snap room postcard"}
+            {locale === "zh" ? "导出寻亲明信片" : "Export Keepsake Postcard"}
           </button>
 
           {onJumpToSupport && (
@@ -482,24 +902,86 @@ export function CozyLivingRoom({
               className="btn-secondary compact-btn room-support-shortcut"
               onClick={onJumpToSupport}
             >
-              {locale === "zh" ? "点亮装扮与守护 →" : "Unlock perks & care →"}
+              {locale === "zh" ? "点亮装扮与守护 →" : "Unlock perks →"}
             </button>
           )}
         </div>
       </div>
 
-      <div className="room-stage-shell">
-        <div
-          className={`room-stage-frame ${isRainy ? "is-rainy" : "is-sunny"} ${
-            lampOn ? "is-lamp-on" : "is-lamp-off"
-          } ${hasDecor ? "has-sunbeam-decor" : ""} ${
+      <div
+        className={`room-stage-shell ${isKeepsakeMode ? "is-keepsake-shell" : "is-sample-shell"}`}
+        data-room-view-mode={viewMode}
+      >
+        {/* Top Mode Switcher Bar: Keepsake Room (Default, 100% Real Photo) | Sample Film Preview */}
+        <div className="room-mode-bar">
+          <div
+            className="segmented-control compact room-mode-switcher"
+            role="radiogroup"
+            aria-label={locale === "zh" ? "切换纪念室视图模式" : "Keepsake room view mode"}
+            data-testid="room-mode-switcher"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isKeepsakeMode}
+              data-room-mode="keepsake"
+              className={`segment-item ${isKeepsakeMode ? "is-active" : ""}`}
+              onClick={() => onChangeViewMode("keepsake")}
+            >
+              {locale === "zh" ? "同框纪念室（我的真照片）" : "Keepsake Room (My Photo)"}
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!isKeepsakeMode}
+              data-room-mode="sample-reel"
+              className={`segment-item ${!isKeepsakeMode ? "is-active" : ""}`}
+              onClick={() => onChangeViewMode("sample-reel")}
+            >
+              {locale === "zh" ? "示范短片预览（样片）" : "Sample Film Preview"}
+            </button>
+          </div>
+
+          {isKeepsakeMode ? (
+            <p className="room-mode-note is-authentic" data-testid="keepsake-authentic-note">
+              <span className="authentic-dot" aria-hidden="true" />
+              {locale === "zh"
+                ? "100% 展示你的真实毛孩与匹配伙伴 · 浏览器本地免费运行"
+                : "100% your real pet & matched buddy · Free local keepsake"}
+            </p>
+          ) : (
+            <p className="room-mode-note is-sample-notice" data-testid="sample-reel-notice">
+              <span>
+                {locale === "zh"
+                  ? "示范样片｜升级 3 美元守护包，可按你的真实照片定制专属 4 秒合拍短片。"
+                  : "Sample reel · Unlock the $3 Guardian Pack to commission a custom 4s film from your actual photos."}
+              </span>
+              {onJumpToSupport && (
+                <button
+                  type="button"
+                  className="mode-note-link"
+                  onClick={onJumpToSupport}
+                >
+                  {locale === "zh" ? "了解守护包 →" : "View $3 Pack →"}
+                </button>
+              )}
+            </p>
+          )}
+        </div>
+
+        <div className="room-stage-body">
+          <div
+            className={`room-stage-frame ${isKeepsakeMode ? "is-keepsake-stage" : "is-sample-stage"} ${
+            isRainy ? "is-rainy" : "is-sunny"
+          } ${lampOn ? "is-lamp-on" : "is-lamp-off"} ${hasDecor ? "has-sunbeam-decor" : ""} ${
             hasGuardian ? "has-guardian-halo" : ""
-          } ${needsTwilightGrade ? "is-twilight-graded" : ""} ${
-            needsRainyWarmGrade ? "is-rainy-action-graded" : ""
+          } ${!isKeepsakeMode && needsTwilightGrade ? "is-twilight-graded" : ""} ${
+            !isKeepsakeMode && needsRainyWarmGrade ? "is-rainy-action-graded" : ""
           } is-interaction-${activeInteraction}`}
+          data-view-mode={viewMode}
           data-scene={roomScene}
           data-pair={speciesPair}
-          data-fallback-preview={sceneMedia.isFallbackPreview ? "true" : "false"}
+          data-fallback-preview={!isKeepsakeMode && sceneMedia.isFallbackPreview ? "true" : "false"}
           data-custom-upload={isCustomUpload ? "true" : "false"}
           data-interaction={activeInteraction}
           data-rainy={isRainy ? "true" : "false"}
@@ -507,111 +989,342 @@ export function CozyLivingRoom({
           data-has-paired-badge={hasDecor ? "true" : "false"}
           data-has-lamp-aura={showLampAura ? "true" : "false"}
         >
-          {/* Full-bleed 16:9 native real-scene backdrop with smooth fade-in transition */}
-          {MEDIA_ASSETS_ENABLED &&
-            (prefersReduced || backdropVideoFailed || !sceneMedia.hasVideo || !sceneMedia.mp4Url ? (
+          {isKeepsakeMode ? (
+            <>
+              {/* Warm Real-Scene Living Room Bokeh Atmosphere (Sunny / Rainy Warm Lamp, Zero Fake Rain Stripes) */}
               <img
-                key={`${roomScene}-${sceneMedia.posterUrl}`}
-                src={sceneMedia.posterUrl}
-                alt={
-                  locale === "zh"
-                    ? isRainy
-                      ? lampOn
-                        ? "雨夜暖灯开启时的温馨客厅实景"
-                        : "雨夜落地灯关闭后的静谧客厅实景"
-                      : "午后阳光洒满地毯的温馨客厅实景"
-                    : isRainy
-                    ? lampOn
-                      ? "Cozy living room lit by the rainy evening floor lamp"
-                      : "Quiet twilight living room with floor lamp switched off"
-                    : "Sunlit cozy living room with woven oval rug"
-                }
-                width={sceneMedia.width}
-                height={sceneMedia.height}
-                fetchPriority="high"
-                className="room-backdrop-media is-fade-in"
-              />
-            ) : (
-              <video
-                key={`${roomScene}-${sceneMedia.mp4Url}`}
-                className="room-backdrop-media is-fade-in"
-                width={sceneMedia.width}
-                height={sceneMedia.height}
-                poster={sceneMedia.posterUrl}
-                autoPlay
-                loop
-                muted
-                playsInline
-                preload="auto"
+                src={keepsakeBackdropUrl}
+                alt=""
                 aria-hidden="true"
-                onError={() => setBackdropVideoFailed(true)}
-              >
-                {sceneMedia.webmUrl && <source src={sceneMedia.webmUrl} type="video/webm" />}
-                <source
-                  src={sceneMedia.mp4Url}
-                  type="video/mp4"
-                  onError={() => setBackdropVideoFailed(true)}
+                className={`keepsake-atmosphere-bg ${
+                  isRainy ? (lampOn ? "is-rainy-warm" : "is-rainy-dark") : "is-sunny"
+                }`}
+              />
+              <div
+                className={`keepsake-atmosphere-scrim ${
+                  isRainy ? (lampOn ? "is-rainy-warm" : "is-rainy-dark") : "is-sunny"
+                }`}
+                aria-hidden="true"
+              />
+
+              {/* $3 Golden Sunbeam Wash */}
+              {hasDecor && (
+                <div
+                  className={`room-sunbeam-wash ${isRainy ? "is-rainy-tint" : ""}`}
+                  data-testid="room-sunbeam-wash"
+                  aria-hidden="true"
                 />
-              </video>
-            ))}
+              )}
 
-          {/* Rainy night soft ambient twilight wash (zero indoor diagonal rain stripes) */}
-          {showRainStreakVeil && (
-            <div
-              className={`room-rain-veil ${needsTwilightGrade ? "is-dark-night" : "is-warm-rain"}`}
-              aria-hidden="true"
-            />
-          )}
+              {/* $5 Guardian Floor Lamp Golden Aura — silky feathered glow in both Sunny & Rainy */}
+              {showLampAura && (
+                <div
+                  className={`room-lamp-aura ${hasGuardian ? "is-guardian" : ""}`}
+                  data-testid="room-lamp-aura"
+                  aria-hidden="true"
+                />
+              )}
 
-          {/* Soft feathered lamp-extinguish dimmer for cc/dd lamp-off so lampshade clearly turns dark */}
-          {showLampDimmer && (
-            <div className="room-lamp-dimmer" data-testid="room-lamp-dimmer" aria-hidden="true" />
-          )}
+              {/* Centerpiece: Dual-Pet Real-Photo Polaroid Keepsake Wall */}
+              <div
+                className={`keepsake-duo-wall ${
+                  interactionCount > 0 && !isActionSettled ? `is-fx-${activeInteraction}` : ""
+                }`}
+                data-testid="keepsake-duo-wall"
+              >
+                {/* Left Polaroid: 100% User's Real Pet Photo / Clip / Preset */}
+                <figure className="keepsake-polaroid is-left" data-testid="keepsake-left-frame">
+                  <span className="polaroid-ribbon">{userFrameRibbon}</span>
+                  <div className="keepsake-photo-window">
+                    {isCustomVideo && userPet.videoObjectUrl ? (
+                      <video
+                        key={userPet.videoObjectUrl}
+                        src={userPet.videoObjectUrl}
+                        poster={userPet.photoDataUrl ?? undefined}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className="keepsake-photo-media"
+                        data-testid="keepsake-user-video"
+                        aria-label={
+                          locale === "zh"
+                            ? `${displayUserName} 的本地实拍短片`
+                            : `${displayUserName} local live video clip`
+                        }
+                      />
+                    ) : isCustomGif && userPet.videoObjectUrl ? (
+                      <img
+                        src={userPet.videoObjectUrl}
+                        alt={
+                          locale === "zh"
+                            ? `${displayUserName} 的本地动图`
+                            : `${displayUserName} local animated clip`
+                        }
+                        className="keepsake-photo-media"
+                        data-testid="keepsake-user-photo"
+                      />
+                    ) : userPet.photoDataUrl ? (
+                      <img
+                        src={userPet.photoDataUrl}
+                        alt={
+                          locale === "zh"
+                            ? `${displayUserName} 的真实上传照片`
+                            : `${displayUserName} uploaded real photo`
+                        }
+                        className="keepsake-photo-media"
+                        data-testid="keepsake-user-photo"
+                      />
+                    ) : (
+                      <div className="keepsake-preset-wrap" data-testid="keepsake-user-preset">
+                        <PetMediaAvatar
+                          petId={userPet.id}
+                          name={displayUserName}
+                          species={userPet.species}
+                          palette={userPet.palette}
+                          traits={userPet.traits}
+                          locale={locale}
+                          eager
+                          className="keepsake-photo-media"
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <figcaption className="keepsake-polaroid-caption">
+                    <div className="polaroid-title-row">
+                      <strong className="keepsake-pet-name">{displayUserName}</strong>
+                      <span className="polaroid-species-pill">{userSpeciesTag}</span>
+                    </div>
+                    <div className="polaroid-meta-row">
+                      <span className="polaroid-swatches" aria-hidden="true">
+                        <span
+                          className="polaroid-swatch-dot"
+                          style={{ backgroundColor: userPet.palette.primary }}
+                        />
+                        <span
+                          className="polaroid-swatch-dot"
+                          style={{ backgroundColor: userPet.palette.secondary }}
+                        />
+                        <span
+                          className="polaroid-swatch-dot"
+                          style={{ backgroundColor: userPet.palette.accent }}
+                        />
+                      </span>
+                      <span className="polaroid-coat-label">{userCoatLabel}</span>
+                    </div>
+                  </figcaption>
+                </figure>
 
-          {/* $3 Golden Sunbeam Wash (clearly visible golden window shaft in sunny, warm hearth tint in rainy) */}
-          {hasDecor && (
-            <div
-              className={`room-sunbeam-wash ${isRainy ? "is-rainy-tint" : ""}`}
-              data-testid="room-sunbeam-wash"
-              aria-hidden="true"
-            />
-          )}
+                {/* Center Heart Medallion */}
+                <div
+                  className={`keepsake-heart-connector ${hasDecor ? "is-golden" : ""}`}
+                  aria-hidden="true"
+                >
+                  <span>♥</span>
+                </div>
 
-          {/* $5 Guardian Floor Lamp Golden Aura — visible in BOTH sunny AND rainy modes! */}
-          {showLampAura && (
-            <div
-              className={`room-lamp-aura ${hasGuardian ? "is-guardian" : ""}`}
-              data-testid="room-lamp-aura"
-              aria-hidden="true"
-            />
-          )}
-
-          {/* Honest Showcase / Sample Preview Disclosure Badge (never pretends a golden retriever is a black cat) */}
-          {showShowcaseBadge && (
-            <div className="room-showcase-badge" data-testid="room-showcase-badge">
-              <span className="showcase-avatars" aria-hidden="true">
-                {userAvatarSrc ? (
-                  <img src={userAvatarSrc} alt="" className="showcase-avatar-img" />
-                ) : (
-                  <span
-                    className="showcase-avatar-dot"
-                    style={{ backgroundColor: userPet.palette.primary }}
+                {/* Right Polaroid: Matched Shelter Buddy Real Portrait + Wait Days */}
+                <figure className="keepsake-polaroid is-right" data-testid="keepsake-right-frame">
+                  <span className="polaroid-ribbon is-shelter">
+                    {locale === "zh" ? "同款待领养伙伴" : "Shelter Lookalike"}
+                  </span>
+                  <div className="keepsake-photo-window">
+                    <PetMediaAvatar
+                      petId={matchedBuddy.id}
+                      name={displayBuddyName}
+                      species={matchedBuddy.species}
+                      palette={matchedBuddy.palette}
+                      traits={matchedBuddy.traits}
+                      locale={locale}
+                      eager
+                      className="keepsake-photo-media"
+                    />
+                    <span className="keepsake-wait-badge" data-testid="keepsake-wait-badge">
+                      {locale === "zh"
+                        ? `已等待 ${matchedBuddy.waitDays} 天`
+                        : `Waiting ${matchedBuddy.waitDays} days`}
+                    </span>
+                  </div>
+                  <figcaption className="keepsake-polaroid-caption">
+                    <div className="polaroid-title-row">
+                      <strong className="keepsake-pet-name">{displayBuddyName}</strong>
+                      <span className="polaroid-species-pill">{buddySpeciesTag}</span>
+                    </div>
+                    <p className="polaroid-wish-line" title={buddyWishLine}>
+                      {buddyWishLine}
+                    </p>
+                  </figcaption>
+                </figure>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Sample Film Preview Mode: 100% Preserved R6.2 3-Species Native Looping Videos */}
+              {MEDIA_ASSETS_ENABLED &&
+                (prefersReduced || backdropVideoFailed || !sceneMedia.hasVideo || !sceneMedia.mp4Url ? (
+                  <img
+                    key={`${roomScene}-${sceneMedia.posterUrl}`}
+                    src={sceneMedia.posterUrl}
+                    alt={
+                      locale === "zh"
+                        ? isRainy
+                          ? lampOn
+                            ? "雨夜暖灯开启时的温馨客厅实景"
+                            : "雨夜落地灯关闭后的静谧客厅实景"
+                          : "午后阳光洒满地毯的温馨客厅实景"
+                        : isRainy
+                        ? lampOn
+                          ? "Cozy living room lit by the rainy evening floor lamp"
+                          : "Quiet twilight living room with floor lamp switched off"
+                        : "Sunlit cozy living room with woven oval rug"
+                    }
+                    width={sceneMedia.width}
+                    height={sceneMedia.height}
+                    fetchPriority="high"
+                    className="room-backdrop-media is-fade-in"
                   />
-                )}
-                {buddyAvatarSrc ? (
-                  <img src={buddyAvatarSrc} alt="" className="showcase-avatar-img" />
                 ) : (
-                  <span
-                    className="showcase-avatar-dot"
-                    style={{ backgroundColor: matchedBuddy.palette.primary }}
-                  />
-                )}
-              </span>
-              <span className="showcase-badge-text">{showcaseBadgeText}</span>
-            </div>
+                  <video
+                    key={`${roomScene}-${sceneMedia.mp4Url}`}
+                    className="room-backdrop-media is-fade-in"
+                    width={sceneMedia.width}
+                    height={sceneMedia.height}
+                    poster={sceneMedia.posterUrl}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="auto"
+                    aria-hidden="true"
+                    onError={() => setBackdropVideoFailed(true)}
+                  >
+                    {sceneMedia.webmUrl && <source src={sceneMedia.webmUrl} type="video/webm" />}
+                    <source
+                      src={sceneMedia.mp4Url}
+                      type="video/mp4"
+                      onError={() => setBackdropVideoFailed(true)}
+                    />
+                  </video>
+                ))}
+
+              {/* Rainy night soft ambient twilight wash (zero indoor diagonal rain stripes) */}
+              {showRainStreakVeil && (
+                <div
+                  className={`room-rain-veil ${needsTwilightGrade ? "is-dark-night" : "is-warm-rain"}`}
+                  aria-hidden="true"
+                />
+              )}
+
+              {/* Soft feathered lamp-extinguish dimmer for cc/dd lamp-off */}
+              {showLampDimmer && (
+                <div className="room-lamp-dimmer" data-testid="room-lamp-dimmer" aria-hidden="true" />
+              )}
+
+              {/* $3 Golden Sunbeam Wash */}
+              {hasDecor && (
+                <div
+                  className={`room-sunbeam-wash ${isRainy ? "is-rainy-tint" : ""}`}
+                  data-testid="room-sunbeam-wash"
+                  aria-hidden="true"
+                />
+              )}
+
+              {/* $5 Guardian Floor Lamp Golden Aura */}
+              {showLampAura && (
+                <div
+                  className={`room-lamp-aura ${hasGuardian ? "is-guardian" : ""}`}
+                  data-testid="room-lamp-aura"
+                  aria-hidden="true"
+                />
+              )}
+
+              {/* Honest Showcase Disclosure Pill */}
+              {showShowcaseBadge && (
+                <div className="room-showcase-badge" data-testid="room-showcase-badge">
+                  <span className="showcase-avatars" aria-hidden="true">
+                    {userAvatarSrc ? (
+                      <img src={userAvatarSrc} alt="" className="showcase-avatar-img" />
+                    ) : (
+                      <span
+                        className="showcase-avatar-dot"
+                        style={{ backgroundColor: userPet.palette.primary }}
+                      />
+                    )}
+                    {buddyAvatarSrc ? (
+                      <img src={buddyAvatarSrc} alt="" className="showcase-avatar-img" />
+                    ) : (
+                      <span
+                        className="showcase-avatar-dot"
+                        style={{ backgroundColor: matchedBuddy.palette.primary }}
+                      />
+                    )}
+                  </span>
+                  <span className="showcase-badge-text">{showcaseBadgeText}</span>
+                </div>
+              )}
+
+              {/* 4 Center-Anchored Scene Hotspots (44x44px hit target, zero PPT boxes!) */}
+              <div className="room-hotspots-layer">
+                {hotspots.map((spot) => {
+                  const isLamp = spot.id === "lamp";
+                  const isActive =
+                    (isLamp && lampOn) ||
+                    (!isLamp &&
+                      interactionCount > 0 &&
+                      !isActionSettled &&
+                      activeInteraction === spot.action);
+                  const visibleLabel =
+                    isLamp && isRainy
+                      ? lampOn
+                        ? locale === "zh"
+                          ? "关落地灯"
+                          : "Lamp off"
+                        : locale === "zh"
+                        ? "开落地灯"
+                        : "Lamp on"
+                      : spot.label[locale];
+                  const accessibleLabel =
+                    isLamp && isRainy
+                      ? lampOn
+                        ? locale === "zh"
+                          ? "关落地灯：关闭雨夜落地暖灯"
+                          : "Lamp off: switch off the rainy evening floor lamp"
+                        : locale === "zh"
+                        ? "开落地灯：重新点亮雨夜落地暖灯"
+                        : "Lamp on: switch on the rainy evening floor lamp"
+                      : spot.ariaLabel[locale];
+                  return (
+                    <button
+                      key={spot.id}
+                      type="button"
+                      className={`room-hotspot hotspot-${spot.id} ${
+                        spot.tooltipAlign === "left" ? "tooltip-left" : "tooltip-top"
+                      } ${isActive ? "is-active" : ""}`}
+                      style={
+                        {
+                          "--cx": `${spot.cxPct}%`,
+                          "--cy": `${spot.cyPct}%`,
+                          zIndex: spot.zIndex,
+                        } as CSSProperties
+                      }
+                      aria-label={accessibleLabel}
+                      aria-pressed={isLamp ? lampOn : undefined}
+                      data-hotspot={spot.id}
+                      data-action={spot.action}
+                      data-cx={spot.cxPct}
+                      data-cy={spot.cyPct}
+                      onClick={() => handleAction(spot.action, "hotspot")}
+                    >
+                      <span className="hotspot-beacon" aria-hidden="true" />
+                      <span className="hotspot-label">{visibleLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
           )}
 
-          {/* $3 Unlocked Paired Keepsake Badge rendered in Living Room DOM */}
+          {/* $3 Unlocked Paired Keepsake Badge rendered in DOM in BOTH modes */}
           {hasDecor && (
             <div
               className="room-paired-badge"
@@ -655,7 +1368,7 @@ export function CozyLivingRoom({
               <span className="pat-breath-halo" />
               <span className="fx-particle fx-zzz1">♡</span>
               <span className="fx-particle fx-zzz2">♡</span>
-              {sceneMedia.isPatFallback && (
+              {!isKeepsakeMode && sceneMedia.isPatFallback && (
                 <span className="pat-mood-pill" data-testid="room-pat-mood-pill">
                   {locale === "zh" ? "轻抚安抚中 · 柔和呼吸微光" : "Gentle pat · Cozy rest glow"}
                 </span>
@@ -670,106 +1383,22 @@ export function CozyLivingRoom({
               <span className="fx-particle fx-spark2">✦</span>
             </div>
           )}
-
-          {/* 4 Center-Anchored Scene Hotspots (44x44px hit target, zero PPT boxes!) */}
-          <div className="room-hotspots-layer">
-            {hotspots.map((spot) => {
-              const isLamp = spot.id === "lamp";
-              const isActive =
-                (isLamp && lampOn) ||
-                (!isLamp && interactionCount > 0 && !isActionSettled && activeInteraction === spot.action);
-              const visibleLabel =
-                isLamp && isRainy
-                  ? lampOn
-                    ? locale === "zh"
-                      ? "关落地灯"
-                      : "Lamp off"
-                    : locale === "zh"
-                    ? "开落地灯"
-                    : "Lamp on"
-                  : spot.label[locale];
-              const accessibleLabel =
-                isLamp && isRainy
-                  ? lampOn
-                    ? locale === "zh"
-                      ? "关落地灯：关闭雨夜落地暖灯"
-                      : "Lamp off: switch off the rainy evening floor lamp"
-                    : locale === "zh"
-                    ? "开落地灯：重新点亮雨夜落地暖灯"
-                    : "Lamp on: switch on the rainy evening floor lamp"
-                  : spot.ariaLabel[locale];
-              return (
-                <button
-                  key={spot.id}
-                  type="button"
-                  className={`room-hotspot hotspot-${spot.id} ${
-                    spot.tooltipAlign === "left" ? "tooltip-left" : "tooltip-top"
-                  } ${isActive ? "is-active" : ""}`}
-                  style={
-                    {
-                      "--cx": `${spot.cxPct}%`,
-                      "--cy": `${spot.cyPct}%`,
-                      zIndex: spot.zIndex,
-                    } as CSSProperties
-                  }
-                  aria-label={accessibleLabel}
-                  aria-pressed={isLamp ? lampOn : undefined}
-                  data-hotspot={spot.id}
-                  data-action={spot.action}
-                  data-cx={spot.cxPct}
-                  data-cy={spot.cyPct}
-                  onClick={() => handleAction(spot.action, "hotspot")}
-                >
-                  <span className="hotspot-beacon" aria-hidden="true" />
-                  <span className="hotspot-label">{visibleLabel}</span>
-                </button>
-              );
-            })}
-          </div>
         </div>
 
-        {/* Dual Companion Dialogue Overlay with Pet Avatars & Clear Species Attribution */}
-        <div
-          className="room-dialogue-overlay"
-          aria-live="polite"
-          data-dialogue-scene={dialogueStateKey}
-          data-dialogue-pair={speciesPair}
-          data-testid="room-dialogue-bubbles"
-        >
-          <div className={`dialogue-bubble is-speaker-a ${activeSpeaker === "a" ? "is-speaking" : ""}`}>
-            <span className="speaker-name">
-              {userAvatarSrc ? (
-                <img src={userAvatarSrc} alt="" aria-hidden="true" className="speaker-avatar" />
-              ) : (
-                <span className="speaker-dot dot-coral" aria-hidden="true" />
-              )}
-              <span className="speaker-title">{displayUserName}</span>
-              <span className="speaker-role-chip">{userSpeciesTag}</span>
-              {activeSpeaker === "a" && <span className="speaker-wave" aria-hidden="true" />}
-            </span>
-            <p className="speaker-line">{dialogue.a[locale]}</p>
-          </div>
-          <div className={`dialogue-bubble is-speaker-b ${activeSpeaker === "b" ? "is-speaking" : ""}`}>
-            <span className="speaker-name">
-              {buddyAvatarSrc ? (
-                <img src={buddyAvatarSrc} alt="" aria-hidden="true" className="speaker-avatar" />
-              ) : (
-                <span className="speaker-dot dot-meadow" aria-hidden="true" />
-              )}
-              <span className="speaker-title">{displayBuddyName}</span>
-              <span className="speaker-role-chip">{buddySpeciesTag}</span>
-              {activeSpeaker === "b" && <span className="speaker-wave" aria-hidden="true" />}
-            </span>
-            <p className="speaker-line">{dialogue.b[locale]}</p>
-          </div>
+        {/* Synchronized Dual Companion Dialogue:
+            - Keepsake Room: clean 2-col bar aligned beneath Left & Right Polaroids (zero photo overlap!)
+            - Sample Film Preview: floating upper-left open-wall overlay anchored inside room-stage-body */}
+        {!isKeepsakeMode && renderDialogueBubbles("room-dialogue-overlay")}
         </div>
+
+        {isKeepsakeMode && renderDialogueBubbles("room-dialogue-strip")}
 
         {/* Compact Bottom Action Toolbar + Single-line Moment Status */}
         <div className="room-bottom-bar">
           <div
             className="room-toolbar"
             role="toolbar"
-            aria-label={locale === "zh" ? "客厅互动操作" : "Living room actions"}
+            aria-label={locale === "zh" ? "纪念室互动操作" : "Keepsake room actions"}
           >
             <button
               type="button"
