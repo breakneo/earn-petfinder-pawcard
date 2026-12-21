@@ -370,7 +370,7 @@ export async function renderPawCardCanvas(
   ctx.fillStyle = "#4A5D53";
   ctx.font = "600 24px 'Plus Jakarta Sans', sans-serif";
   ctx.fillText(
-    locale === "zh" ? "PawCard · 爪迹纪念藏卡" : "PawCard · Keepsake Edition",
+    locale === "zh" ? "爪迹藏卡 · 纪念珍藏版" : "PawCard · Keepsake Edition",
     76,
     102
   );
