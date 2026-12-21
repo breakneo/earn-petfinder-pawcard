@@ -22,13 +22,14 @@ interface CozyLivingRoomProps {
   unlockedTiers: Set<TierId>;
   locale: Locale;
   isRainy: boolean;
+  lampOn: boolean;
   roomScene: RoomSceneKey;
   soundEnabled: boolean;
   activeInteraction: RoomInteractionKey;
   interactionCount: number;
   postcardSaved: boolean;
   onToggleSound: () => void;
-  onTriggerInteraction: (action: RoomInteractionKey) => void;
+  onTriggerInteraction: (action: RoomInteractionKey, source?: "hotspot" | "toolbar") => void;
   onPostcardSaved: () => void;
 }
 
@@ -47,6 +48,7 @@ export function CozyLivingRoom({
   unlockedTiers,
   locale,
   isRainy,
+  lampOn,
   roomScene,
   soundEnabled,
   activeInteraction,
@@ -104,6 +106,11 @@ export function CozyLivingRoom({
         : "Click the bowl, cushion, floor lamp, or rug inside the room to start a voice moment.";
     }
     if (activeInteraction === "rainy") {
+      if (isRainy && !lampOn) {
+        return locale === "zh"
+          ? `落地暖灯已轻轻关上，${displayUserName} 与 ${displayBuddyName} 在幽静蓝调雨夜中安稳入睡。`
+          : `The floor lamp clicked off as ${displayUserName} and ${displayBuddyName} drifted into a quiet twilight rain nap.`;
+      }
       return isRainy
         ? locale === "zh"
           ? `窗外下起小雨，落地暖灯亮了起来，${displayUserName} 与 ${displayBuddyName} 一起听雨取暖。`
@@ -127,8 +134,8 @@ export function CozyLivingRoom({
       : `A bouncy feather arced across the rug as ${displayUserName} invited ${displayBuddyName} to chase.`;
   })();
 
-  const handleAction = (action: RoomInteractionKey) => {
-    onTriggerInteraction(action);
+  const handleAction = (action: RoomInteractionKey, source: "hotspot" | "toolbar" = "toolbar") => {
+    onTriggerInteraction(action, source);
     void petAudio.playInteraction(action, locale, {
       soundEnabled,
       speciesA: userPet.species,
@@ -293,24 +300,31 @@ export function CozyLivingRoom({
       <div className="room-stage-shell">
         <div
           className={`room-stage-frame ${isRainy ? "is-rainy" : "is-sunny"} ${
-            hasDecor ? "has-sunbeam-decor" : ""
-          } ${hasGuardian ? "has-guardian-halo" : ""} is-interaction-${activeInteraction}`}
+            lampOn ? "is-lamp-on" : "is-lamp-off"
+          } ${hasDecor ? "has-sunbeam-decor" : ""} ${
+            hasGuardian ? "has-guardian-halo" : ""
+          } is-interaction-${activeInteraction}`}
           data-scene={roomScene}
           data-interaction={activeInteraction}
           data-rainy={isRainy ? "true" : "false"}
+          data-lamp-on={lampOn ? "true" : "false"}
         >
           {/* Full-bleed 16:9 native real-scene backdrop (zero pasted PNG props, zero bouncing photo circles) */}
           {MEDIA_ASSETS_ENABLED &&
-            (prefersReduced || backdropVideoFailed ? (
+            (prefersReduced || backdropVideoFailed || !sceneMedia.hasVideo || !sceneMedia.mp4Url ? (
               <img
                 src={sceneMedia.posterUrl}
                 alt={
                   locale === "zh"
                     ? isRainy
-                      ? "雨夜暖灯模式下的温馨客厅实景"
+                      ? lampOn
+                        ? "雨夜暖灯开启时的温馨客厅实景"
+                        : "雨夜落地灯关闭后的静谧客厅实景"
                       : "午后阳光洒满地毯的温馨客厅实景"
                     : isRainy
-                    ? "Cozy living room lit by the rainy evening floor lamp"
+                    ? lampOn
+                      ? "Cozy living room lit by the rainy evening floor lamp"
+                      : "Quiet twilight living room with floor lamp switched off"
                     : "Sunlit cozy living room with woven oval rug"
                 }
                 width={sceneMedia.width}
@@ -333,7 +347,7 @@ export function CozyLivingRoom({
                 aria-hidden="true"
                 onError={() => setBackdropVideoFailed(true)}
               >
-                <source src={sceneMedia.webmUrl} type="video/webm" />
+                {sceneMedia.webmUrl && <source src={sceneMedia.webmUrl} type="video/webm" />}
                 <source
                   src={sceneMedia.mp4Url}
                   type="video/mp4"
@@ -343,8 +357,8 @@ export function CozyLivingRoom({
             ))}
 
           {/* Native atmospheric lighting enhancements (pure CSS light, zero PNG贴片) */}
-          {hasDecor && <div className="room-sunbeam-wash" aria-hidden="true" />}
-          {(isRainy || hasGuardian) && <div className="room-lamp-aura" aria-hidden="true" />}
+          {hasDecor && !isRainy && <div className="room-sunbeam-wash" aria-hidden="true" />}
+          {lampOn && (isRainy || hasGuardian) && <div className="room-lamp-aura" aria-hidden="true" />}
 
           {/* Transient interactive visual effects tied to the active interaction */}
           {interactionCount > 0 && activeInteraction === "treat" && (
@@ -378,7 +392,16 @@ export function CozyLivingRoom({
             {R5_ROOM_HOTSPOTS.map((spot) => {
               const isLamp = spot.id === "lamp";
               const isActive =
-                (isLamp && isRainy) || (!isLamp && interactionCount > 0 && activeInteraction === spot.action);
+                (isLamp && lampOn) || (!isLamp && interactionCount > 0 && activeInteraction === spot.action);
+              const lampLabel = isLamp && isRainy
+                ? lampOn
+                  ? locale === "zh"
+                    ? "关落地灯"
+                    : "Lamp off"
+                  : locale === "zh"
+                  ? "开落地灯"
+                  : "Lamp on"
+                : spot.label[locale];
               return (
                 <button
                   key={spot.id}
@@ -389,15 +412,16 @@ export function CozyLivingRoom({
                     top: `${spot.topPct}%`,
                     width: `${spot.widthPct}%`,
                     height: `${spot.heightPct}%`,
+                    zIndex: spot.zIndex,
                   }}
                   aria-label={spot.ariaLabel[locale]}
-                  aria-pressed={isLamp ? isRainy : undefined}
+                  aria-pressed={isLamp ? lampOn : undefined}
                   data-hotspot={spot.id}
                   data-action={spot.action}
-                  onClick={() => handleAction(spot.action)}
+                  onClick={() => handleAction(spot.action, "hotspot")}
                 >
                   <span className="hotspot-beacon" aria-hidden="true" />
-                  <span className="hotspot-label">{spot.label[locale]}</span>
+                  <span className="hotspot-label">{lampLabel}</span>
                 </button>
               );
             })}
@@ -437,21 +461,21 @@ export function CozyLivingRoom({
             <button
               type="button"
               className={`room-tool-btn ${activeInteraction === "treat" && interactionCount > 0 ? "is-recent" : ""}`}
-              onClick={() => handleAction("treat")}
+              onClick={() => handleAction("treat", "toolbar")}
             >
               {locale === "zh" ? "投喂小零食" : "Offer treat"}
             </button>
             <button
               type="button"
               className={`room-tool-btn ${activeInteraction === "pat" && interactionCount > 0 ? "is-recent" : ""}`}
-              onClick={() => handleAction("pat")}
+              onClick={() => handleAction("pat", "toolbar")}
             >
               {locale === "zh" ? "轻抚午睡" : "Gentle pat"}
             </button>
             <button
               type="button"
               className={`room-tool-btn ${activeInteraction === "play" && interactionCount > 0 ? "is-recent" : ""}`}
-              onClick={() => handleAction("play")}
+              onClick={() => handleAction("play", "toolbar")}
             >
               {locale === "zh" ? "毛孩逗玩" : "Play together"}
             </button>
@@ -459,7 +483,7 @@ export function CozyLivingRoom({
               type="button"
               className={`room-tool-btn ${isRainy ? "is-toggled" : ""}`}
               aria-pressed={isRainy}
-              onClick={() => handleAction("rainy")}
+              onClick={() => handleAction("rainy", "toolbar")}
             >
               {isRainy
                 ? locale === "zh"

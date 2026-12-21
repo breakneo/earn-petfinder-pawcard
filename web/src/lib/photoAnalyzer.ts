@@ -128,6 +128,74 @@ export function generatePhotoTips(metrics: PhotoMetrics, locale: Locale): string
   return tips.slice(0, 3);
 }
 
+export interface AnalyzedVideo extends AnalyzedPhoto {
+  durationSec: number;
+}
+
+/**
+ * Decodes a local video file (MP4/WebM) purely in the browser via a temporary Object URL,
+ * captures a center-cropped poster frame onto canvas for coat palette + PNG keepsake export,
+ * and returns its duration with 0 bytes ever uploaded.
+ */
+export async function analyzeLocalPetVideo(
+  file: File,
+  seenHashes: string[],
+  locale: Locale
+): Promise<AnalyzedVideo> {
+  const probeUrl = URL.createObjectURL(file);
+  try {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.src = probeUrl;
+
+    await new Promise<void>((resolve, reject) => {
+      const timeout = window.setTimeout(() => reject(new Error("Video decode timeout")), 8000);
+      const onReady = () => {
+        window.clearTimeout(timeout);
+        resolve();
+      };
+      const onError = () => {
+        window.clearTimeout(timeout);
+        reject(new Error("Could not decode local video file."));
+      };
+      video.addEventListener("loadeddata", onReady, { once: true });
+      video.addEventListener("error", onError, { once: true });
+    });
+
+    const vw = video.videoWidth || 420;
+    const vh = video.videoHeight || 420;
+    const side = Math.min(vw, vh);
+    const sx = (vw - side) / 2;
+    const sy = (vh - side) / 2;
+
+    const previewSize = 420;
+    const c = document.createElement("canvas");
+    c.width = previewSize;
+    c.height = previewSize;
+    const ctx = c.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable.");
+    ctx.fillStyle = WARM_PAPER_BG;
+    ctx.fillRect(0, 0, previewSize, previewSize);
+    ctx.drawImage(video, sx, sy, side, side, 0, 0, previewSize, previewSize);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      c.toBlob((b) => resolve(b), "image/jpeg", 0.88)
+    );
+    if (!blob) throw new Error("Could not extract poster frame.");
+    const frameFile = new File([blob], "frame.jpg", { type: "image/jpeg" });
+    const analyzed = await analyzeLocalPetPhoto(frameFile, seenHashes, locale);
+    const durationSec = Number.isFinite(video.duration) ? Number(video.duration.toFixed(1)) : 4;
+    return {
+      ...analyzed,
+      durationSec,
+    };
+  } finally {
+    URL.revokeObjectURL(probeUrl);
+  }
+}
+
 export async function analyzeLocalPetPhoto(
   file: File,
   seenHashes: string[],

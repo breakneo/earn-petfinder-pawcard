@@ -9,8 +9,11 @@ export type WorkbenchTabId = "studio" | "lookalikes" | "room" | "support";
 export type RoomSceneKey =
   | "room-sunny-idle"
   | "room-rainy-idle"
+  | "room-rainy-lamp-off"
   | "room-sunny-treat"
   | "room-sunny-play";
+
+export type PetMediaType = "image" | "video" | "gif";
 
 export type RoomInteractionKey = "treat" | "pat" | "play" | "rainy";
 
@@ -52,6 +55,8 @@ export interface PetProfile {
   palette: CoatPalette;
   traits: PersonalityTraits;
   photoDataUrl: string | null;
+  mediaType?: PetMediaType;
+  videoObjectUrl?: string | null;
   sourceLabel: string;
   sourceLabelZh?: string;
   metrics: PhotoMetrics;

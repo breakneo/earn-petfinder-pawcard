@@ -83,11 +83,11 @@ export function PawCardStudio({
               topMatch ? (locale === "zh" ? topMatch.buddy.nameZh : topMatch.buddy.name) : undefined
             }
           />
-          {pet.photoDataUrl && (
+          {(pet.photoDataUrl || pet.videoObjectUrl) && (
             <div
               className="photo-frame-bar"
               role="group"
-              aria-label={locale === "zh" ? "照片相框样式" : "Photo frame options"}
+              aria-label={locale === "zh" ? "照片与短片相框样式" : "Media frame options"}
             >
               <div
                 className="segmented-control compact frame-toggle"
@@ -142,7 +142,7 @@ export function PawCardStudio({
               aria-label={locale === "zh" ? "工坊预设角色" : "Studio presets"}
             >
               {PET_PRESETS.map((preset) => {
-                const active = pet.id === preset.id && !pet.photoDataUrl;
+                const active = pet.id === preset.id && !pet.photoDataUrl && !pet.videoObjectUrl;
                 return (
                   <button
                     key={preset.id}
@@ -168,8 +168,8 @@ export function PawCardStudio({
           <div className="control-block">
             <label htmlFor="pet-photo-upload" className="control-label">
               {locale === "zh"
-                ? "或上传你家猫狗照片（永不离开浏览器）"
-                : "Or drop your own pet photo (never leaves your browser)"}
+                ? "或上传你家猫狗照片 / 3–5 秒实拍短片（永不离开浏览器）"
+                : "Or drop a pet photo or 3–5s live clip (never leaves your browser)"}
             </label>
             <div
               className={`dropzone ${isDragging ? "is-dragging" : ""}`}
@@ -189,7 +189,7 @@ export function PawCardStudio({
                 ref={fileInputRef}
                 id="pet-photo-upload"
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
+                accept="image/*,video/mp4,video/webm,image/gif"
                 className="sr-only"
                 onChange={(e) => {
                   handleFileList(e.target.files);
@@ -198,13 +198,13 @@ export function PawCardStudio({
               />
               <span className="dropzone-title">
                 {locale === "zh"
-                  ? "点击选择照片，或直接拖拽到这里"
-                  : "Choose a photo or drag and drop here"}
+                  ? "点击选择照片或 3–5 秒短片，或直接拖拽到这里"
+                  : "Choose a photo or 3–5s clip, or drag and drop here"}
               </span>
               <span className="dropzone-hint">
                 {locale === "zh"
-                  ? "支持常见图片格式 · 浏览器本地取色与构图分析"
-                  : "PNG, JPG, or WebP · Instant local coat palette & framing check"}
+                  ? "支持常见图片、动图及 15 兆以内实拍短片 · 本地生成活体藏卡"
+                  : "PNG, JPG, WebP, GIF, MP4, or WebM (max 15 MB) · Instant local living card"}
               </span>
             </div>
             {uploadNotice && (

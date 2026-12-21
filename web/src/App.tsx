@@ -7,7 +7,7 @@ import { ILLUSTRATIVE_SHELTER_BUDDIES, PET_PRESETS, SUPPORT_TIERS } from "./data
 import { exportPawCardPng } from "./lib/cardExport";
 import { matchShelterBuddies } from "./lib/matcher";
 import { petAudio } from "./lib/petAudio";
-import { analyzeLocalPetPhoto, generatePhotoTips } from "./lib/photoAnalyzer";
+import { analyzeLocalPetPhoto, analyzeLocalPetVideo, generatePhotoTips } from "./lib/photoAnalyzer";
 import type {
   AntiFraudState,
   BilingualText,
@@ -85,8 +85,24 @@ export default function App() {
     lastAlert: null,
   });
 
-  // Lifted Living Room state so switching tabs preserves weather, sound, scene, and dialogue state
+  // Track local Object URL for uploaded videos/GIFs so we always revoke on swap or unmount
+  const activeObjectUrlRef = useRef<string | null>(null);
+  const revokeActiveObjectUrl = useCallback(() => {
+    if (activeObjectUrlRef.current) {
+      URL.revokeObjectURL(activeObjectUrlRef.current);
+      activeObjectUrlRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      revokeActiveObjectUrl();
+    };
+  }, [revokeActiveObjectUrl]);
+
+  // Lifted Living Room state so switching tabs preserves weather, lamp, sound, scene, and dialogue state
   const [isRainy, setIsRainy] = useState(false);
+  const [lampOn, setLampOn] = useState(false);
   const [roomScene, setRoomScene] = useState<RoomSceneKey>("room-sunny-idle");
   const [soundEnabled, setSoundEnabled] = useState(false); // Strictly muted by default
   const [activeInteraction, setActiveInteraction] = useState<RoomInteractionKey>("treat");
@@ -168,25 +184,47 @@ export default function App() {
   }, [matches, selectedBuddyId]);
 
   const handleSelectPreset = (preset: PetProfile) => {
+    revokeActiveObjectUrl();
     setUploadNotice(null);
     setSelectedBuddyId("");
     setLastPresetId(preset.id);
     setPet({
       ...preset,
+      mediaType: "image",
+      videoObjectUrl: null,
       name: locale === "zh" ? preset.nameZh ?? preset.name : preset.name,
       tips: generatePhotoTips(preset.metrics, locale),
     });
   };
 
   const handleUploadPhoto = async (file: File) => {
+    const isVideoMime = file.type === "video/mp4" || file.type === "video/webm";
+    const isVideoExt = /\.(mp4|webm)$/i.test(file.name);
+    const isVideoFile = isVideoMime || (file.type === "" && isVideoExt);
+
+    const isGifFile = file.type === "image/gif" || /\.gif$/i.test(file.name);
     const hasImageMime = file.type.startsWith("image/");
     const hasImageExt = /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
-    if (!hasImageMime && !(file.type === "" && hasImageExt)) {
+    const isImageFile = hasImageMime || (file.type === "" && hasImageExt);
+
+    if (!isVideoFile && !isImageFile) {
       setUploadNotice({
         tone: "error",
         text: {
-          en: "Unsupported file type. Please choose a PNG, JPG, or WebP pet photo (your current keepsake was kept safe).",
-          zh: "不支持的文件格式：请选择常见的宠物照片图片文件（当前藏卡未受影响）。",
+          en: "Unsupported file type. Please choose a pet photo, GIF, or 3–5s MP4/WebM clip (your current keepsake was kept safe).",
+          zh: "不支持的文件格式：请选择宠物照片、动图或常见实拍短片（当前藏卡未受影响）。",
+        },
+      });
+      return;
+    }
+
+    const MAX_CLIP_BYTES = 15 * 1024 * 1024;
+    if ((isVideoFile || isGifFile) && file.size > MAX_CLIP_BYTES) {
+      setUploadNotice({
+        tone: "error",
+        text: {
+          en: "Clip is over 15 MB. Please pick a shorter 3–5s clip under 15 MB (your current keepsake was kept safe).",
+          zh: "短片体积超过 15 兆，请换一段 3–5 秒以内的精简实拍短片（当前藏卡未受影响）。",
         },
       });
       return;
@@ -194,8 +232,8 @@ export default function App() {
 
     if (antiFraud.mintsInWindow >= antiFraud.maxMintsPerWindow) {
       const msg: BilingualText = {
-        en: "Local rate limit reached (6 photo mints per 10 min). You can still customize sliders or switch presets.",
-        zh: "已触发本地 10 分钟防刷频控（最多 6 次新照片制卡），你仍可自由调节滑块与试玩预设。",
+        en: "Local rate limit reached (6 media mints per 10 min). You can still customize sliders or switch presets.",
+        zh: "已触发本地 10 分钟防刷频控（最多 6 次新素材制卡），你仍可自由调节滑块与试玩预设。",
       };
       setUploadNotice({ tone: "error", text: msg });
       setAntiFraud((prev) => ({ ...prev, lastAlert: msg }));
@@ -203,6 +241,54 @@ export default function App() {
     }
 
     try {
+      const rawName = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+      const friendlyName =
+        rawName.length >= 2 && rawName.length <= 16
+          ? rawName
+          : pet.name || (locale === "zh" ? "小伙伴" : "Buddy");
+
+      if (isVideoFile) {
+        const analyzed = await analyzeLocalPetVideo(file, antiFraud.seenHashes, locale);
+        const nextUrl = URL.createObjectURL(file);
+        revokeActiveObjectUrl();
+        activeObjectUrlRef.current = nextUrl;
+
+        setPet((prev) => ({
+          ...prev,
+          id: `upload-${Date.now()}`,
+          name: friendlyName,
+          palette: analyzed.palette,
+          photoDataUrl: analyzed.photoDataUrl,
+          mediaType: "video",
+          videoObjectUrl: nextUrl,
+          sourceLabel: "Local Live Clip · Zero Upload",
+          sourceLabelZh: "本地实拍短片 · 零上传",
+          metrics: analyzed.metrics,
+          tips: analyzed.tips,
+        }));
+        setSelectedBuddyId("");
+        const isLongClip = analyzed.durationSec > 6;
+        setUploadNotice({
+          tone: "info",
+          text: isLongClip
+            ? {
+                en: "Live clip loaded locally (0 bytes uploaded). Tip: 3–5s clips loop best on your keepsake card.",
+                zh: "实拍短片已在本地加载为活体藏卡（零上传）。小建议：3–5 秒短片循环观感更自然。",
+              }
+            : {
+                en: "Live clip loaded locally (0 bytes uploaded). Your keepsake card is now playing in true motion.",
+                zh: "实拍短片已在浏览器本地加载完成（零上传），你的真正活体藏卡已开始静音循环播放。",
+              },
+        });
+        setAntiFraud((prev) => ({
+          ...prev,
+          seenHashes: [...prev.seenHashes, analyzed.metrics.dhashHex],
+          mintsInWindow: prev.mintsInWindow + 1,
+          lastAlert: null,
+        }));
+        return;
+      }
+
       const analyzed = await analyzeLocalPetPhoto(file, antiFraud.seenHashes, locale);
       if (analyzed.metrics.isDuplicate) {
         const dupMsg: BilingualText = {
@@ -218,11 +304,14 @@ export default function App() {
         return;
       }
 
-      const rawName = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
-      const friendlyName =
-        rawName.length >= 2 && rawName.length <= 16
-          ? rawName
-          : pet.name || (locale === "zh" ? "小伙伴" : "Buddy");
+      let gifObjectUrl: string | null = null;
+      if (isGifFile) {
+        gifObjectUrl = URL.createObjectURL(file);
+        revokeActiveObjectUrl();
+        activeObjectUrlRef.current = gifObjectUrl;
+      } else {
+        revokeActiveObjectUrl();
+      }
 
       setPet((prev) => ({
         ...prev,
@@ -230,18 +319,25 @@ export default function App() {
         name: friendlyName,
         palette: analyzed.palette,
         photoDataUrl: analyzed.photoDataUrl,
-        sourceLabel: "Local Photo · Zero Upload",
-        sourceLabelZh: "本地照片 · 零上传",
+        mediaType: isGifFile ? "gif" : "image",
+        videoObjectUrl: gifObjectUrl,
+        sourceLabel: isGifFile ? "Local Animated Clip · Zero Upload" : "Local Photo · Zero Upload",
+        sourceLabelZh: isGifFile ? "本地动图 · 零上传" : "本地照片 · 零上传",
         metrics: analyzed.metrics,
         tips: analyzed.tips,
       }));
       setSelectedBuddyId("");
       setUploadNotice({
         tone: "info",
-        text: {
-          en: "Photo processed locally in your browser (0 bytes uploaded). Coat palette, photo tips, and lookalike match updated.",
-          zh: "照片已在浏览器本地解析完成（零上传），毛色色板、出片贴士与同款小伙伴已实时更新。",
-        },
+        text: isGifFile
+          ? {
+              en: "Animated pet clip loaded locally (0 bytes uploaded). Coat palette and lookalike match updated.",
+              zh: "本地动图已加载为活体藏卡（零上传），毛色色板与同款小伙伴已实时更新。",
+            }
+          : {
+              en: "Subtle motion added to your photo; upload a 3–5s clip for true live motion.",
+              zh: "静态照片已加纪念光影动态；上传 3–5 秒实拍短片即可生成真活体藏卡。",
+            },
       });
       setAntiFraud((prev) => ({
         ...prev,
@@ -253,14 +349,15 @@ export default function App() {
       setUploadNotice({
         tone: "error",
         text: {
-          en: "Could not decode that image file locally. Please try a standard PNG, JPG, or WebP photo.",
-          zh: "无法读取或解码该图片文件，请换一张常见的照片文件试试。",
+          en: "Could not decode that local file. Please try a standard PNG, JPG, WebP photo or MP4/WebM clip.",
+          zh: "无法读取或解码该本地文件，请换一张常见宠物照片或实拍短片试试。",
         },
       });
     }
   };
 
   const handleRestorePresetPhoto = () => {
+    revokeActiveObjectUrl();
     setPet((prev) => {
       const preferredPreset =
         PET_PRESETS.find((p) => p.id === lastPresetId && p.species === prev.species) ??
@@ -270,6 +367,8 @@ export default function App() {
         ...prev,
         id: preferredPreset.id,
         photoDataUrl: null,
+        mediaType: "image",
+        videoObjectUrl: null,
         sourceLabel: "Studio Portrait · Custom Coat",
         sourceLabelZh: "工坊实拍 · 自定义毛色",
       };
@@ -348,30 +447,52 @@ export default function App() {
     setExtraFundingByBuddy({});
   };
 
-  const handleRoomInteraction = (action: RoomInteractionKey) => {
+  const handleRoomInteraction = (
+    action: RoomInteractionKey,
+    source: "hotspot" | "toolbar" = "toolbar"
+  ) => {
     setPostcardSaved(false);
     setActiveInteraction(action);
     setInteractionCount((c) => c + 1);
 
     if (action === "rainy") {
-      const nextRainy = !isRainy;
-      setIsRainy(nextRainy);
-      setRoomScene(nextRainy ? "room-rainy-idle" : "room-sunny-idle");
+      if (source === "hotspot") {
+        // Clicking the floor lamp hotspot: Sunny -> Rainy Lamp ON -> Rainy Lamp OFF -> Rainy Lamp ON
+        if (!isRainy) {
+          setIsRainy(true);
+          setLampOn(true);
+          setRoomScene("room-rainy-idle");
+        } else {
+          const nextLampOn = !lampOn;
+          setLampOn(nextLampOn);
+          setRoomScene(nextLampOn ? "room-rainy-idle" : "room-rainy-lamp-off");
+        }
+      } else {
+        // Toolbar weather toggle cleanly switches Sunny afternoon <-> Rainy evening (lamp on)
+        const nextRainy = !isRainy;
+        setIsRainy(nextRainy);
+        setLampOn(nextRainy);
+        setRoomScene(nextRainy ? "room-rainy-idle" : "room-sunny-idle");
+      }
       return;
     }
 
     if (action === "treat") {
-      setRoomScene(isRainy ? "room-rainy-idle" : "room-sunny-treat");
+      setIsRainy(false);
+      setLampOn(false);
+      setRoomScene("room-sunny-treat");
       return;
     }
 
     if (action === "pat") {
-      setRoomScene(isRainy ? "room-rainy-idle" : "room-sunny-idle");
+      setRoomScene(isRainy ? (lampOn ? "room-rainy-idle" : "room-rainy-lamp-off") : "room-sunny-idle");
       return;
     }
 
     // play
-    setRoomScene(isRainy ? "room-rainy-idle" : "room-sunny-play");
+    setIsRainy(false);
+    setLampOn(false);
+    setRoomScene("room-sunny-play");
   };
 
   const handleToggleLocale = () => {
@@ -496,6 +617,7 @@ export default function App() {
                 unlockedTiers={unlockedTiers}
                 locale={locale}
                 isRainy={isRainy}
+                lampOn={lampOn}
                 roomScene={roomScene}
                 soundEnabled={soundEnabled}
                 activeInteraction={activeInteraction}

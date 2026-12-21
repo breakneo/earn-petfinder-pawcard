@@ -1,5 +1,18 @@
-import { R5_SFX_READY, R5_SFX_SLOTS, R5_VOICE_SLOTS } from "../data/mediaSlots";
+import { R5_SFX_READY, R5_SFX_SLOTS, R5_VOICE_SLOTS, type SfxClipId } from "../data/mediaSlots";
 import type { BilingualText, Locale, RoomInteractionKey, Species } from "../types";
+
+function selectSfxClip(scene: RoomInteractionKey, species: Species): SfxClipId {
+  if (scene === "treat") {
+    return species === "dog" ? "dog-pant-happy" : "cat-meow-happy";
+  }
+  if (scene === "pat") {
+    return "cat-purr";
+  }
+  if (scene === "play") {
+    return species === "dog" ? "dog-bark-playful" : "toy-chime";
+  }
+  return "toy-chime";
+}
 
 export interface DialoguePair {
   a: BilingualText;
@@ -250,7 +263,12 @@ class PetAudioEngine {
     }
   }
 
-  private playUrlClip(url: string, token: number, fallbackDurationMs: number): Promise<boolean> {
+  private playUrlClip(
+    url: string,
+    token: number,
+    fallbackDurationMs: number,
+    volume = 0.85
+  ): Promise<boolean> {
     return new Promise((resolve) => {
       if (token !== this.playToken || typeof Audio === "undefined") {
         resolve(false);
@@ -260,6 +278,7 @@ class PetAudioEngine {
       this.stopActiveHtmlAudio();
       const audio = new Audio();
       audio.preload = "auto";
+      audio.volume = volume;
       audio.src = url;
       this.activeAudio = audio;
 
@@ -320,9 +339,10 @@ class PetAudioEngine {
       return;
     }
 
-    // 1. Optional SFX cue (zero 404s when R5_SFX_READY is false)
+    // 1. Real CC0 pet SFX cue (falls back to gentle WebAudio cue if disabled/unavailable)
     if (R5_SFX_READY) {
-      const okSfx = await this.playUrlClip(R5_SFX_SLOTS[scene], token, 350);
+      const sfxId = selectSfxClip(scene, speciesA);
+      const okSfx = await this.playUrlClip(R5_SFX_SLOTS[sfxId], token, 800, 0.52);
       if (!okSfx) return;
     } else {
       const okSfx = await this.playSynthSfx(scene, speciesA, token);

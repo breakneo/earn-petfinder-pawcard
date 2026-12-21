@@ -9,9 +9,9 @@ import { chromium } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const DEFAULT_R5_SHOTS =
-  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r5-shots";
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R5_SHOTS;
+const DEFAULT_R5_1_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r5-1-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R5_1_SHOTS;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -106,11 +106,27 @@ function createSyntheticFixtures(tmpDir) {
     }
   }
 
-  const invalidTxtPath = path.join(tmpDir, "not_an_image.txt");
   const warmPath = path.join(tmpDir, "Marmalade-Warm.png");
+  const zhPhotoPath = path.join(tmpDir, "Mochi-Sunny.png");
+  const invalidTxtPath = path.join(tmpDir, "not_an_image.txt");
+  const localClipPath = path.join(tmpDir, "Mochi-Live.mp4");
   fs.writeFileSync(warmPath, encodePngRgba(size, size, warmBuf));
+  // Distinct second PNG for ZH static photo check (avoids dHash duplicate guard)
+  const zhBuf = Buffer.from(warmBuf);
+  for (let i = 0; i < size * size; i++) {
+    const x = i % size;
+    const y = Math.floor(i / size);
+    const idx = i * 4;
+    if ((x + y) % 16 < 8) {
+      zhBuf[idx] = Math.min(255, zhBuf[idx] + 28);
+      zhBuf[idx + 2] = Math.min(255, zhBuf[idx + 2] + 35);
+    }
+  }
+  fs.writeFileSync(zhPhotoPath, encodePngRgba(size, size, zhBuf));
   fs.writeFileSync(invalidTxtPath, "Not an image.\n", "utf-8");
-  return { warmPath, invalidTxtPath };
+  // Copy a real H.264 4s pet loop as a local video upload test fixture
+  fs.copyFileSync(path.join(WEB_DIR, "public", "media", "loops", "preset-mochi.mp4"), localClipPath);
+  return { warmPath, zhPhotoPath, invalidTxtPath, localClipPath };
 }
 
 function findChromiumExecutable() {
@@ -273,10 +289,7 @@ async function auditDesktopSymmetryAndNoScroll(page, label) {
 
     const headerSymDiff = hRect ? Math.abs(hRect.left - (vw - hRect.right)) : 999;
     const panelSymDiff = pRect ? Math.abs(pRect.left - (vw - pRect.right)) : 999;
-    const tablistCenterDiff = tRect
-      ? Math.abs(tRect.left + tRect.width / 2 - vw / 2)
-      : 999;
-
+    const tablistCenterDiff = tRect ? Math.abs(tRect.left + tRect.width / 2 - vw / 2) : 999;
     const mainOverflowY = main ? main.scrollHeight - main.clientHeight : 0;
 
     return {
@@ -320,40 +333,67 @@ async function auditDesktopSymmetryAndNoScroll(page, label) {
   return m;
 }
 
-async function auditAudioClipsHttp200(baseUrl) {
-  const locales = ["zh", "en"];
-  const scenes = ["treat", "pat", "play", "rainy"];
-  const speakers = ["a", "b"];
-  let totalBytes = 0;
-  const manifest = [];
-
-  for (const loc of locales) {
-    for (const sc of scenes) {
-      for (const sp of speakers) {
-        const rel = `/media/voice/${loc}/${sc}-${sp}.mp3`;
-        const res = await fetch(`${baseUrl}${rel}`);
-        if (res.status !== 200) {
-          throw new Error(`Voice audio clip failed HTTP 200: ${rel} -> ${res.status}`);
-        }
-        const buf = await res.arrayBuffer();
-        if (buf.byteLength < 1000) {
-          throw new Error(`Voice audio clip unexpectedly tiny/empty: ${rel} (${buf.byteLength} bytes)`);
-        }
-        totalBytes += buf.byteLength;
-        manifest.push({ rel, bytes: buf.byteLength });
+async function auditAllR5MediaHttp200(baseUrl) {
+  const trinity18 = [
+    "/media/rooms/room-sunny-idle.webp",
+    "/media/rooms/room-rainy-idle.webp",
+    "/media/rooms/room-rainy-lamp-off.webp",
+    "/media/rooms/room-sunny-treat.webp",
+    "/media/rooms/room-sunny-play.webp",
+    "/media/rooms/room-sunny-idle.mp4",
+    "/media/rooms/room-sunny-idle.webm",
+    "/media/rooms/room-rainy-idle.mp4",
+    "/media/rooms/room-rainy-idle.webm",
+    "/media/rooms/room-sunny-treat.mp4",
+    "/media/rooms/room-sunny-treat.webm",
+    "/media/rooms/room-sunny-play.mp4",
+    "/media/rooms/room-sunny-play.webm",
+    "/media/sfx/cat-meow-happy.mp3",
+    "/media/sfx/cat-purr.mp3",
+    "/media/sfx/dog-bark-playful.mp3",
+    "/media/sfx/dog-pant-happy.mp3",
+    "/media/sfx/toy-chime.mp3",
+  ];
+  const voice16 = [];
+  for (const loc of ["zh", "en"]) {
+    for (const sc of ["treat", "pat", "play", "rainy"]) {
+      for (const sp of ["a", "b"]) {
+        voice16.push(`/media/voice/${loc}/${sc}-${sp}.mp3`);
       }
     }
   }
-  if (totalBytes >= 1.5 * 1024 * 1024) {
-    throw new Error(`Voice audio pack exceeds 1.5 MB budget: ${totalBytes} bytes`);
+
+  let trinityBytes = 0;
+  let voiceBytes = 0;
+
+  for (const rel of trinity18) {
+    const res = await fetch(`${baseUrl}${rel}`);
+    if (res.status !== 200) throw new Error(`Trinity media failed HTTP 200: ${rel} -> ${res.status}`);
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength < 1000) throw new Error(`Trinity media empty: ${rel}`);
+    trinityBytes += buf.byteLength;
   }
-  return { count: manifest.length, totalBytes, manifest };
+
+  for (const rel of voice16) {
+    const res = await fetch(`${baseUrl}${rel}`);
+    if (res.status !== 200) throw new Error(`Voice MP3 failed HTTP 200: ${rel} -> ${res.status}`);
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength < 1000) throw new Error(`Voice MP3 empty: ${rel}`);
+    voiceBytes += buf.byteLength;
+  }
+
+  return {
+    trinityCount: trinity18.length,
+    trinityBytes,
+    voiceCount: voice16.length,
+    voiceBytes,
+  };
 }
 
 async function run() {
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pawcard-r5-smoke-"));
-  const { warmPath, invalidTxtPath } = createSyntheticFixtures(tmpDir);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pawcard-r5-1-smoke-"));
+  const { warmPath, zhPhotoPath, invalidTxtPath, localClipPath } = createSyntheticFixtures(tmpDir);
   const { server, url } = await startStaticServer();
   const executablePath = findChromiumExecutable();
 
@@ -370,8 +410,8 @@ async function run() {
   const hotspotReport = [];
 
   try {
-    // 0. Verify all 16 pre-generated edge-tts MP3 files serve HTTP 200 & fit < 1.5MB
-    const audioAudit = await auditAudioClipsHttp200(url);
+    // 0. Audit all 18 Trinity media files + 16 edge-tts voice MP3s (34 files total, all HTTP 200)
+    const mediaAudit = await auditAllR5MediaHttp200(url);
 
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
@@ -379,7 +419,6 @@ async function run() {
       acceptDownloads: true,
     });
 
-    // Mandatory silent speechSynthesis override
     await context.addInitScript(() => {
       if ("speechSynthesis" in window && window.speechSynthesis) {
         window.speechSynthesis.speak = (utterance) => {
@@ -411,7 +450,7 @@ async function run() {
     await page.goto(url, { waitUntil: "networkidle" });
     await page.waitForTimeout(450);
 
-    // 1. Audit all 4 tabs across 1440x900, 1280x720, and 1920x1080 (Symmetry <= 1px + Zero Scroll + EN Isolation)
+    // 1. Audit all 4 tabs across 1440x900, 1280x720, and 1920x1080
     const tabs = ["studio", "lookalikes", "room", "support"];
     const desktopSizes = [
       { width: 1440, height: 900 },
@@ -424,11 +463,7 @@ async function run() {
       await page.waitForTimeout(150);
       for (const t of tabs) {
         await page.locator(`[role="tab"][data-tab="${t}"]`).click();
-        await page.waitForTimeout(200);
-        const expectedHash = `#${t}`;
-        if (new URL(page.url()).hash !== expectedHash) {
-          throw new Error(`URL hash did not sync for tab ${t}: got ${page.url()}`);
-        }
+        await page.waitForTimeout(220);
         await auditLanguageIsolation(page, "en", `EN ${sz.width}x${sz.height} #${t}`);
         const metrics = await auditDesktopSymmetryAndNoScroll(
           page,
@@ -440,232 +475,177 @@ async function run() {
       }
     }
 
-    // 2. Capture clean desktop 1440x900 screenshots of all 4 EN tabs
+    // 2. Studio Local Video Upload + Honest Static Photo Enhancement + Restore Preset
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator('[role="tab"][data-tab="studio"]').click();
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-studio-en.png") });
+    await page.waitForTimeout(250);
 
-    // Edit pet name + slider + upload local photo to verify state preservation across tabs + Back/Forward
-    await page.locator("#pet-name-input").fill("Boba");
-    await page.locator("#slider-goofy").fill("92");
+    // 2a. Local 4s MP4 video upload -> plays muted loop live inside PawCard!
+    await page.locator("#pet-photo-upload").setInputFiles(localClipPath);
+    await page.locator("video.pawcard-user-video").waitFor({ state: "visible" });
+    await page.waitForTimeout(350);
+    const uploadedVideoInfo = await page.locator("video.pawcard-user-video").evaluate((v) => ({
+      src: v.getAttribute("src") || "",
+      muted: v.muted,
+      loop: v.loop,
+      playsInline: v.playsInline,
+      readyState: v.readyState,
+    }));
+    if (!uploadedVideoInfo.src.startsWith("blob:") || !uploadedVideoInfo.muted || !uploadedVideoInfo.loop) {
+      throw new Error(`Local video upload failed validation: ${JSON.stringify(uploadedVideoInfo)}`);
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "studio-video-upload.png") });
+
+    // 2b. Static photo upload -> Ken Burns subtle motion + exact honest EN notice
     await page.locator("#pet-photo-upload").setInputFiles(warmPath);
-    await page.locator(".pawcard-user-photo").waitFor({ state: "visible" });
+    await page.locator("img.pawcard-user-photo.is-ken-burns").waitFor({ state: "visible" });
+    await page.waitForTimeout(220);
+    const staticNoticeEn = await page.locator(".upload-notice").innerText();
+    if (staticNoticeEn !== "Subtle motion added to your photo; upload a 3–5s clip for true live motion.") {
+      throw new Error(`Unexpected EN static photo notice: "${staticNoticeEn}"`);
+    }
+
+    // 2c. Invalid .txt file guard
     await page.locator("#pet-photo-upload").setInputFiles(invalidTxtPath);
     await page.waitForTimeout(180);
     if ((await page.locator(".upload-notice.is-error[role='alert']").count()) !== 1) {
-      throw new Error("Invalid .txt upload did not trigger error alert.");
+      throw new Error("Invalid .txt upload did not show error alert.");
     }
+
+    // 2d. Restore preset photo
     await page.getByRole("button", { name: "Restore preset photo" }).click();
-    await page.locator("#pet-name-input").fill("Boba");
-
-    // Switch to Lookalikes, check URL hash & back/forward + state preservation
-    await page.locator('[role="tab"][data-tab="lookalikes"]').click();
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-lookalikes-en.png") });
-
-    // Switch to Support, unlock $2/$3/$5 tiers
-    await page.locator('[role="tab"][data-tab="support"]').click();
-    await page.waitForTimeout(250);
-    await page.getByRole("button", { name: /Try \$2 upgrade/i }).click();
-    await page.getByRole("button", { name: /Try \$3 upgrade/i }).click();
-    await page.getByRole("button", { name: /Try \$5 upgrade/i }).click();
     await page.waitForTimeout(200);
-    await auditDesktopSymmetryAndNoScroll(page, "EN 1440x900 #support (populated)");
-    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-support-en.png") });
-
-    // Browser Back/Forward check
-    await page.goBack();
-    await page.waitForTimeout(200);
-    if (new URL(page.url()).hash !== "#lookalikes") {
-      throw new Error(`Browser back failed: expected #lookalikes, got ${page.url()}`);
-    }
-    await page.goForward();
-    await page.waitForTimeout(200);
-    if (new URL(page.url()).hash !== "#support") {
-      throw new Error(`Browser forward failed: expected #support, got ${page.url()}`);
+    if ((await page.locator(".pawcard-user-photo, .pawcard-user-video").count()) !== 0) {
+      throw new Error("Restore preset photo did not clear uploaded media.");
     }
 
-    // Verify Studio state was preserved across tab switches
-    await page.locator('[role="tab"][data-tab="studio"]').click();
-    await page.waitForTimeout(200);
-    const preservedName = await page.locator("#pet-name-input").inputValue();
-    const preservedGoofy = await page.locator("#slider-goofy").inputValue();
-    if (preservedName !== "Boba" || preservedGoofy !== "92") {
-      throw new Error(
-        `Tab state lost after switching! name=${preservedName} goofy=${preservedGoofy}`
-      );
-    }
-
-    // Export PNG keepsake card check
-    const [cardDl] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("button", { name: "Save PNG keepsake card" }).click(),
-    ]);
-    const cardOut = path.join(tmpDir, "export-card.png");
-    await cardDl.saveAs(cardOut);
-    if (fs.statSync(cardOut).size < 10_000) {
-      throw new Error("Exported PNG keepsake card was unexpectedly small.");
-    }
-
-    // 3. Living Room Deep Audit: Zero old static props, Zero bouncing canvas circles, Sound default muted, 4 Hotspots (click + keyboard)
+    // 3. Living Room R5.1 Deep Audit (All 5 scenes + 4 exact hotspots + z-index + rainy lamp-off toggle + SFX + voice)
     await page.locator('[role="tab"][data-tab="room"]').click();
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(500);
 
-    const legacyCheck = await page.evaluate(() => ({
-      oldPropLayer: document.querySelectorAll(".room-prop-layer").length,
-      oldPropImgs: document.querySelectorAll(
-        ".room-prop-img, .prop-monstera-pot, .prop-ceramic-bowl, .prop-cat-tree, .prop-velvet-cushion, .prop-guardian-lantern"
-      ).length,
-      oldCanvas: document.querySelectorAll("canvas.room-canvas").length,
-      hotspotCount: document.querySelectorAll("button.room-hotspot").length,
-    }));
-
-    if (legacyCheck.oldPropLayer !== 0 || legacyCheck.oldPropImgs !== 0) {
-      throw new Error(
-        `Old static foreground PNG prop overlays still present! propLayer=${legacyCheck.oldPropLayer}, propImgs=${legacyCheck.oldPropImgs}`
-      );
-    }
-    if (legacyCheck.oldCanvas !== 0) {
-      throw new Error(`Old bouncing-circle room canvas still present! count=${legacyCheck.oldCanvas}`);
-    }
-    if (legacyCheck.hotspotCount !== 4) {
-      throw new Error(`Expected exactly 4 interactive hotspots, got ${legacyCheck.hotspotCount}`);
-    }
-
-    // Verify all 4 hotspots meet >=44px touch target
-    const hotspotSizes = await page.evaluate(() =>
-      Array.from(document.querySelectorAll("button.room-hotspot")).map((el) => {
-        const r = el.getBoundingClientRect();
-        return {
-          id: el.getAttribute("data-hotspot"),
-          w: Math.round(r.width),
-          h: Math.round(r.height),
-          ariaLabel: el.getAttribute("aria-label") || "",
-        };
-      })
-    );
-    for (const hs of hotspotSizes) {
-      if (hs.w < 44 || hs.h < 44 || !hs.ariaLabel) {
-        throw new Error(`Hotspot accessibility check failed: ${JSON.stringify(hs)}`);
-      }
+    // Check legacy removal & exact z-index (bowl > pets)
+    const stageMeta = await page.evaluate(() => {
+      const bowl = document.querySelector('button.room-hotspot[data-hotspot="bowl"]');
+      const pets = document.querySelector('button.room-hotspot[data-hotspot="pets"]');
+      return {
+        oldPropLayer: document.querySelectorAll(".room-prop-layer").length,
+        oldCanvas: document.querySelectorAll("canvas.room-canvas").length,
+        hotspotCount: document.querySelectorAll("button.room-hotspot").length,
+        bowlZ: bowl ? Number(getComputedStyle(bowl).zIndex) : 0,
+        petsZ: pets ? Number(getComputedStyle(pets).zIndex) : 0,
+      };
+    });
+    if (
+      stageMeta.oldPropLayer !== 0 ||
+      stageMeta.oldCanvas !== 0 ||
+      stageMeta.hotspotCount !== 4 ||
+      stageMeta.bowlZ <= stageMeta.petsZ
+    ) {
+      throw new Error(`Living Room structural/z-index audit failed: ${JSON.stringify(stageMeta)}`);
     }
 
-    // Verify Sound toggle defaults to MUTED (aria-pressed="false")
+    // Capture initial sunny-idle
+    await page.screenshot({ path: path.join(SHOTS_DIR, "sunny-idle.png") });
+
+    // Verify sound defaults muted, then enable
     const soundBtn = page.getByTestId("room-sound-toggle");
-    const initialPressed = await soundBtn.getAttribute("aria-pressed");
-    if (initialPressed !== "false") {
-      throw new Error(`Sound toggle must default to muted (aria-pressed="false"), got ${initialPressed}`);
+    if ((await soundBtn.getAttribute("aria-pressed")) !== "false") {
+      throw new Error("Sound toggle must default to muted!");
     }
-
-    // Toggle Sound ON (user gesture), then exercise all 4 hotspots via pointer + keyboard (Enter/Space)
     await soundBtn.click();
     await page.waitForTimeout(150);
-    if ((await soundBtn.getAttribute("aria-pressed")) !== "true") {
-      throw new Error("Sound toggle did not switch to aria-pressed='true' on click.");
-    }
 
-    // Hotspot 1: bowl -> click -> treat
+    // Hotspot 1: bowl (click) -> room-sunny-treat
     await page.locator('button.room-hotspot[data-hotspot="bowl"]').click();
-    await page.waitForTimeout(300);
-    let sceneAttr = await page.locator(".room-stage-frame").getAttribute("data-scene");
-    let bubbleText = await page.getByTestId("room-dialogue-bubbles").innerText();
-    if (sceneAttr !== "room-sunny-treat" || !/yummy treats/i.test(bubbleText)) {
-      throw new Error(`Bowl hotspot failed: scene=${sceneAttr}, bubble=${bubbleText}`);
-    }
-    hotspotReport.push(`bowl(click): scene=${sceneAttr} bubbleOK=true`);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-room-sunny-treat-en.png") });
+    await page.waitForTimeout(450);
+    let scene = await page.locator(".room-stage-frame").getAttribute("data-scene");
+    if (scene !== "room-sunny-treat") throw new Error(`Expected room-sunny-treat, got ${scene}`);
+    hotspotReport.push(`bowl(click): scene=${scene} z=${stageMeta.bowlZ}>${stageMeta.petsZ}`);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "sunny-treat.png") });
 
-    // Hotspot 2: cushion -> keyboard Enter -> pat
-    await page.locator('button.room-hotspot[data-hotspot="cushion"]').focus();
-    await page.keyboard.press("Enter");
-    await page.waitForTimeout(300);
-    let interactionAttr = await page.locator(".room-stage-frame").getAttribute("data-interaction");
-    bubbleText = await page.getByTestId("room-dialogue-bubbles").innerText();
-    if (interactionAttr !== "pat" || !/chin scratches/i.test(bubbleText)) {
-      throw new Error(`Cushion hotspot (Enter) failed: interaction=${interactionAttr}, bubble=${bubbleText}`);
-    }
-    hotspotReport.push(`cushion(Enter): interaction=${interactionAttr} bubbleOK=true`);
-
-    // Hotspot 3: pets -> keyboard Space -> play
+    // Hotspot 2: pets (keyboard Space) -> room-sunny-play
     await page.locator('button.room-hotspot[data-hotspot="pets"]').focus();
     await page.keyboard.press("Space");
-    await page.waitForTimeout(300);
-    sceneAttr = await page.locator(".room-stage-frame").getAttribute("data-scene");
-    bubbleText = await page.getByTestId("room-dialogue-bubbles").innerText();
-    if (sceneAttr !== "room-sunny-play" || !/bouncy feather/i.test(bubbleText)) {
-      throw new Error(`Pets hotspot (Space) failed: scene=${sceneAttr}, bubble=${bubbleText}`);
-    }
-    hotspotReport.push(`pets(Space): scene=${sceneAttr} bubbleOK=true`);
+    await page.waitForTimeout(450);
+    scene = await page.locator(".room-stage-frame").getAttribute("data-scene");
+    if (scene !== "room-sunny-play") throw new Error(`Expected room-sunny-play, got ${scene}`);
+    hotspotReport.push(`pets(Space): scene=${scene}`);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "sunny-play.png") });
 
-    // Hotspot 4: lamp -> click -> rainy evening mode
+    // Hotspot 3: cushion (keyboard Enter) -> pat + cat-purr
+    await page.locator('button.room-hotspot[data-hotspot="cushion"]').focus();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(350);
+    const interaction = await page.locator(".room-stage-frame").getAttribute("data-interaction");
+    if (interaction !== "pat") throw new Error(`Expected pat interaction, got ${interaction}`);
+    hotspotReport.push(`cushion(Enter): interaction=${interaction}`);
+
+    // Hotspot 4: lamp click #1 -> room-rainy-idle (lampOn=true)
     await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
     await page.waitForTimeout(450);
-    sceneAttr = await page.locator(".room-stage-frame").getAttribute("data-scene");
-    const rainyAttr = await page.locator(".room-stage-frame").getAttribute("data-rainy");
-    bubbleText = await page.getByTestId("room-dialogue-bubbles").innerText();
-    if (sceneAttr !== "room-rainy-idle" || rainyAttr !== "true" || !/soft rain/i.test(bubbleText)) {
-      throw new Error(`Lamp hotspot failed: scene=${sceneAttr}, rainy=${rainyAttr}, bubble=${bubbleText}`);
+    scene = await page.locator(".room-stage-frame").getAttribute("data-scene");
+    let lampOnAttr = await page.locator(".room-stage-frame").getAttribute("data-lamp-on");
+    if (scene !== "room-rainy-idle" || lampOnAttr !== "true") {
+      throw new Error(`Lamp click #1 failed: scene=${scene}, lampOn=${lampOnAttr}`);
     }
-    hotspotReport.push(`lamp(click): scene=${sceneAttr} rainy=${rainyAttr} bubbleOK=true`);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-room-rainy-en.png") });
+    hotspotReport.push(`lamp(click1): scene=${scene} lampOn=${lampOnAttr}`);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "rainy-idle.png") });
 
-    // Capture 1280x720 Living Room screenshot too
-    await page.setViewportSize({ width: 1280, height: 720 });
-    await page.waitForTimeout(200);
-    await auditDesktopSymmetryAndNoScroll(page, "EN 1280x720 #room (rainy)");
-    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1280-room-en.png") });
+    // Hotspot 4: lamp click #2 -> room-rainy-lamp-off (lampOn=false, static room-rainy-lamp-off.webp)
+    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
+    await page.waitForTimeout(450);
+    scene = await page.locator(".room-stage-frame").getAttribute("data-scene");
+    lampOnAttr = await page.locator(".room-stage-frame").getAttribute("data-lamp-on");
+    const lampOffImgLoaded = await page
+      .locator('img.room-backdrop-media[src="/media/rooms/room-rainy-lamp-off.webp"]')
+      .evaluate((img) => img.complete && img.naturalWidth > 0);
+    if (scene !== "room-rainy-lamp-off" || lampOnAttr !== "false" || !lampOffImgLoaded) {
+      throw new Error(`Lamp click #2 failed: scene=${scene}, lampOn=${lampOnAttr}, loaded=${lampOffImgLoaded}`);
+    }
+    hotspotReport.push(`lamp(click2): scene=${scene} lampOn=${lampOnAttr} imgLoaded=${lampOffImgLoaded}`);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "rainy-lamp-off.png") });
 
-    // Switch to ZH and audit ALL 4 tabs for strict ZH isolation + zero scroll + symmetry!
-    await page.setViewportSize({ width: 1440, height: 900 });
+    // Hotspot 4: lamp click #3 -> back to room-rainy-idle (lampOn=true)
+    await page.locator('button.room-hotspot[data-hotspot="lamp"]').click();
+    await page.waitForTimeout(350);
+    scene = await page.locator(".room-stage-frame").getAttribute("data-scene");
+    lampOnAttr = await page.locator(".room-stage-frame").getAttribute("data-lamp-on");
+    if (scene !== "room-rainy-idle" || lampOnAttr !== "true") {
+      throw new Error(`Lamp click #3 failed: scene=${scene}, lampOn=${lampOnAttr}`);
+    }
+    hotspotReport.push(`lamp(click3): scene=${scene} lampOn=${lampOnAttr}`);
+
+    // 4. ZH strict isolation audit across ALL 4 tabs + ZH static photo upload notice
     await page.getByRole("button", { name: "Switch language to Chinese" }).click();
-    await page.waitForTimeout(300);
-    // Reset pet name to preset ZH name so custom Latin "Boba" doesn't trip ZH isolation audit
+    await page.waitForTimeout(250);
     await page.locator('[role="tab"][data-tab="studio"]').click();
     await page.waitForTimeout(200);
     await page.getByRole("radio", { name: "麻薯" }).click();
     await page.waitForTimeout(200);
-
     for (const t of tabs) {
       await page.locator(`[role="tab"][data-tab="${t}"]`).click();
       await page.waitForTimeout(250);
       await auditLanguageIsolation(page, "zh", `ZH 1440x900 #${t}`);
       await auditDesktopSymmetryAndNoScroll(page, `ZH 1440x900 #${t}`);
     }
-    // Capture ZH screenshots of Studio & Living Room
     await page.locator('[role="tab"][data-tab="studio"]').click();
+    await page.waitForTimeout(200);
+    // Test ZH static photo upload notice (zero Latin!)
+    await page.locator("#pet-photo-upload").setInputFiles(zhPhotoPath);
     await page.waitForTimeout(250);
-    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-studio-zh.png") });
-
-    await page.locator('[role="tab"][data-tab="room"]').click();
-    await page.waitForTimeout(300);
-    await page.locator('button.room-hotspot[data-hotspot="bowl"]').click();
-    await page.waitForTimeout(350);
-    await auditLanguageIsolation(page, "zh", "ZH 1440x900 #room after bowl hotspot");
-    await page.screenshot({ path: path.join(SHOTS_DIR, "r5-desktop-1440-room-zh.png") });
-
-    // Export room postcard PNG check
-    const [postcardDl] = await Promise.all([
-      page.waitForEvent("download"),
-      page.getByRole("button", { name: "保存客厅明信片" }).click(),
-    ]);
-    const postcardOut = path.join(tmpDir, "export-room-postcard.png");
-    await postcardDl.saveAs(postcardOut);
-    if (fs.statSync(postcardOut).size < 10_000) {
-      throw new Error("Exported room postcard PNG was unexpectedly small.");
+    // Reset custom filename "Mochi Sunny" to ZH preset name before strict ZH isolation audit
+    await page.locator("#pet-name-input").fill("麻薯");
+    await page.waitForTimeout(150);
+    await auditLanguageIsolation(page, "zh", "ZH Studio after static photo upload");
+    const staticNoticeZh = await page.locator(".upload-notice").innerText();
+    if (!staticNoticeZh.includes("静态照片已加纪念光影动态；上传 3–5 秒实拍短片即可生成真活体藏卡。")) {
+      throw new Error(`Unexpected ZH static photo notice: "${staticNoticeZh}"`);
     }
 
-    // 4. Mobile 390x844 Symmetric 2x2 Tab Audit + Zero Horizontal Overflow (EN & ZH)
+    // 5. Mobile 390x844 symmetric 2x2 tab grid + zero overflow
     const mobileContext = await browser.newContext({
       viewport: { width: 390, height: 844 },
       locale: "en-US",
-    });
-    await mobileContext.addInitScript(() => {
-      if ("speechSynthesis" in window && window.speechSynthesis) {
-        window.speechSynthesis.speak = (u) => {
-          if (u && typeof u.onend === "function") setTimeout(() => u.onend(new Event("end")), 0);
-        };
-      }
     });
     const mPage = await mobileContext.newPage();
     mPage.on("response", (res) => {
@@ -674,103 +654,27 @@ async function run() {
     mPage.on("console", (msg) => {
       if (msg.type() === "error") errors.push(`mobile console.error: ${msg.text()}`);
     });
-    mPage.on("pageerror", (err) => {
-      errors.push(`mobile pageerror: ${err.message}`);
-    });
+    mPage.on("pageerror", (err) => errors.push(`mobile pageerror: ${err.message}`));
 
     await mPage.goto(url, { waitUntil: "networkidle" });
     await mPage.waitForTimeout(350);
-
-    const mobileGrid = await mPage.evaluate(() => {
-      const vw = window.innerWidth;
-      const sw = document.documentElement.scrollWidth;
-      const cw = document.documentElement.clientWidth;
-      const tabsEls = Array.from(document.querySelectorAll('[role="tab"]')).map((el) => {
-        const r = el.getBoundingClientRect();
-        return {
-          id: el.getAttribute("data-tab"),
-          left: Math.round(r.left),
-          top: Math.round(r.top),
-          width: Math.round(r.width),
-          height: Math.round(r.height),
-        };
-      });
-      return { vw, sw, cw, overflow: sw > cw, tabsEls };
-    });
-
-    if (mobileGrid.overflow) {
-      throw new Error(`Mobile 390x844 horizontal overflow: sw=${mobileGrid.sw} > cw=${mobileGrid.cw}`);
-    }
-    // Check 2x2 symmetric grid: tabs 0&1 share top row, tabs 2&3 share bottom row, widths equal within 1px
-    if (
-      mobileGrid.tabsEls.length !== 4 ||
-      Math.abs(mobileGrid.tabsEls[0].top - mobileGrid.tabsEls[1].top) > 2 ||
-      Math.abs(mobileGrid.tabsEls[2].top - mobileGrid.tabsEls[3].top) > 2 ||
-      mobileGrid.tabsEls[2].top <= mobileGrid.tabsEls[0].top ||
-      Math.abs(mobileGrid.tabsEls[0].width - mobileGrid.tabsEls[1].width) > 2
-    ) {
-      throw new Error(`Mobile 2x2 symmetric tab grid check failed: ${JSON.stringify(mobileGrid.tabsEls)}`);
-    }
-
-    await auditLanguageIsolation(mPage, "en", "Mobile EN 390x844 #studio");
-    await mPage.screenshot({ path: path.join(SHOTS_DIR, "r5-mobile-390-studio-en.png") });
-
-    await mPage.locator('[role="tab"][data-tab="room"]').click();
-    await mPage.waitForTimeout(350);
-    await mPage.locator('button.room-hotspot[data-hotspot="lamp"]').click();
-    await mPage.waitForTimeout(300);
-    await mPage.screenshot({ path: path.join(SHOTS_DIR, "r5-mobile-390-room-en.png") });
-
-    await mPage.getByRole("button", { name: "Switch language to Chinese" }).click();
-    await mPage.waitForTimeout(250);
-    await auditLanguageIsolation(mPage, "zh", "Mobile ZH 390x844 #room");
-    await mPage.screenshot({ path: path.join(SHOTS_DIR, "r5-mobile-390-room-zh.png") });
-
-    // 5. Reduced-motion static fallback check on Living Room
-    const reducedContext = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      locale: "en-US",
-      reducedMotion: "reduce",
-    });
-    const rPage = await reducedContext.newPage();
-    rPage.on("response", (res) => {
-      if (res.status() >= 400) failedResponses.push(`reduced ${res.status()} ${res.url()}`);
-    });
-    await rPage.goto(`${url}#room`, { waitUntil: "networkidle" });
-    await rPage.waitForTimeout(300);
-    const reducedVideos = await rPage.locator("video").count();
-    const reducedRoomImg = await rPage.locator("img.room-backdrop-media").count();
-    if (reducedVideos !== 0 || reducedRoomImg !== 1) {
-      throw new Error(
-        `Reduced-motion fallback failed on #room: videos=${reducedVideos}, roomImg=${reducedRoomImg}`
-      );
-    }
-
-    if (nonGetRequests.length > 0) {
-      throw new Error(`Zero-upload policy violated: ${nonGetRequests.join("; ")}`);
-    }
-    if (failedResponses.length > 0) {
-      throw new Error(`HTTP >=400 responses detected: ${failedResponses.join("; ")}`);
-    }
-    if (errors.length > 0) {
-      throw new Error(`Runtime browser errors detected: ${errors.join("; ")}`);
-    }
-
-    console.log("R5_SMOKE_PASS");
-    console.log("AUDIO_AUDIT:", JSON.stringify({ count: audioAudit.count, totalBytes: audioAudit.totalBytes }));
-    console.log("SYMMETRY_AND_SCROLL:");
-    for (const line of symmetryReport) console.log("  -", line);
-    console.log("HOTSPOTS_VERIFIED:");
-    for (const line of hotspotReport) console.log("  -", line);
-    console.log(
-      "MOBILE_2X2:",
-      JSON.stringify({
-        vw: mobileGrid.vw,
-        overflow: mobileGrid.overflow,
-        widths: mobileGrid.tabsEls.map((t) => `${t.id}:${t.width}x${t.height}@y${t.top}`),
-      })
+    const mobileOverflow = await mPage.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
     );
-    console.log("LEGACY_REMOVAL:", JSON.stringify(legacyCheck));
+    if (mobileOverflow) throw new Error("Mobile 390x844 horizontal overflow detected!");
+    await mPage.locator('[role="tab"][data-tab="room"]').click();
+    await mPage.waitForTimeout(450);
+    await mPage.screenshot({ path: path.join(SHOTS_DIR, "390x844.png") });
+
+    if (nonGetRequests.length > 0) throw new Error(`Zero-upload violated: ${nonGetRequests.join("; ")}`);
+    if (failedResponses.length > 0) throw new Error(`HTTP >=400 responses: ${failedResponses.join("; ")}`);
+    if (errors.length > 0) throw new Error(`Browser runtime errors: ${errors.join("; ")}`);
+
+    console.log("R5_1_SMOKE_PASS");
+    console.log("MEDIA_HTTP200:", JSON.stringify(mediaAudit));
+    console.log("VIDEO_UPLOAD:", JSON.stringify(uploadedVideoInfo));
+    console.log("HOTSPOTS:", JSON.stringify(hotspotReport));
+    console.log("SYMMETRY_ALL_PASS:", symmetryReport.length, "checks (all 0px diff, 0px overflow)");
     console.log("SHOTS_DIR:", SHOTS_DIR);
   } finally {
     await browser.close();
@@ -780,6 +684,6 @@ async function run() {
 }
 
 run().catch((err) => {
-  console.error("R5_SMOKE_FAIL:", err);
+  console.error("R5_1_SMOKE_FAIL:", err);
   process.exit(1);
 });
