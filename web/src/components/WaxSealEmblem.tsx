@@ -2,7 +2,7 @@ import { useId } from "react";
 import type { Locale } from "../types";
 
 interface WaxSealSvgProps {
-  locale: Locale;
+  locale?: Locale;
   size?: number;
   withRibbons?: boolean;
   compact?: boolean;
@@ -11,13 +11,12 @@ interface WaxSealSvgProps {
 
 /**
  * Tactile 3D-feel embossed crimson-terracotta wax seal with scalloped organic rim,
- * radial specular highlight bevel, debossed gold-foil inner ring, and optional satin ribbon tails.
+ * radial specular highlight bevel, debossed gold-foil inner ring, optional satin ribbon tails,
+ * and a language-agnostic sculpted golden-yellow paw print crest.
  */
 export function WaxSealEmblem({
-  locale,
   size = 76,
   withRibbons = true,
-  compact = false,
   className = "",
 }: WaxSealSvgProps) {
   const uid = useId().replace(/:/g, "");
@@ -50,6 +49,30 @@ export function WaxSealEmblem({
           <stop offset="45%" stopColor="#E6BA63" />
           <stop offset="100%" stopColor="#A67122" />
         </linearGradient>
+        <linearGradient
+          id={`wax-paw-gold-${uid}`}
+          gradientUnits="userSpaceOnUse"
+          x1="31"
+          y1="31"
+          x2="69"
+          y2="69"
+        >
+          <stop offset="0%" stopColor="#FFF5D6" />
+          <stop offset="46%" stopColor="#E6BA63" />
+          <stop offset="100%" stopColor="#A67122" />
+        </linearGradient>
+        <linearGradient
+          id={`wax-paw-rim-${uid}`}
+          gradientUnits="userSpaceOnUse"
+          x1="31"
+          y1="31"
+          x2="69"
+          y2="69"
+        >
+          <stop offset="0%" stopColor="rgba(255, 250, 232, 0.78)" />
+          <stop offset="50%" stopColor="rgba(255, 236, 184, 0.18)" />
+          <stop offset="100%" stopColor="rgba(110, 68, 12, 0.52)" />
+        </linearGradient>
         <linearGradient id={`wax-bevel-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="rgba(255,232,208,0.68)" />
           <stop offset="50%" stopColor="rgba(255,210,180,0.12)" />
@@ -62,6 +85,9 @@ export function WaxSealEmblem({
         </linearGradient>
         <filter id={`wax-shadow-${uid}`} x="-20%" y="-20%" width="140%" height="145%">
           <feDropShadow dx="0" dy="3" stdDeviation="3.2" floodColor="#3A110C" floodOpacity="0.32" />
+        </filter>
+        <filter id={`wax-paw-shadow-${uid}`} x="-25%" y="-25%" width="150%" height="155%">
+          <feDropShadow dx="0.6" dy="1.4" stdDeviation="1.15" floodColor="#3B0805" floodOpacity="0.62" />
         </filter>
       </defs>
 
@@ -90,7 +116,7 @@ export function WaxSealEmblem({
         />
       </g>
 
-      {/* Debossed inner dish + gold foil rim */}
+      {/* Debossed inner dish + double gold foil ring */}
       <circle
         cx="50"
         cy="50"
@@ -104,65 +130,32 @@ export function WaxSealEmblem({
         cy="50"
         r="29"
         fill="none"
-        stroke="rgba(255, 240, 198, 0.52)"
+        stroke="rgba(255, 240, 198, 0.56)"
         strokeWidth="1"
         strokeDasharray="2.2 3.2"
       />
 
-      {/* Embossed 4-point starlight crest */}
-      <path
-        d="M50 26 Q50 33 57 33 Q50 33 50 40 Q50 33 43 33 Q50 33 50 26 Z"
-        fill={`url(#wax-gold-${uid})`}
-      />
-
-      {/* Gold-foil text & heart */}
-      {compact ? (
-        <>
-          <text
-            x="50"
-            y="56"
-            textAnchor="middle"
-            fill={`url(#wax-gold-${uid})`}
-            fontSize={locale === "zh" ? "11.5" : "9.4"}
-            fontWeight="700"
-            fontFamily="'Fraunces', Georgia, serif"
-          >
-            {locale === "zh" ? "鎏金守护" : "GUARDIAN"}
-          </text>
-          <text x="50" y="71" textAnchor="middle" fill={`url(#wax-gold-${uid})`} fontSize="11">
-            ♥
-          </text>
-        </>
-      ) : (
-        <>
-          <text
-            x="50"
-            y="53"
-            textAnchor="middle"
-            fill={`url(#wax-gold-${uid})`}
-            fontSize={locale === "zh" ? "12" : "9.6"}
-            fontWeight="700"
-            fontFamily="'Fraunces', Georgia, serif"
-          >
-            {locale === "zh" ? "鎏金守护" : "GUARDIAN"}
-          </text>
-          <text
-            x="50"
-            y="65"
-            textAnchor="middle"
-            fill="rgba(255, 240, 200, 0.9)"
-            fontSize={locale === "zh" ? "8.5" : "7.2"}
-            fontWeight="700"
-            letterSpacing="0.06em"
-            fontFamily="'Plus Jakarta Sans', sans-serif"
-          >
-            {locale === "zh" ? "珍藏印记" : "KEEPSAKE"}
-          </text>
-          <text x="50" y="76" textAnchor="middle" fill={`url(#wax-gold-${uid})`} fontSize="10">
-            ♥
-          </text>
-        </>
-      )}
+      {/* Sculpted 3D-feel embossed golden-yellow paw print (1 main pad + 4 plump angled toe beans) */}
+      <g transform="translate(0.7 1.45)" fill="rgba(54, 9, 6, 0.52)">
+        <ellipse cx="34.2" cy="47.2" rx="4.0" ry="5.6" transform="rotate(-30 34.2 47.2)" />
+        <ellipse cx="43.8" cy="38.8" rx="4.4" ry="6.0" transform="rotate(-12 43.8 38.8)" />
+        <ellipse cx="56.2" cy="38.8" rx="4.4" ry="6.0" transform="rotate(12 56.2 38.8)" />
+        <ellipse cx="65.8" cy="47.2" rx="4.0" ry="5.6" transform="rotate(30 65.8 47.2)" />
+        <path d="M50 47.8 C56.8 47.8, 64 54.4, 64 60.6 C64 66.0, 59.2 68.2, 54.8 66.4 C52.5 65.4, 51.3 64.9, 50 64.9 C48.7 64.9, 47.5 65.4, 45.2 66.4 C40.8 68.2, 36 66.0, 36 60.6 C36 54.4, 43.2 47.8, 50 47.8 Z" />
+      </g>
+      <g
+        filter={`url(#wax-paw-shadow-${uid})`}
+        fill={`url(#wax-paw-gold-${uid})`}
+        stroke={`url(#wax-paw-rim-${uid})`}
+        strokeWidth="0.75"
+        strokeLinejoin="round"
+      >
+        <ellipse cx="34.2" cy="47.2" rx="4.0" ry="5.6" transform="rotate(-30 34.2 47.2)" />
+        <ellipse cx="43.8" cy="38.8" rx="4.4" ry="6.0" transform="rotate(-12 43.8 38.8)" />
+        <ellipse cx="56.2" cy="38.8" rx="4.4" ry="6.0" transform="rotate(12 56.2 38.8)" />
+        <ellipse cx="65.8" cy="47.2" rx="4.0" ry="5.6" transform="rotate(30 65.8 47.2)" />
+        <path d="M50 47.8 C56.8 47.8, 64 54.4, 64 60.6 C64 66.0, 59.2 68.2, 54.8 66.4 C52.5 65.4, 51.3 64.9, 50 64.9 C48.7 64.9, 47.5 65.4, 45.2 66.4 C40.8 68.2, 36 66.0, 36 60.6 C36 54.4, 43.2 47.8, 50 47.8 Z" />
+      </g>
     </svg>
   );
 }

@@ -371,8 +371,10 @@ export const SUPPORT_TIERS: SupportTier[] = [
     craftCostUsd: 0,
     titleEn: "Seasonal Blossom Frame",
     titleZh: "季节限定动态卡框",
-    perkEn: "Unlocks sunlit gold double-border and drifting pressed petals on your PawCard and PNG export.",
-    perkZh: "立即为你的爪迹藏卡与导出纪念图解锁暖金双线卡框与飘落花瓣。",
+    perkEn:
+      "Locally rendered ($0 production cost): sunlit gold double-border and drifting petals on your PawCard and PNG export.",
+    perkZh:
+      "本地生成（0 制作成本）：为你的爪迹藏卡与导出纪念图解锁暖金双线卡框与飘落花瓣。",
   },
   {
     id: "guardian_seal",
@@ -381,9 +383,9 @@ export const SUPPORT_TIERS: SupportTier[] = [
     titleEn: "Guardian Certificate",
     titleZh: "鎏金守护",
     perkEn:
-      "Awards a downloadable Gilded Guardian Certificate (with QR and dual portraits), embossed wax seal nameplate, and golden sunbeam in your Keepsake Room.",
+      "Locally rendered ($0 production cost): downloadable Gilded Guardian Certificate (with QR & dual portraits) plus embossed paw wax seal nameplate.",
     perkZh:
-      "颁发可下载高清鎏金守护证书（含双宠肖像与可扫救助码），并在纪念室与藏卡点亮立体火漆铭牌与暖阳光影。",
+      "本地生成（0 制作成本）：颁发可下载高清鎏金守护证书（双宠肖像与可扫救助码），并点亮立体爪印火漆铭牌。",
   },
   {
     id: "dual_pet_film",
@@ -392,8 +394,8 @@ export const SUPPORT_TIERS: SupportTier[] = [
     titleEn: "Dual-Pet Film Pack",
     titleZh: "专属合拍包",
     perkEn:
-      "Includes the $3 Gilded Guardian Certificate and wax seal perks, lights up the ambient warm lamp glow, and commissions a custom 4s dual-pet film from your photos.",
+      "Includes all $3 Guardian Certificate & wax seal perks, plus a custom 4s dual-pet film from your photos (only tier with $0.25 film production cost).",
     perkZh:
-      "含 3 美元鎏金守护证书与火漆铭牌全部权益，点亮纪念室星火暖灯光晕，并按你的实拍照片按需定制 4 秒双宠合拍短片。",
+      "含全部 3 美元鎏金证书与火漆铭牌权益，并按实拍照片按需定制 4 秒双宠合拍短片（仅本档含 0.25 美元短片制作费）。",
   },
 ];

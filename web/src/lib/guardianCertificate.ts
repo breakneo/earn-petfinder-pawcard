@@ -196,7 +196,7 @@ function drawCoverCircleImage(
 
 /**
  * Draws a museum-grade 3D-feel embossed crimson-terracotta wax seal with scalloped organic rim,
- * specular highlight bevel, debossed gold foil inner ring, heart-star crest, and twin ribbons.
+ * specular highlight bevel, debossed gold foil inner ring, sculpted golden paw print crest, and twin ribbons.
  * Reusable across the Guardian Certificate PNG, PawCard PNG, and 1920x1080 Keepsake Postcard PNG.
  */
 export function drawEmbossedWaxSealOnCanvas(
@@ -204,10 +204,10 @@ export function drawEmbossedWaxSealOnCanvas(
   cx: number,
   cy: number,
   radius: number,
-  locale: Locale,
+  _locale: Locale,
   opts: { withRibbons?: boolean; compact?: boolean } = {}
 ) {
-  const { withRibbons = true, compact = false } = opts;
+  const { withRibbons = true } = opts;
   ctx.save();
   ctx.translate(cx, cy);
 
@@ -346,45 +346,67 @@ export function drawEmbossedWaxSealOnCanvas(
   ctx.setLineDash([]);
   ctx.restore();
 
-  // 4. Center embossed starlight + heart foil emblem
+  // 4. Center sculpted 3D-feel embossed golden-yellow paw print (1 main pad + 4 plump angled toe beans)
+  const u = innerR / 34;
+  const pawToes: Array<[number, number, number, number, number]> = [
+    [-15.8, -2.8, 4.0, 5.6, (-30 * Math.PI) / 180],
+    [-6.2, -11.2, 4.4, 6.0, (-12 * Math.PI) / 180],
+    [6.2, -11.2, 4.4, 6.0, (12 * Math.PI) / 180],
+    [15.8, -2.8, 4.0, 5.6, (30 * Math.PI) / 180],
+  ];
+
+  const drawMainPawPadPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(0, -2.2 * u);
+    ctx.bezierCurveTo(6.8 * u, -2.2 * u, 14.0 * u, 4.4 * u, 14.0 * u, 10.6 * u);
+    ctx.bezierCurveTo(14.0 * u, 16.0 * u, 9.2 * u, 18.2 * u, 4.8 * u, 16.4 * u);
+    ctx.bezierCurveTo(2.5 * u, 15.4 * u, 1.3 * u, 14.9 * u, 0, 14.9 * u);
+    ctx.bezierCurveTo(-1.3 * u, 14.9 * u, -2.5 * u, 15.4 * u, -4.8 * u, 16.4 * u);
+    ctx.bezierCurveTo(-9.2 * u, 18.2 * u, -14.0 * u, 16.0 * u, -14.0 * u, 10.6 * u);
+    ctx.bezierCurveTo(-14.0 * u, 4.4 * u, -6.8 * u, -2.2 * u, 0, -2.2 * u);
+    ctx.closePath();
+  };
+
+  const paintPawShapes = (doStroke: boolean) => {
+    for (const [tx, ty, rx, ry, rot] of pawToes) {
+      ctx.beginPath();
+      ctx.ellipse(tx * u, ty * u, rx * u, ry * u, rot, 0, Math.PI * 2);
+      ctx.fill();
+      if (doStroke) ctx.stroke();
+    }
+    drawMainPawPadPath();
+    ctx.fill();
+    if (doStroke) ctx.stroke();
+  };
+
+  // Subtle dark deboss offset shadow underneath
   ctx.save();
-  const foilGrad = ctx.createLinearGradient(0, -radius * 0.45, 0, radius * 0.45);
-  foilGrad.addColorStop(0, "#FFF6DA");
-  foilGrad.addColorStop(0.55, "#F2CA7B");
-  foilGrad.addColorStop(1, "#C99238");
+  ctx.translate(0.7 * u, 1.45 * u);
+  ctx.fillStyle = "rgba(54, 9, 6, 0.54)";
+  paintPawShapes(false);
+  ctx.restore();
+
+  // Warm gold-foil linear gradient fill + specular edge bevel
+  ctx.save();
+  const foilGrad = ctx.createLinearGradient(-19 * u, -19 * u, 19 * u, 19 * u);
+  foilGrad.addColorStop(0, "#FFF5D6");
+  foilGrad.addColorStop(0.46, "#E6BA63");
+  foilGrad.addColorStop(1, "#A67122");
+
+  const rimGrad = ctx.createLinearGradient(-19 * u, -19 * u, 19 * u, 19 * u);
+  rimGrad.addColorStop(0, "rgba(255, 250, 232, 0.78)");
+  rimGrad.addColorStop(0.5, "rgba(255, 236, 184, 0.18)");
+  rimGrad.addColorStop(1, "rgba(110, 68, 12, 0.52)");
 
   ctx.fillStyle = foilGrad;
-  ctx.shadowColor = "rgba(52, 8, 6, 0.45)";
-  ctx.shadowBlur = radius * 0.08;
-  ctx.shadowOffsetY = radius * 0.03;
-
-  // 4-point star above text
-  const starY = compact ? -radius * 0.26 : -radius * 0.34;
-  const starR = radius * (compact ? 0.16 : 0.14);
-  ctx.beginPath();
-  ctx.moveTo(0, starY - starR);
-  ctx.quadraticCurveTo(0, starY, starR, starY);
-  ctx.quadraticCurveTo(0, starY, 0, starY + starR);
-  ctx.quadraticCurveTo(0, starY, -starR, starY);
-  ctx.quadraticCurveTo(0, starY, 0, starY - starR);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  if (compact) {
-    ctx.font = `700 ${Math.round(radius * 0.25)}px 'Fraunces', Georgia, serif`;
-    ctx.fillText(locale === "zh" ? "鎏金守护" : "GUARDIAN", 0, radius * 0.08, innerR * 1.48);
-    ctx.font = `600 ${Math.round(radius * 0.18)}px 'Plus Jakarta Sans', sans-serif`;
-    ctx.fillText("♥", 0, radius * 0.38);
-  } else {
-    ctx.font = `700 ${Math.round(radius * 0.23)}px 'Fraunces', Georgia, serif`;
-    ctx.fillText(locale === "zh" ? "鎏金守护" : "GUARDIAN", 0, -radius * 0.02, innerR * 1.48);
-    ctx.font = `700 ${Math.round(radius * 0.155)}px 'Plus Jakarta Sans', sans-serif`;
-    ctx.fillText(locale === "zh" ? "珍藏印记" : "KEEPSAKE", 0, radius * 0.24, innerR * 1.38);
-    ctx.font = `700 ${Math.round(radius * 0.16)}px 'Plus Jakarta Sans', sans-serif`;
-    ctx.fillText("♥", 0, radius * 0.45);
-  }
+  ctx.strokeStyle = rimGrad;
+  ctx.lineWidth = Math.max(0.75, 0.75 * u);
+  ctx.lineJoin = "round";
+  ctx.shadowColor = "rgba(59, 8, 5, 0.58)";
+  ctx.shadowBlur = Math.max(1.2, 1.6 * u);
+  ctx.shadowOffsetX = 0.45 * u;
+  ctx.shadowOffsetY = 1.15 * u;
+  paintPawShapes(true);
   ctx.restore();
 
   ctx.restore();
