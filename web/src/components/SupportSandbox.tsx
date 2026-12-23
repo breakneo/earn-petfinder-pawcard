@@ -1,6 +1,10 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SUPPORT_TIERS } from "../data/companions";
-import { PET_MEDIA_SLOTS, ROOM_PROP_SLOTS } from "../data/mediaSlots";
+import {
+  PET_MEDIA_SLOTS,
+  R10_SYNTHETIC_FILM_SAMPLE,
+  ROOM_PROP_SLOTS,
+} from "../data/mediaSlots";
 import type {
   Locale,
   PetProfile,
@@ -9,6 +13,7 @@ import type {
   ShelterBuddy,
   TierId,
 } from "../types";
+import { usePrefersReducedMotion } from "./LivePetCard";
 
 interface SupportSandboxProps {
   userPet: PetProfile;
@@ -48,7 +53,13 @@ export function SupportSandbox({
   onJumpToStudio,
   onJumpToRoom,
 }: SupportSandboxProps) {
+  const prefersReduced = usePrefersReducedMotion();
   const previewRef = useRef<HTMLDivElement | null>(null);
+  const sampleVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [miniRoomMode, setMiniRoomMode] = useState<"keepsake" | "sample-film">("keepsake");
+  const [sampleVideoFailed, setSampleVideoFailed] = useState(false);
+  const prevHasDecorRef = useRef(unlockedTiers.has("cozy_decor"));
+
   const totalGross = ledger.reduce((acc, row) => acc + row.grossUsd, 0);
   const totalDeducted = ledger.reduce((acc, row) => acc + row.railFeeUsd + row.craftCostUsd, 0);
   const totalNet = ledger.reduce((acc, row) => acc + row.netToShelterUsd, 0);
@@ -57,6 +68,22 @@ export function SupportSandbox({
   const hasSeasonal = unlockedTiers.has("seasonal_frame");
   const hasDecor = unlockedTiers.has("cozy_decor");
   const hasGuardian = unlockedTiers.has("guardian_seal");
+
+  useEffect(() => {
+    if (hasDecor && !prevHasDecorRef.current) {
+      setMiniRoomMode("sample-film");
+    } else if (!hasDecor && prevHasDecorRef.current) {
+      setMiniRoomMode("keepsake");
+    }
+    prevHasDecorRef.current = hasDecor;
+  }, [hasDecor]);
+
+  const handleReplaySample = () => {
+    const el = sampleVideoRef.current;
+    if (!el) return;
+    el.currentTime = 0;
+    void el.play().catch(() => {});
+  };
 
   const displayUserName = userPet.name || (locale === "zh" ? "我的毛孩" : "My Companion");
   const displayBuddyName = locale === "zh" ? matchedBuddy.nameZh : matchedBuddy.name;
@@ -261,51 +288,108 @@ export function SupportSandbox({
               </div>
             </div>
 
-            {/* Mini Keepsake Room Live Preview (shows real user pet + real matched shelter buddy!) */}
+            {/* Mini Keepsake Room + 4s Original Synthetic Film Sample Preview */}
             <div
               className={`mini-room-preview ${hasDecor ? "has-decor" : ""} ${
                 hasGuardian ? "has-guardian" : ""
               }`}
               data-testid="support-mini-room"
+              data-mini-room-mode={miniRoomMode}
             >
               <div className="mini-room-stage is-keepsake-mini">
-                <img
-                  src="/media/rooms/room-sunny-idle.webp"
-                  alt=""
-                  aria-hidden="true"
-                  className="mini-room-bg-blur"
-                />
-                <div className="mini-keepsake-frames">
-                  <span className="mini-polaroid is-left">
-                    {userThumb ? (
+                {miniRoomMode === "sample-film" ? (
+                  <>
+                    {prefersReduced || sampleVideoFailed ? (
                       <img
-                        src={userThumb}
-                        alt={locale === "zh" ? `${displayUserName} 纪念室缩略图` : `${displayUserName} keepsake frame`}
+                        src={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
+                        alt={
+                          locale === "zh"
+                            ? "4 秒原创合成双猫示范短片静帧预览"
+                            : "Still poster of the 4s original synthetic dual-cat sample film"
+                        }
+                        className="mini-sample-film-media"
+                        data-testid="support-sample-film-poster"
                       />
                     ) : (
-                      <span
-                        className="mini-polaroid-fill"
-                        style={{ backgroundColor: userPet.palette.primary }}
-                      />
+                      <video
+                        ref={sampleVideoRef}
+                        className="mini-sample-film-media"
+                        data-testid="support-sample-film-video"
+                        poster={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        preload="auto"
+                        aria-label={
+                          locale === "zh"
+                            ? "4 秒原创合成双宠合拍示范短片（静音循环）"
+                            : "4-second original synthetic dual-pet sample film (muted loop)"
+                        }
+                        onClick={handleReplaySample}
+                        onError={() => setSampleVideoFailed(true)}
+                      >
+                        <source src={R10_SYNTHETIC_FILM_SAMPLE.webmUrl} type="video/webm" />
+                        <source
+                          src={R10_SYNTHETIC_FILM_SAMPLE.mp4Url}
+                          type="video/mp4"
+                          onError={() => setSampleVideoFailed(true)}
+                        />
+                      </video>
                     )}
-                  </span>
-                  <span className="mini-polaroid-heart" aria-hidden="true">
-                    ♥
-                  </span>
-                  <span className="mini-polaroid is-right">
-                    {buddyThumb ? (
-                      <img
-                        src={buddyThumb}
-                        alt={locale === "zh" ? `${displayBuddyName} 纪念室缩略图` : `${displayBuddyName} keepsake frame`}
-                      />
-                    ) : (
-                      <span
-                        className="mini-polaroid-fill"
-                        style={{ backgroundColor: matchedBuddy.palette.primary }}
-                      />
-                    )}
-                  </span>
-                </div>
+                    <span className="mini-sample-chip" data-testid="support-sample-film-badge">
+                      {locale === "zh" ? "原创合成样片 · 4秒" : "Original synthetic · 4s"}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <img
+                      src="/media/rooms/room-sunny-idle.webp"
+                      alt=""
+                      aria-hidden="true"
+                      className="mini-room-bg-blur"
+                    />
+                    <div className="mini-keepsake-frames">
+                      <span className="mini-polaroid is-left">
+                        {userThumb ? (
+                          <img
+                            src={userThumb}
+                            alt={
+                              locale === "zh"
+                                ? `${displayUserName} 纪念室缩略图`
+                                : `${displayUserName} keepsake frame`
+                            }
+                          />
+                        ) : (
+                          <span
+                            className="mini-polaroid-fill"
+                            style={{ backgroundColor: userPet.palette.primary }}
+                          />
+                        )}
+                      </span>
+                      <span className="mini-polaroid-heart" aria-hidden="true">
+                        ♥
+                      </span>
+                      <span className="mini-polaroid is-right">
+                        {buddyThumb ? (
+                          <img
+                            src={buddyThumb}
+                            alt={
+                              locale === "zh"
+                                ? `${displayBuddyName} 纪念室缩略图`
+                                : `${displayBuddyName} keepsake frame`
+                            }
+                          />
+                        ) : (
+                          <span
+                            className="mini-polaroid-fill"
+                            style={{ backgroundColor: matchedBuddy.palette.primary }}
+                          />
+                        )}
+                      </span>
+                    </div>
+                  </>
+                )}
                 {hasDecor && <span className="mini-sunbeam-wash" aria-hidden="true" />}
                 {hasGuardian && (
                   <span
@@ -321,9 +405,47 @@ export function SupportSandbox({
                 )}
               </div>
               <div className="mini-preview-caption">
-                <strong>{locale === "zh" ? "同框纪念室预览" : "Keepsake Room preview"}</strong>
+                <div className="mini-caption-head">
+                  <strong>
+                    {miniRoomMode === "sample-film"
+                      ? locale === "zh"
+                        ? "4 秒合拍样片预览"
+                        : "4s sample film preview"
+                      : locale === "zh"
+                      ? "同框纪念室预览"
+                      : "Keepsake Room preview"}
+                  </strong>
+                  <div
+                    className="mini-mode-pills"
+                    role="group"
+                    aria-label={locale === "zh" ? "切换纪念室或 4 秒样片预览" : "Switch room or 4s film preview"}
+                  >
+                    <button
+                      type="button"
+                      className={`mini-mode-pill ${miniRoomMode === "keepsake" ? "is-active" : ""}`}
+                      aria-pressed={miniRoomMode === "keepsake"}
+                      data-testid="support-preview-mode-keepsake"
+                      onClick={() => setMiniRoomMode("keepsake")}
+                    >
+                      {locale === "zh" ? "同框" : "Room"}
+                    </button>
+                    <button
+                      type="button"
+                      className={`mini-mode-pill ${miniRoomMode === "sample-film" ? "is-active" : ""}`}
+                      aria-pressed={miniRoomMode === "sample-film"}
+                      data-testid="support-preview-mode-film"
+                      onClick={() => setMiniRoomMode("sample-film")}
+                    >
+                      {locale === "zh" ? "4秒样片" : "4s film"}
+                    </button>
+                  </div>
+                </div>
                 <span>
-                  {hasDecor || hasGuardian
+                  {miniRoomMode === "sample-film"
+                    ? locale === "zh"
+                      ? "原创合成双猫示范（静音循环，非真实救助动物）"
+                      : "Original synthetic sample clip (muted loop, zero real shelter footage)"
+                    : hasDecor || hasGuardian
                     ? locale === "zh"
                       ? `${hasDecor ? "暖阳双宠印记与 4 秒定制已亮" : ""}${
                           hasDecor && hasGuardian ? " · " : ""
@@ -332,8 +454,8 @@ export function SupportSandbox({
                           hasDecor && hasGuardian ? " · " : ""
                         }${hasGuardian ? "Golden lamp halo" : ""}`
                     : locale === "zh"
-                    ? "免费本地同框 · 解锁 3 美元享定制合拍"
-                    : "Free local keepsake · Unlock $3 for custom 4s film"}
+                    ? "免费本地同框 · 点右侧看 4 秒合成样片"
+                    : "Free local keepsake · Tap 4s film to preview"}
                 </span>
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -9,9 +10,10 @@ import { chromium, webkit } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const DEFAULT_R9_SHOTS =
-  "/Users/neo/Library/Application Support/orca/chat-scratch/d791a9c7607583e2c4a2a1059ee7eacf/pawcard-r9-shots";
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R9_SHOTS;
+const DEFAULT_R10_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/21203f76c6139ea33234ea05d2627611/pawcard-r10-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R10_SHOTS;
+const EXPECTED_QR_URL = "https://breakneo.github.io/earn-petfinder-pawcard/#/partner";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -19,6 +21,8 @@ const MIME = {
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".webm": "video/webm",
   ".mp4": "video/mp4",
@@ -618,6 +622,9 @@ async function auditLanguageIsolation(page, mode, contextLabel) {
       `ZH isolation failed (${contextLabel}): visible Latin=[${[...new Set(visibleLatin)].join(", ")}], aria Latin=[${[...new Set(ariaLatin)].join(", ")}]`
     );
   }
+  if (snapshot.bodyText.includes('"')) {
+    throw new Error(`R10 ZH typography check failed (${contextLabel}): straight ASCII quote (") found in visible ZH text`);
+  }
 }
 
 async function auditDesktopSymmetryAndNoScroll(page, label) {
@@ -749,7 +756,12 @@ async function auditAllMediaHttp200(baseUrl) {
     "buddy-clover",
     "buddy-nutmeg",
   ];
-  const petAndPropFiles = ["/media/props/prop-blossom-frame.png"];
+  const petAndPropFiles = [
+    "/media/props/prop-blossom-frame.png",
+    "/media/samples/pawcard-r10-cats-sample.mp4",
+    "/media/samples/pawcard-r10-cats-sample.webm",
+    "/media/samples/pawcard-r10-cats-sample.jpg",
+  ];
   for (const id of petIds) {
     petAndPropFiles.push(`/media/pets/${id}.webp`);
     petAndPropFiles.push(`/media/loops/${id}.mp4`);
@@ -981,6 +993,8 @@ async function run() {
       const weatherBtn = document.querySelector('[data-testid="room-weather-toggle"]');
       const weatherRect = weatherBtn?.getBoundingClientRect();
       const weatherSvg = weatherBtn?.querySelector("svg");
+      const wishEl = document.querySelector('[data-testid="keepsake-right-frame"] .polaroid-wish-line');
+      const wishCs = wishEl ? getComputedStyle(wishEl) : null;
       return {
         viewMode: stage?.getAttribute("data-view-mode"),
         keepsakeChecked: modeBtn?.getAttribute("aria-checked"),
@@ -992,6 +1006,11 @@ async function run() {
         hasSampleVideo: Boolean(sampleVideo),
         dialogueText,
         momentCaption,
+        polaroidWish: {
+          whiteSpace: wishCs?.whiteSpace || "",
+          lineClamp: wishCs?.webkitLineClamp || "",
+          height: wishEl ? Math.round(wishEl.getBoundingClientRect().height) : 0,
+        },
         weather: {
           exists: Boolean(weatherBtn),
           hasSvg: Boolean(weatherSvg),
@@ -1053,6 +1072,18 @@ async function run() {
     if (/\bbelow\b/i.test(defaultKeepsakeAudit.momentCaption)) {
       throw new Error(`R8-N1 Keepsake Room EN caption still uses directional 'below': ${defaultKeepsakeAudit.momentCaption}`);
     }
+    if (
+      defaultKeepsakeAudit.polaroidWish.whiteSpace === "nowrap" ||
+      defaultKeepsakeAudit.polaroidWish.lineClamp !== "2" ||
+      defaultKeepsakeAudit.polaroidWish.height < 26
+    ) {
+      throw new Error(
+        `R10 desktop Polaroid 2-line caption wrap check failed: ${JSON.stringify(defaultKeepsakeAudit.polaroidWish)}`
+      );
+    }
+    r7Checks.push(
+      `R10 desktop-polaroid-2line: whiteSpace=${defaultKeepsakeAudit.polaroidWish.whiteSpace}, lineClamp=${defaultKeepsakeAudit.polaroidWish.lineClamp}, h=${defaultKeepsakeAudit.polaroidWish.height}px`
+    );
     // Verify Copy share caption button in EN
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: url });
     await page.getByTestId("room-copy-caption").click();
@@ -1174,11 +1205,21 @@ async function run() {
     await page.waitForTimeout(200);
     const supportOk = await page.evaluate(() => {
       const trustText = document.querySelector('[data-testid="shelter-trust-note"]')?.textContent || "";
+      const sampleVideo = document.querySelector('[data-testid="support-sample-film-video"]');
+      const sampleBadge = document.querySelector('[data-testid="support-sample-film-badge"]')?.textContent?.trim() || "";
       return {
         seal: document.querySelectorAll('[data-testid="support-preview-seal"]').length === 1,
         roomBadge: document.querySelectorAll('[data-testid="support-preview-room-badge"]').length === 1,
         lampAura: document.querySelectorAll('[data-testid="support-preview-lamp-aura"]').length === 1,
         ledger: document.querySelectorAll('[data-testid="live-ledger-table"]').length === 1,
+        hasSampleVideo: Boolean(
+          sampleVideo &&
+            sampleVideo.muted &&
+            sampleVideo.loop &&
+            sampleVideo.playsInline &&
+            (sampleVideo.getAttribute("poster") || "").includes("pawcard-r10-cats-sample.jpg")
+        ),
+        sampleBadge,
         trustNoteOk:
           /verified shelter/i.test(trustText) &&
           /licensed payment split/i.test(trustText) &&
@@ -1186,11 +1227,19 @@ async function run() {
           /sandbox/i.test(trustText),
       };
     });
-    if (!supportOk.seal || !supportOk.roomBadge || !supportOk.lampAura || !supportOk.ledger || !supportOk.trustNoteOk) {
-      throw new Error(`Support live preview/ledger/trust-note check failed: ${JSON.stringify(supportOk)}`);
+    if (
+      !supportOk.seal ||
+      !supportOk.roomBadge ||
+      !supportOk.lampAura ||
+      !supportOk.ledger ||
+      !supportOk.hasSampleVideo ||
+      !/synthetic/i.test(supportOk.sampleBadge) ||
+      !supportOk.trustNoteOk
+    ) {
+      throw new Error(`Support live preview/4s sample/ledger/trust-note check failed: ${JSON.stringify(supportOk)}`);
     }
     await page.screenshot({ path: path.join(SHOTS_DIR, "support-tab-en.png") });
-    r7Checks.push("support-tab: $2/$3/$5 unlocks + real-photo mini keepsake preview + transparent ledger + direct-to-shelter trust note verified");
+    r7Checks.push("support-tab: $2/$3/$5 unlocks + R10 4s synthetic dual-cat sample video + transparent ledger + direct-to-shelter trust note verified");
 
     // Verify neutral name in ZH ("我的毛孩", NEVER "麻薯") + clean ZH keepsake idle dialogue (BUG-R7-03) + R7.2 ZH clean tabs & red heart!
     await page.locator('[role="tab"][data-tab="room"]').click();
@@ -1319,8 +1368,8 @@ async function run() {
       c.height = img.height;
       const cx = c.getContext("2d");
       cx.drawImage(img, 0, 0);
-      // Bottom-right paired badge region: bx = 1920-430-44 = 1446, by = 1080-264-66-16 = 734
-      const data = cx.getImageData(1510, 742, 350, 32).data;
+      // Bottom-right paired badge region (left of enlarged QR card): bx = 1488-430-26 = 1032, by = 804-66-18 = 720
+      const data = cx.getImageData(1096, 728, 350, 32).data;
       let redCount = 0;
       for (let i = 0; i < data.length; i += 4) {
         const r = data[i];
@@ -1333,26 +1382,36 @@ async function run() {
     if (pngRedHeartPixels < 10) {
       throw new Error(`R7.2 exported Keepsake Postcard PNG missing red heart in bottom-right badge! redPixels=${pngRedHeartPixels}`);
     }
-    // Also generate a 400px-wide downscaled thumbnail of the exported postcard for visual legibility inspection
-    const thumbBase64 = await page.evaluate(async (b64) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${b64}`;
-      await new Promise((res, rej) => {
-        img.onload = res;
-        img.onerror = rej;
-      });
-      const c = document.createElement("canvas");
-      c.width = 400;
-      c.height = 225;
-      const cx = c.getContext("2d");
-      cx.imageSmoothingEnabled = true;
-      cx.imageSmoothingQuality = "high";
-      cx.drawImage(img, 0, 0, 400, 225);
-      return c.toDataURL("image/png").replace(/^data:image\/png;base64,/, "");
-    }, exportedBase64);
-    fs.writeFileSync(path.join(SHOTS_DIR, "keepsake-postcard-400px-thumb-en.png"), Buffer.from(thumbBase64, "base64"));
+    // Generate 400px, 500px, and 600px downscaled thumbnails of the exported EN postcard for CoreImage QR & legibility verification
+    const enThumbWidths = [400, 500, 600];
+    const enThumbPaths = [];
+    for (const tw of enThumbWidths) {
+      const th = Math.round((tw * 1080) / 1920);
+      const thumbB64 = await page.evaluate(
+        async ({ b64, w, h }) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${b64}`;
+          await new Promise((res, rej) => {
+            img.onload = res;
+            img.onerror = rej;
+          });
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          const cx = c.getContext("2d");
+          cx.imageSmoothingEnabled = true;
+          cx.imageSmoothingQuality = "high";
+          cx.drawImage(img, 0, 0, w, h);
+          return c.toDataURL("image/png").replace(/^data:image\/png;base64,/, "");
+        },
+        { b64: exportedBase64, w: tw, h: th }
+      );
+      const tp = path.join(SHOTS_DIR, `keepsake-postcard-${tw}px-thumb-en.png`);
+      fs.writeFileSync(tp, Buffer.from(thumbB64, "base64"));
+      enThumbPaths.push(tp);
+    }
 
-    r7Checks.push(`keepsake-postcard-png: valid 1920x1080 PNG (${Math.round(pngBytes.length / 1024)} KB) + red heart (${pngRedHeartPixels}px) + local QR code`);
+    r7Checks.push(`keepsake-postcard-png: valid 1920x1080 PNG (${Math.round(pngBytes.length / 1024)} KB) + red heart (${pngRedHeartPixels}px) + enlarged ~1.6x local QR code`);
 
     // Switch to ZH with manual custom name "Midnight" -> MUST preserve "Midnight"!
     await page.getByRole("button", { name: "Switch language to Chinese" }).click();
@@ -1392,23 +1451,51 @@ async function run() {
     const zhExportPath = path.join(SHOTS_DIR, "keepsake-postcard-export-zh.png");
     await zhDownload.saveAs(zhExportPath);
     const zhPngBytes = fs.readFileSync(zhExportPath);
-    const zhThumbB64 = await page.evaluate(async (b64) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${b64}`;
-      await new Promise((res, rej) => {
-        img.onload = res;
-        img.onerror = rej;
-      });
-      const c = document.createElement("canvas");
-      c.width = 400;
-      c.height = 225;
-      const cx = c.getContext("2d");
-      cx.imageSmoothingEnabled = true;
-      cx.imageSmoothingQuality = "high";
-      cx.drawImage(img, 0, 0, 400, 225);
-      return c.toDataURL("image/png").replace(/^data:image\/png;base64,/, "");
-    }, zhPngBytes.toString("base64"));
-    fs.writeFileSync(path.join(SHOTS_DIR, "keepsake-postcard-400px-thumb-zh.png"), Buffer.from(zhThumbB64, "base64"));
+    const zhThumbPaths = [];
+    for (const tw of [400, 500, 600]) {
+      const th = Math.round((tw * 1080) / 1920);
+      const zhThumbB64 = await page.evaluate(
+        async ({ b64, w, h }) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${b64}`;
+          await new Promise((res, rej) => {
+            img.onload = res;
+            img.onerror = rej;
+          });
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          const cx = c.getContext("2d");
+          cx.imageSmoothingEnabled = true;
+          cx.imageSmoothingQuality = "high";
+          cx.drawImage(img, 0, 0, w, h);
+          return c.toDataURL("image/png").replace(/^data:image\/png;base64,/, "");
+        },
+        { b64: zhPngBytes.toString("base64"), w: tw, h: th }
+      );
+      const tp = path.join(SHOTS_DIR, `keepsake-postcard-${tw}px-thumb-zh.png`);
+      fs.writeFileSync(tp, Buffer.from(zhThumbB64, "base64"));
+      zhThumbPaths.push(tp);
+    }
+
+    // Real macOS CoreImage QR decode verification across 1920x1080 AND downscaled 400px/500px/600px EN+ZH thumbnails!
+    const qrVerifierScript = path.join(__dirname, "verify_qr_coreimage.swift");
+    const qrTargets = [exportedPath, ...enThumbPaths, zhExportPath, ...zhThumbPaths];
+    const qrRawOut = execFileSync("swift", [qrVerifierScript, ...qrTargets], {
+      encoding: "utf-8",
+      timeout: 30000,
+    });
+    const qrResults = JSON.parse(qrRawOut);
+    for (const row of qrResults) {
+      if (!row.ok || !Array.isArray(row.decoded) || row.decoded[0] !== EXPECTED_QR_URL) {
+        throw new Error(
+          `R10 CoreImage QR decode failed for ${row.file} (${row.width}x${row.height}): got ${JSON.stringify(row)}`
+        );
+      }
+    }
+    r7Checks.push(
+      `R10 coreimage-qr-decode: 8/8 PASS (EN+ZH @ 1920px, 600px, 500px, 400px -> ${EXPECTED_QR_URL})`
+    );
 
     await page.getByTestId("room-copy-caption").click();
     await page.waitForTimeout(180);
@@ -2098,6 +2185,115 @@ async function run() {
       r7Checks.push("R9 localStorage+reset: nickname, sliders, locale, rainy lighting & unlocks survive hard reload; Reset demo restores defaults cleanly");
     }
 
+    // 8. R10 Public-Safe Shelter Partner Landing Route (#/partner-demo & #/shelter-card) Desktop + Mobile Audit
+    {
+      const partnerCtx = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        locale: "en-US",
+      });
+      const partnerPage = await partnerCtx.newPage();
+      partnerPage.on("response", (res) => {
+        if (res.status() >= 400) failedResponses.push(`partner ${res.status()} ${res.url()}`);
+      });
+      partnerPage.on("console", (msg) => {
+        if (msg.type() === "error") errors.push(`partner console.error: ${msg.text()}`);
+      });
+      partnerPage.on("pageerror", (err) => errors.push(`partner pageerror: ${err.message}`));
+
+      await partnerPage.goto(`${url}/#/partner`, { waitUntil: "networkidle" });
+      await partnerPage.waitForTimeout(320);
+      await auditLanguageIsolation(partnerPage, "en", "EN 1440x900 #/partner");
+      await auditDesktopSymmetryAndNoScroll(partnerPage, "EN 1440x900 #/partner");
+      const partnerEnCheck = await partnerPage.evaluate(() => {
+        const view = document.querySelector('[data-testid="partner-landing-view"]');
+        const badge = document.querySelector('[data-testid="partner-illustrative-badge"]')?.textContent?.trim() || "";
+        const video = document.querySelector('[data-testid="partner-sample-film-video"]');
+        return {
+          hasView: Boolean(view),
+          badge,
+          hasVideo: Boolean(
+            video &&
+              video.muted &&
+              video.loop &&
+              video.playsInline &&
+              (video.getAttribute("poster") || "").includes("pawcard-r10-cats-sample.jpg")
+          ),
+        };
+      });
+      if (!partnerEnCheck.hasView || !/Illustrative/i.test(partnerEnCheck.badge) || !partnerEnCheck.hasVideo) {
+        throw new Error(`R10 EN #/partner check failed: ${JSON.stringify(partnerEnCheck)}`);
+      }
+      if (axeSource) {
+        await runAxeIfAvailable(partnerPage, axeSource, "EN 1440x900 #/partner");
+      }
+      await partnerPage.screenshot({ path: path.join(SHOTS_DIR, "desktop-1440x900-partner-en.png") });
+
+      // Check 1280x720 desktop fit too
+      await partnerPage.setViewportSize({ width: 1280, height: 720 });
+      await partnerPage.waitForTimeout(180);
+      await auditDesktopSymmetryAndNoScroll(partnerPage, "EN 1280x720 #/partner");
+
+      // Switch to ZH on #/partner-demo -> verify strict ZH isolation, zero straight quotes & 4s sample video
+      await partnerPage.setViewportSize({ width: 1440, height: 900 });
+      await partnerPage.goto(`${url}/#/partner-demo`, { waitUntil: "networkidle" });
+      await partnerPage.waitForTimeout(220);
+      await partnerPage.getByRole("button", { name: "Switch language to Chinese" }).click();
+      await partnerPage.waitForTimeout(220);
+      await auditLanguageIsolation(partnerPage, "zh", "ZH 1440x900 #/partner-demo");
+      await auditDesktopSymmetryAndNoScroll(partnerPage, "ZH 1440x900 #/partner-demo");
+      if (axeSource) {
+        await runAxeIfAvailable(partnerPage, axeSource, "ZH 1440x900 #/partner-demo");
+      }
+      await partnerPage.screenshot({ path: path.join(SHOTS_DIR, "desktop-1440x900-partner-zh.png") });
+
+      // Verify #/shelter-card alias + mobile 390x844 layout & return to Studio
+      await partnerPage.setViewportSize({ width: 390, height: 844 });
+      await partnerPage.goto(`${url}/#/shelter-card`, { waitUntil: "networkidle" });
+      await partnerPage.waitForTimeout(240);
+      await auditLanguageIsolation(partnerPage, "zh", "ZH 390x844 #/shelter-card");
+      await auditMinFontSizeOnMobile(partnerPage, "ZH 390x844 #/shelter-card");
+      const partnerMobileCheck = await partnerPage.evaluate(() => {
+        const header = document.querySelector(".site-header")?.getBoundingClientRect();
+        return {
+          sw: document.documentElement.scrollWidth,
+          cw: document.documentElement.clientWidth,
+          headerH: header ? Math.round(header.height) : 999,
+          hasView: Boolean(document.querySelector('[data-testid="partner-landing-view"]')),
+        };
+      });
+      if (
+        !partnerMobileCheck.hasView ||
+        partnerMobileCheck.sw > partnerMobileCheck.cw ||
+        partnerMobileCheck.headerH > 99
+      ) {
+        throw new Error(`R10 Mobile 390x844 #/shelter-card check failed: ${JSON.stringify(partnerMobileCheck)}`);
+      }
+      if (axeSource) {
+        await runAxeIfAvailable(partnerPage, axeSource, "ZH 390x844 #/shelter-card");
+      }
+      await partnerPage.screenshot({
+        path: path.join(SHOTS_DIR, "mobile-chromium-390x844-zh-partner.png"),
+        fullPage: true,
+      });
+
+      await partnerPage.getByRole("button", { name: "切换为英文版" }).click();
+      await partnerPage.waitForTimeout(200);
+      await auditLanguageIsolation(partnerPage, "en", "EN 390x844 #/shelter-card");
+      await partnerPage.screenshot({
+        path: path.join(SHOTS_DIR, "mobile-chromium-390x844-en-partner.png"),
+        fullPage: true,
+      });
+
+      await partnerPage.getByTestId("partner-enter-studio").click();
+      await partnerPage.waitForTimeout(200);
+      const backToStudio = await partnerPage.locator("#studio").count();
+      if (backToStudio !== 1) {
+        throw new Error("R10 Partner landing 'Open PawCard Studio' CTA did not return to Studio");
+      }
+      await partnerCtx.close();
+      r7Checks.push("R10 partner-landing-route: #/partner, #/partner-demo & #/shelter-card verified EN+ZH on 1440/1280/390px with 4s synthetic sample video & axe-core 0");
+    }
+
     r7Checks.push("R8 sliders-3-color-aligned: #slider-goofy/shy/cuddly strictly match left card coral/meadow/honey");
     r7Checks.push("R9 care-goals-3-tier: <35% coral vs 35-69% amber vs >=70% emerald (78%) verified on PC + mobile");
     r7Checks.push("R9 mobile-dual-engine: Chromium + WebKit × 375/390/430 (<=99px header) + 768x1024 + 844x390 landscape + R8-N1~N5 verified");
@@ -2106,7 +2302,7 @@ async function run() {
     if (failedResponses.length > 0) throw new Error(`HTTP >=400 responses: ${failedResponses.join("; ")}`);
     if (errors.length > 0) throw new Error(`Browser runtime errors: ${errors.join("; ")}`);
 
-    console.log("R9_SMOKE_PASS");
+    console.log("R10_SMOKE_PASS");
     console.log("MEDIA_HTTP200:", JSON.stringify(mediaAudit));
     console.log("R7_CHECKS:", JSON.stringify(r7Checks));
     console.log("SYMMETRY_ALL_PASS:", symmetryReport.length, "checks (all 0px diff, 0px overflow)");

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CozyLivingRoom } from "./components/CozyLivingRoom";
 import { LookalikeSection } from "./components/LookalikeSection";
+import { PartnerLandingView } from "./components/PartnerLandingView";
 import { PawCardStudio } from "./components/PawCardStudio";
 import { SupportSandbox } from "./components/SupportSandbox";
 import { ILLUSTRATIVE_SHELTER_BUDDIES, PET_PRESETS, SUPPORT_TIERS } from "./data/companions";
@@ -39,12 +40,40 @@ const WORKBENCH_TABS: Array<{ id: WorkbenchTabId; en: string; zh: string }> = [
 /** Duration of a single action loop (~4.8s) before smoothly settling back into idle. */
 const ACTION_LOOP_SETTLE_MS = 4800;
 
-function parseTabFromHash(hash: string): WorkbenchTabId {
-  const clean = hash.replace(/^#/, "").trim().toLowerCase();
-  if (clean === "lookalikes" || clean === "lookalike") return "lookalikes";
-  if (clean === "room") return "room";
-  if (clean === "support") return "support";
-  return "studio";
+interface ParsedRoute {
+  tab: WorkbenchTabId;
+  isPartnerLanding: boolean;
+  partnerBuddySlug: string | null;
+}
+
+function parseRouteFromHash(hash: string): ParsedRoute {
+  const raw = hash.replace(/^#/, "").trim();
+  const [pathPart, queryPart = ""] = raw.split("?");
+  const cleanPath = pathPart.replace(/^\/+/, "").replace(/\/+$/, "").toLowerCase();
+
+  if (
+    cleanPath === "partner" ||
+    cleanPath === "partner-demo" ||
+    cleanPath === "shelter-card"
+  ) {
+    const params = new URLSearchParams(queryPart);
+    const buddy = params.get("buddy") || params.get("b");
+    return {
+      tab: "studio",
+      isPartnerLanding: true,
+      partnerBuddySlug: buddy ? buddy.trim().toLowerCase() : null,
+    };
+  }
+  if (cleanPath === "lookalikes" || cleanPath === "lookalike") {
+    return { tab: "lookalikes", isPartnerLanding: false, partnerBuddySlug: null };
+  }
+  if (cleanPath === "room") {
+    return { tab: "room", isPartnerLanding: false, partnerBuddySlug: null };
+  }
+  if (cleanPath === "support") {
+    return { tab: "support", isPartnerLanding: false, partnerBuddySlug: null };
+  }
+  return { tab: "studio", isPartnerLanding: false, partnerBuddySlug: null };
 }
 
 function detectInitialLocale(): Locale {
@@ -104,8 +133,16 @@ export default function App() {
   const skipNextPersistRef = useRef(false);
 
   const [locale, setLocale] = useState<Locale>(() => initialSaved?.locale ?? detectInitialLocale());
-  const [activeTab, setActiveTab] = useState<WorkbenchTabId>(() =>
-    typeof window !== "undefined" ? parseTabFromHash(window.location.hash) : "studio"
+  const initialRoute = useMemo(
+    () => (typeof window !== "undefined" ? parseRouteFromHash(window.location.hash) : { tab: "studio" as WorkbenchTabId, isPartnerLanding: false, partnerBuddySlug: null }),
+    []
+  );
+  const [activeTab, setActiveTab] = useState<WorkbenchTabId>(() => initialRoute.tab);
+  const [isPartnerLanding, setIsPartnerLanding] = useState<boolean>(
+    () => initialRoute.isPartnerLanding
+  );
+  const [partnerBuddySlug, setPartnerBuddySlug] = useState<string | null>(
+    () => initialRoute.partnerBuddySlug
   );
   const tabRefs = useRef<Record<WorkbenchTabId, HTMLButtonElement | null>>({
     studio: null,
@@ -207,12 +244,14 @@ export default function App() {
   // URL hash & browser Back/Forward synchronization
   useEffect(() => {
     const syncFromUrl = () => {
-      const next = parseTabFromHash(window.location.hash);
+      const next = parseRouteFromHash(window.location.hash);
+      setIsPartnerLanding(next.isPartnerLanding);
+      setPartnerBuddySlug(next.partnerBuddySlug);
       setActiveTab((prev) => {
-        if (prev === "room" && next !== "room") {
+        if (prev === "room" && (next.isPartnerLanding || next.tab !== "room")) {
           petAudio.stopAll();
         }
-        return next;
+        return next.tab;
       });
     };
     window.addEventListener("hashchange", syncFromUrl);
@@ -224,6 +263,8 @@ export default function App() {
   }, []);
 
   const handleSelectTab = useCallback((nextTab: WorkbenchTabId) => {
+    setIsPartnerLanding(false);
+    setPartnerBuddySlug(null);
     setActiveTab((prev) => {
       if (prev === "room" && nextTab !== "room") {
         petAudio.stopAll();
@@ -234,6 +275,18 @@ export default function App() {
       const targetHash = `#${nextTab}`;
       if (window.location.hash !== targetHash) {
         window.history.pushState({ tab: nextTab }, "", targetHash);
+      }
+    }
+  }, []);
+
+  const handleOpenPartnerLanding = useCallback(() => {
+    petAudio.stopAll();
+    setIsPartnerLanding(true);
+    setPartnerBuddySlug(null);
+    if (typeof window !== "undefined") {
+      const targetHash = "#/partner-demo";
+      if (window.location.hash !== targetHash) {
+        window.history.pushState({ route: "partner-demo" }, "", targetHash);
       }
     }
   }, []);
@@ -261,12 +314,17 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
+    if (isPartnerLanding) {
+      document.title =
+        locale === "zh" ? "合作救助站锚点 · 爪迹藏卡" : "Shelter Partner Anchor · PawCard";
+      return;
+    }
     const currentTabMeta = WORKBENCH_TABS.find((t) => t.id === activeTab) ?? WORKBENCH_TABS[0];
     document.title =
       locale === "zh"
         ? `${currentTabMeta.zh} · 爪迹藏卡`
         : `${currentTabMeta.en} · PawCard`;
-  }, [locale, activeTab]);
+  }, [locale, activeTab, isPartnerLanding]);
 
   const matches = useMemo(
     () => matchShelterBuddies(pet, ILLUSTRATIVE_SHELTER_BUDDIES, { allowCrossSpecies }),
@@ -276,6 +334,19 @@ export default function App() {
   const activeMatch = useMemo(() => {
     return matches.find((m) => m.buddy.id === selectedBuddyId) ?? matches[0];
   }, [matches, selectedBuddyId]);
+
+  const partnerBuddy = useMemo(() => {
+    if (partnerBuddySlug) {
+      const matchedBySlug = ILLUSTRATIVE_SHELTER_BUDDIES.find(
+        (b) =>
+          b.id === partnerBuddySlug ||
+          b.id === `buddy-${partnerBuddySlug}` ||
+          b.name.toLowerCase() === partnerBuddySlug
+      );
+      if (matchedBySlug) return matchedBySlug;
+    }
+    return activeMatch?.buddy ?? ILLUSTRATIVE_SHELTER_BUDDIES[0];
+  }, [partnerBuddySlug, activeMatch]);
 
   // BUG-R6-04: Reset stale Living Room weather/dialogue bubbles whenever the user switches pet, uploads a new photo, or changes matched buddy
   const activePairKey = `${pet.id}::${activeMatch?.buddy.id ?? ""}`;
@@ -833,7 +904,7 @@ export default function App() {
             onKeyDown={handleTabKeyDown}
           >
             {WORKBENCH_TABS.map((tab) => {
-              const selected = activeTab === tab.id;
+              const selected = !isPartnerLanding && activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
@@ -844,7 +915,7 @@ export default function App() {
                   role="tab"
                   id={`tab-${tab.id}`}
                   aria-selected={selected}
-                  tabIndex={selected ? 0 : -1}
+                  tabIndex={selected || (isPartnerLanding && tab.id === "studio") ? 0 : -1}
                   className="workbench-tab"
                   data-tab={tab.id}
                   onClick={() => handleSelectTab(tab.id)}
@@ -879,88 +950,99 @@ export default function App() {
 
       <main className="main-content">
         <div
-          role="tabpanel"
-          aria-labelledby={`tab-${activeTab}`}
+          role={isPartnerLanding ? undefined : "tabpanel"}
+          aria-labelledby={isPartnerLanding ? undefined : `tab-${activeTab}`}
           className="tab-panel"
-          data-active-tab={activeTab}
+          data-active-tab={isPartnerLanding ? "partner-demo" : activeTab}
         >
           <div className="tab-panel-inner">
-            {activeTab === "studio" && (
-              <PawCardStudio
-                pet={pet}
+            {isPartnerLanding ? (
+              <PartnerLandingView
+                buddy={partnerBuddy}
                 locale={locale}
-                unlockedTiers={unlockedTiers}
-                topMatch={activeMatch ?? null}
-                uploadNotice={uploadNotice ? uploadNotice.text[locale] : null}
-                uploadNoticeTone={uploadNotice?.tone ?? "info"}
-                photoFrameStyle={photoFrameStyle}
-                onSelectPreset={handleSelectPreset}
-                onUploadPhoto={handleUploadPhoto}
-                onChangeName={handleChangeName}
-                onChangeSpecies={handleChangeSpecies}
-                onChangeTraits={handleChangeTraits}
-                onChangePhotoFrameStyle={setPhotoFrameStyle}
-                onRestorePresetPhoto={handleRestorePresetPhoto}
-                onExportPng={handleExportPng}
-                onJumpToLookalikes={() => handleSelectTab("lookalikes")}
-                onJumpToRoom={() => handleSelectTab("room")}
+                onEnterStudio={() => handleSelectTab("studio")}
                 onJumpToSupport={() => handleSelectTab("support")}
               />
-            )}
+            ) : (
+              <>
+                {activeTab === "studio" && (
+                  <PawCardStudio
+                    pet={pet}
+                    locale={locale}
+                    unlockedTiers={unlockedTiers}
+                    topMatch={activeMatch ?? null}
+                    uploadNotice={uploadNotice ? uploadNotice.text[locale] : null}
+                    uploadNoticeTone={uploadNotice?.tone ?? "info"}
+                    photoFrameStyle={photoFrameStyle}
+                    onSelectPreset={handleSelectPreset}
+                    onUploadPhoto={handleUploadPhoto}
+                    onChangeName={handleChangeName}
+                    onChangeSpecies={handleChangeSpecies}
+                    onChangeTraits={handleChangeTraits}
+                    onChangePhotoFrameStyle={setPhotoFrameStyle}
+                    onRestorePresetPhoto={handleRestorePresetPhoto}
+                    onExportPng={handleExportPng}
+                    onJumpToLookalikes={() => handleSelectTab("lookalikes")}
+                    onJumpToRoom={() => handleSelectTab("room")}
+                    onJumpToSupport={() => handleSelectTab("support")}
+                  />
+                )}
 
-            {activeTab === "lookalikes" && activeMatch && (
-              <LookalikeSection
-                matches={matches}
-                selectedBuddyId={activeMatch.buddy.id}
-                extraFundingByBuddy={extraFundingByBuddy}
-                allowCrossSpecies={allowCrossSpecies}
-                locale={locale}
-                onToggleCrossSpecies={handleToggleCrossSpecies}
-                onSelectBuddy={setSelectedBuddyId}
-                onJumpToSupport={() => handleSelectTab("support")}
-                onJumpToRoom={() => handleSelectTab("room")}
-              />
-            )}
+                {activeTab === "lookalikes" && activeMatch && (
+                  <LookalikeSection
+                    matches={matches}
+                    selectedBuddyId={activeMatch.buddy.id}
+                    extraFundingByBuddy={extraFundingByBuddy}
+                    allowCrossSpecies={allowCrossSpecies}
+                    locale={locale}
+                    onToggleCrossSpecies={handleToggleCrossSpecies}
+                    onSelectBuddy={setSelectedBuddyId}
+                    onJumpToSupport={() => handleSelectTab("support")}
+                    onJumpToRoom={() => handleSelectTab("room")}
+                  />
+                )}
 
-            {activeTab === "room" && activeMatch && (
-              <CozyLivingRoom
-                userPet={pet}
-                matchedBuddy={activeMatch.buddy}
-                unlockedTiers={unlockedTiers}
-                locale={locale}
-                viewMode={roomViewMode}
-                isRainy={isRainy}
-                lampOn={lampOn}
-                roomScene={roomScene}
-                soundEnabled={soundEnabled}
-                activeInteraction={activeInteraction}
-                interactionCount={interactionCount}
-                isActionSettled={isActionSettled}
-                postcardSaved={postcardSaved}
-                onChangeViewMode={(nextMode) => {
-                  setRoomViewMode(nextMode);
-                  setPostcardSaved(false);
-                }}
-                onToggleSound={() => setSoundEnabled((prev) => !prev)}
-                onTriggerInteraction={handleRoomInteraction}
-                onPostcardSaved={() => setPostcardSaved(true)}
-                onJumpToSupport={() => handleSelectTab("support")}
-              />
-            )}
+                {activeTab === "room" && activeMatch && (
+                  <CozyLivingRoom
+                    userPet={pet}
+                    matchedBuddy={activeMatch.buddy}
+                    unlockedTiers={unlockedTiers}
+                    locale={locale}
+                    viewMode={roomViewMode}
+                    isRainy={isRainy}
+                    lampOn={lampOn}
+                    roomScene={roomScene}
+                    soundEnabled={soundEnabled}
+                    activeInteraction={activeInteraction}
+                    interactionCount={interactionCount}
+                    isActionSettled={isActionSettled}
+                    postcardSaved={postcardSaved}
+                    onChangeViewMode={(nextMode) => {
+                      setRoomViewMode(nextMode);
+                      setPostcardSaved(false);
+                    }}
+                    onToggleSound={() => setSoundEnabled((prev) => !prev)}
+                    onTriggerInteraction={handleRoomInteraction}
+                    onPostcardSaved={() => setPostcardSaved(true)}
+                    onJumpToSupport={() => handleSelectTab("support")}
+                  />
+                )}
 
-            {activeTab === "support" && activeMatch && (
-              <SupportSandbox
-                userPet={pet}
-                matchedBuddy={activeMatch.buddy}
-                photoFrameStyle={photoFrameStyle}
-                unlockedTiers={unlockedTiers}
-                ledger={ledger}
-                locale={locale}
-                onUnlockTier={handleUnlockTier}
-                onResetSandbox={handleResetSandbox}
-                onJumpToStudio={() => handleSelectTab("studio")}
-                onJumpToRoom={() => handleSelectTab("room")}
-              />
+                {activeTab === "support" && activeMatch && (
+                  <SupportSandbox
+                    userPet={pet}
+                    matchedBuddy={activeMatch.buddy}
+                    photoFrameStyle={photoFrameStyle}
+                    unlockedTiers={unlockedTiers}
+                    ledger={ledger}
+                    locale={locale}
+                    onUnlockTier={handleUnlockTier}
+                    onResetSandbox={handleResetSandbox}
+                    onJumpToStudio={() => handleSelectTab("studio")}
+                    onJumpToRoom={() => handleSelectTab("room")}
+                  />
+                )}
+              </>
             )}
           </div>
         </div>
@@ -973,7 +1055,18 @@ export default function App() {
               ? "爪迹藏卡 · 浏览器本地生成 · 照片仅保留在你的设备中"
               : "PawCard · Crafted locally in your browser · Photos stay on your device"}
           </p>
-          <p>
+          <p className="footer-links">
+            <a
+              href="#/partner-demo"
+              data-testid="footer-partner-link"
+              onClick={(e) => {
+                e.preventDefault();
+                handleOpenPartnerLanding();
+              }}
+            >
+              {locale === "zh" ? "合作救助站" : "Shelter Partners"}
+            </a>
+            <span aria-hidden="true">·</span>
             <a href="mailto:hi@breakneo.cv">
               {locale === "zh" ? "联系我们" : "hi@breakneo.cv"}
             </a>
