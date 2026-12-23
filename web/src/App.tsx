@@ -8,6 +8,11 @@ import { exportPawCardPng } from "./lib/cardExport";
 import { matchShelterBuddies } from "./lib/matcher";
 import { petAudio } from "./lib/petAudio";
 import { analyzeLocalPetPhoto, analyzeLocalPetVideo, generatePhotoTips } from "./lib/photoAnalyzer";
+import {
+  clearPersistedDemoState,
+  loadPersistedDemoState,
+  savePersistedDemoState,
+} from "./lib/storage";
 import type {
   AntiFraudState,
   BilingualText,
@@ -94,7 +99,11 @@ function formatUploadedPetName(fileName: string, locale: Locale): string {
 }
 
 export default function App() {
-  const [locale, setLocale] = useState<Locale>(() => detectInitialLocale());
+  const [initialSaved] = useState(() => loadPersistedDemoState());
+  const isFirstPersistRunRef = useRef(true);
+  const skipNextPersistRef = useRef(false);
+
+  const [locale, setLocale] = useState<Locale>(() => initialSaved?.locale ?? detectInitialLocale());
   const [activeTab, setActiveTab] = useState<WorkbenchTabId>(() =>
     typeof window !== "undefined" ? parseTabFromHash(window.location.hash) : "studio"
   );
@@ -105,10 +114,22 @@ export default function App() {
     support: null,
   });
 
-  const [lastPresetId, setLastPresetId] = useState<string>(PET_PRESETS[0].id);
-  const [hasCustomName, setHasCustomName] = useState<boolean>(false);
+  const [lastPresetId, setLastPresetId] = useState<string>(
+    () => initialSaved?.lastPresetId ?? PET_PRESETS[0].id
+  );
+  const [hasCustomName, setHasCustomName] = useState<boolean>(
+    () => initialSaved?.hasCustomName ?? false
+  );
   const [pet, setPet] = useState<PetProfile>(() => {
-    const initialLocale = detectInitialLocale();
+    const initialLocale = initialSaved?.locale ?? detectInitialLocale();
+    if (initialSaved?.pet) {
+      return {
+        ...initialSaved.pet,
+        mediaType: "image",
+        videoObjectUrl: null,
+        tips: generatePhotoTips(initialSaved.pet.metrics, initialLocale),
+      };
+    }
     const base = PET_PRESETS[0];
     return {
       ...base,
@@ -116,12 +137,22 @@ export default function App() {
       tips: generatePhotoTips(base.metrics, initialLocale),
     };
   });
-  const [photoFrameStyle, setPhotoFrameStyle] = useState<PhotoFrameStyle>("rounded");
-  const [allowCrossSpecies, setAllowCrossSpecies] = useState(false);
-  const [selectedBuddyId, setSelectedBuddyId] = useState<string>("");
-  const [unlockedTiers, setUnlockedTiers] = useState<Set<TierId>>(() => new Set());
-  const [ledger, setLedger] = useState<SandboxLedgerEntry[]>([]);
-  const [extraFundingByBuddy, setExtraFundingByBuddy] = useState<Record<string, number>>({});
+  const [photoFrameStyle, setPhotoFrameStyle] = useState<PhotoFrameStyle>(
+    () => initialSaved?.photoFrameStyle ?? "rounded"
+  );
+  const [allowCrossSpecies, setAllowCrossSpecies] = useState(
+    () => initialSaved?.allowCrossSpecies ?? false
+  );
+  const [selectedBuddyId, setSelectedBuddyId] = useState<string>(
+    () => initialSaved?.selectedBuddyId ?? ""
+  );
+  const [unlockedTiers, setUnlockedTiers] = useState<Set<TierId>>(
+    () => new Set(initialSaved?.unlockedTiers ?? [])
+  );
+  const [ledger, setLedger] = useState<SandboxLedgerEntry[]>(() => initialSaved?.ledger ?? []);
+  const [extraFundingByBuddy, setExtraFundingByBuddy] = useState<Record<string, number>>(
+    () => initialSaved?.extraFundingByBuddy ?? {}
+  );
   const [uploadNotice, setUploadNotice] = useState<{
     text: BilingualText;
     tone: "info" | "error";
@@ -144,10 +175,14 @@ export default function App() {
   }, []);
 
   // Keepsake Room state (preserved across tab switches; defaults to 100% real-photo Keepsake Room)
-  const [roomViewMode, setRoomViewMode] = useState<RoomViewMode>("keepsake");
-  const [isRainy, setIsRainy] = useState(false);
-  const [lampOn, setLampOn] = useState(false);
-  const [roomScene, setRoomScene] = useState<RoomSceneKey>("room-sunny-idle");
+  const [roomViewMode, setRoomViewMode] = useState<RoomViewMode>(
+    () => initialSaved?.roomViewMode ?? "keepsake"
+  );
+  const [isRainy, setIsRainy] = useState(() => initialSaved?.isRainy ?? false);
+  const [lampOn, setLampOn] = useState(() => initialSaved?.lampOn ?? false);
+  const [roomScene, setRoomScene] = useState<RoomSceneKey>(
+    () => initialSaved?.roomScene ?? "room-sunny-idle"
+  );
   const [soundEnabled, setSoundEnabled] = useState(false); // Strictly muted by default
   const [activeInteraction, setActiveInteraction] = useState<RoomInteractionKey>("treat");
   const [interactionCount, setInteractionCount] = useState(0);
@@ -645,6 +680,105 @@ export default function App() {
     scheduleActionSettle(isRainy, lampOn);
   };
 
+  // Persist key demo state to localStorage with safe try/catch & quota fallback
+  useEffect(() => {
+    if (isFirstPersistRunRef.current) {
+      isFirstPersistRunRef.current = false;
+      return;
+    }
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
+    savePersistedDemoState({
+      version: 1,
+      locale,
+      lastPresetId,
+      hasCustomName,
+      pet: {
+        id: pet.id,
+        name: pet.name,
+        nameEn: pet.nameEn,
+        nameZh: pet.nameZh,
+        species: pet.species,
+        palette: pet.palette,
+        traits: pet.traits,
+        photoDataUrl: pet.photoDataUrl,
+        sourceLabel: pet.sourceLabel,
+        sourceLabelZh: pet.sourceLabelZh,
+        metrics: pet.metrics,
+      },
+      photoFrameStyle,
+      allowCrossSpecies,
+      selectedBuddyId,
+      unlockedTiers: Array.from(unlockedTiers),
+      ledger,
+      extraFundingByBuddy,
+      roomViewMode,
+      isRainy,
+      lampOn,
+      roomScene,
+    });
+  }, [
+    locale,
+    lastPresetId,
+    hasCustomName,
+    pet,
+    photoFrameStyle,
+    allowCrossSpecies,
+    selectedBuddyId,
+    unlockedTiers,
+    ledger,
+    extraFundingByBuddy,
+    roomViewMode,
+    isRainy,
+    lampOn,
+    roomScene,
+  ]);
+
+  const handleResetDemo = () => {
+    clearPersistedDemoState();
+    skipNextPersistRef.current = true;
+    revokeActiveObjectUrl();
+    clearActionSettleTimer();
+    petAudio.stopAll();
+
+    const base = PET_PRESETS[0];
+    setLastPresetId(base.id);
+    setHasCustomName(false);
+    setPet({
+      ...base,
+      mediaType: "image",
+      videoObjectUrl: null,
+      name: locale === "zh" ? base.nameZh ?? base.name : base.name,
+      nameEn: base.name,
+      nameZh: base.nameZh ?? base.name,
+      tips: generatePhotoTips(base.metrics, locale),
+    });
+    setPhotoFrameStyle("rounded");
+    setAllowCrossSpecies(false);
+    setSelectedBuddyId("");
+    setUnlockedTiers(new Set());
+    setLedger([]);
+    setExtraFundingByBuddy({});
+    setUploadNotice(null);
+    setAntiFraud({
+      seenHashes: [base.metrics.dhashHex],
+      duplicatesBlocked: 0,
+      mintsInWindow: 1,
+      maxMintsPerWindow: 6,
+      lastAlert: null,
+    });
+    setRoomViewMode("keepsake");
+    setIsRainy(false);
+    setLampOn(false);
+    setRoomScene("room-sunny-idle");
+    setActiveInteraction("treat");
+    setInteractionCount(0);
+    setIsActionSettled(false);
+    setPostcardSaved(false);
+  };
+
   const handleToggleLocale = () => {
     petAudio.stopAll();
     const next: Locale = locale === "en" ? "zh" : "en";
@@ -722,6 +856,15 @@ export default function App() {
           </div>
 
           <div className="header-actions">
+            <button
+              type="button"
+              className="btn-ghost compact-btn reset-demo-btn"
+              data-testid="reset-demo-btn"
+              onClick={handleResetDemo}
+              title={locale === "zh" ? "恢复初始演示状态" : "Restore default demo state"}
+            >
+              {locale === "zh" ? "重置演示" : "Reset demo"}
+            </button>
             <button
               type="button"
               className="btn-secondary compact-btn lang-switch-btn"

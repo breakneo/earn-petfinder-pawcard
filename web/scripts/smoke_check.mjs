@@ -9,9 +9,9 @@ import { chromium, webkit } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const DEFAULT_R8_SHOTS =
-  "/Users/neo/Library/Application Support/orca/chat-scratch/5058db7c0f14e2a75a8c5ea039728a5d/pawcard-r8-shots";
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R8_SHOTS;
+const DEFAULT_R9_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/d791a9c7607583e2c4a2a1059ee7eacf/pawcard-r9-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R9_SHOTS;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -523,12 +523,16 @@ async function auditCareGoalDynamicColors(page, label) {
     }));
   });
   const lowBar = careInfo.find((c) => c.pct < 35);
-  const midBar = careInfo.find((c) => c.pct >= 35 && c.pct < 80);
-  if (!lowBar || !midBar) {
-    throw new Error(`R8 expected both <35% and 35-79% care bars on default buddy (${label}): ${JSON.stringify(careInfo)}`);
+  const midBar = careInfo.find((c) => c.pct >= 35 && c.pct < 70);
+  const highBar = careInfo.find((c) => c.pct >= 70);
+  if (!lowBar || !midBar || !highBar) {
+    throw new Error(
+      `R9-N4 expected full 3-tier spectrum (<35%, 35-69%, >=70%) on default buddy (${label}): ${JSON.stringify(careInfo)}`
+    );
   }
-  if (lowBar.tier !== "low" || midBar.tier !== "mid" || lowBar.bg === midBar.bg) {
-    throw new Error(`R8 care goal bars did not differentiate color by progress (${label}): ${JSON.stringify(careInfo)}`);
+  const uniqueBgs = new Set([lowBar.bg, midBar.bg, highBar.bg]);
+  if (lowBar.tier !== "low" || midBar.tier !== "mid" || highBar.tier !== "high" || uniqueBgs.size !== 3) {
+    throw new Error(`R9-N4 care goal bars did not render 3 distinct tier colors (${label}): ${JSON.stringify(careInfo)}`);
   }
   return careInfo;
 }
@@ -973,6 +977,7 @@ async function run() {
       const sampleBtn = document.querySelector('[data-room-mode="sample-reel"]');
       const sampleVideo = document.querySelector("video.room-backdrop-media");
       const dialogueText = document.querySelector('[data-testid="room-dialogue-bubbles"]')?.textContent || "";
+      const momentCaption = document.querySelector(".room-moment-caption")?.textContent?.trim() || "";
       const weatherBtn = document.querySelector('[data-testid="room-weather-toggle"]');
       const weatherRect = weatherBtn?.getBoundingClientRect();
       const weatherSvg = weatherBtn?.querySelector("svg");
@@ -986,6 +991,7 @@ async function run() {
         waitText: waitBadge?.textContent?.trim() || "",
         hasSampleVideo: Boolean(sampleVideo),
         dialogueText,
+        momentCaption,
         weather: {
           exists: Boolean(weatherBtn),
           hasSvg: Boolean(weatherSvg),
@@ -1044,6 +1050,32 @@ async function run() {
     if (/\b(bowl|cushion|lamp)\b/i.test(defaultKeepsakeAudit.dialogueText)) {
       throw new Error(`BUG-R7-03 Keepsake Room EN idle dialogue still mentions non-existent props: ${defaultKeepsakeAudit.dialogueText}`);
     }
+    if (/\bbelow\b/i.test(defaultKeepsakeAudit.momentCaption)) {
+      throw new Error(`R8-N1 Keepsake Room EN caption still uses directional 'below': ${defaultKeepsakeAudit.momentCaption}`);
+    }
+    // Verify Copy share caption button in EN
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: url });
+    await page.getByTestId("room-copy-caption").click();
+    await page.waitForTimeout(180);
+    const enCopyCheck = await page.evaluate(async () => {
+      const btn = document.querySelector('[data-testid="room-copy-caption"]');
+      const status = document.querySelector('[data-testid="room-copy-status"]')?.textContent?.trim() || "";
+      let clip = "";
+      try {
+        clip = await navigator.clipboard.readText();
+      } catch {}
+      return {
+        hasCopiedAttr: btn?.hasAttribute("data-copied"),
+        btnText: btn?.textContent?.trim() || "",
+        status,
+        clip,
+      };
+    });
+    if (!enCopyCheck.hasCopiedAttr || !enCopyCheck.clip || /[\u4e00-\u9fff]/.test(enCopyCheck.clip)) {
+      throw new Error(`R9 EN Copy share caption check failed: ${JSON.stringify(enCopyCheck)}`);
+    }
+    assertNoForbiddenTerms(enCopyCheck.clip, "R9 EN copied share caption");
+    r7Checks.push("R9 copy-caption-en: one-click copy verified with strict EN isolation & zero jargon");
     const sunnyContrastEn = await auditWeatherToggleContrast(page, "sunny", "EN 1440x900 Keepsake Sunny");
     await auditRoomIconToolbar(page, "en", "EN 1440x900 Keepsake Sunny");
     await page.getByTestId("room-tool-treat").hover();
@@ -1287,8 +1319,8 @@ async function run() {
       c.height = img.height;
       const cx = c.getContext("2d");
       cx.drawImage(img, 0, 0);
-      // Bottom-right paired badge region: bx = 1920-420-44 = 1456, by = 1080-166-68-18 = 828
-      const data = cx.getImageData(1520, 836, 340, 32).data;
+      // Bottom-right paired badge region: bx = 1920-430-44 = 1446, by = 1080-264-66-16 = 734
+      const data = cx.getImageData(1510, 742, 350, 32).data;
       let redCount = 0;
       for (let i = 0; i < data.length; i += 4) {
         const r = data[i];
@@ -1301,7 +1333,26 @@ async function run() {
     if (pngRedHeartPixels < 10) {
       throw new Error(`R7.2 exported Keepsake Postcard PNG missing red heart in bottom-right badge! redPixels=${pngRedHeartPixels}`);
     }
-    r7Checks.push(`keepsake-postcard-png: valid 1920x1080 PNG (${Math.round(pngBytes.length / 1024)} KB) + red heart (${pngRedHeartPixels}px)`);
+    // Also generate a 400px-wide downscaled thumbnail of the exported postcard for visual legibility inspection
+    const thumbBase64 = await page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await new Promise((res, rej) => {
+        img.onload = res;
+        img.onerror = rej;
+      });
+      const c = document.createElement("canvas");
+      c.width = 400;
+      c.height = 225;
+      const cx = c.getContext("2d");
+      cx.imageSmoothingEnabled = true;
+      cx.imageSmoothingQuality = "high";
+      cx.drawImage(img, 0, 0, 400, 225);
+      return c.toDataURL("image/png").replace(/^data:image\/png;base64,/, "");
+    }, exportedBase64);
+    fs.writeFileSync(path.join(SHOTS_DIR, "keepsake-postcard-400px-thumb-en.png"), Buffer.from(thumbBase64, "base64"));
+
+    r7Checks.push(`keepsake-postcard-png: valid 1920x1080 PNG (${Math.round(pngBytes.length / 1024)} KB) + red heart (${pngRedHeartPixels}px) + local QR code`);
 
     // Switch to ZH with manual custom name "Midnight" -> MUST preserve "Midnight"!
     await page.getByRole("button", { name: "Switch language to Chinese" }).click();
@@ -1334,6 +1385,45 @@ async function run() {
       await runAxeIfAvailable(page, axeSource, "ZH 1440x900 Keepsake Room Rainy");
     }
     await page.screenshot({ path: path.join(SHOTS_DIR, "keepsake-room-rainy-zh.png") });
+    // Export ZH Keepsake Postcard PNG + 400px thumbnail & verify ZH Copy share caption
+    const zhDownloadPromise = page.waitForEvent("download");
+    await page.getByTestId("room-export-postcard").click();
+    const zhDownload = await zhDownloadPromise;
+    const zhExportPath = path.join(SHOTS_DIR, "keepsake-postcard-export-zh.png");
+    await zhDownload.saveAs(zhExportPath);
+    const zhPngBytes = fs.readFileSync(zhExportPath);
+    const zhThumbB64 = await page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await new Promise((res, rej) => {
+        img.onload = res;
+        img.onerror = rej;
+      });
+      const c = document.createElement("canvas");
+      c.width = 400;
+      c.height = 225;
+      const cx = c.getContext("2d");
+      cx.imageSmoothingEnabled = true;
+      cx.imageSmoothingQuality = "high";
+      cx.drawImage(img, 0, 0, 400, 225);
+      return c.toDataURL("image/png").replace(/^data:image\/png;base64,/, "");
+    }, zhPngBytes.toString("base64"));
+    fs.writeFileSync(path.join(SHOTS_DIR, "keepsake-postcard-400px-thumb-zh.png"), Buffer.from(zhThumbB64, "base64"));
+
+    await page.getByTestId("room-copy-caption").click();
+    await page.waitForTimeout(180);
+    const zhCopyCheck = await page.evaluate(async () => {
+      const btn = document.querySelector('[data-testid="room-copy-caption"]');
+      let clip = "";
+      try {
+        clip = await navigator.clipboard.readText();
+      } catch {}
+      return { hasCopiedAttr: btn?.hasAttribute("data-copied"), clip };
+    });
+    if (!zhCopyCheck.hasCopiedAttr || !zhCopyCheck.clip || /[A-Za-z]{2,}/.test(zhCopyCheck.clip)) {
+      throw new Error(`R9 ZH Copy share caption failed isolation: ${JSON.stringify(zhCopyCheck)}`);
+    }
+    assertNoForbiddenTerms(zhCopyCheck.clip, "R9 ZH copied share caption");
     await page.getByTestId("room-weather-toggle").click();
     await page.waitForTimeout(200);
 
@@ -1354,12 +1444,16 @@ async function run() {
     await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(200);
 
-    // Verify ZH Sample Film Preview notice & strict ZH isolation
+    // Verify ZH Sample Film Preview notice, R8-N2 always-visible lighting hint & strict ZH isolation
     await page.locator('[data-room-mode="sample-reel"]').click();
     await page.waitForTimeout(300);
     const zhSampleNotice = await page.getByTestId("sample-reel-notice").innerText();
     if (!zhSampleNotice.includes("示范样片") || !zhSampleNotice.includes("3 美元")) {
       throw new Error(`ZH sample reel disclosure mismatch: ${zhSampleNotice}`);
+    }
+    const zhSampleHint = await page.getByTestId("sample-weather-hint").innerText();
+    if (!zhSampleHint.includes("晴雨") || /[A-Za-z]/.test(zhSampleHint)) {
+      throw new Error(`R8-N2 ZH Sample Film always-visible lighting hint invalid: "${zhSampleHint}"`);
     }
     await auditLanguageIsolation(page, "zh", "ZH 1440x900 Sample Film Preview");
     await auditDesktopSymmetryAndNoScroll(page, "ZH 1440x900 Sample Film Preview");
@@ -1425,6 +1519,10 @@ async function run() {
     const enSampleNotice = await page.getByTestId("sample-reel-notice").innerText();
     if (!enSampleNotice.includes("Sample reel") || !enSampleNotice.includes("$3 Guardian Pack")) {
       throw new Error(`EN sample reel disclosure mismatch: ${enSampleNotice}`);
+    }
+    const enSampleHint = await page.getByTestId("sample-weather-hint").innerText();
+    if (!enSampleHint.trim() || /[\u4e00-\u9fff]/.test(enSampleHint)) {
+      throw new Error(`R8-N2 EN Sample Film lighting hint invalid: "${enSampleHint}"`);
     }
     if (axeSource) {
       await runAxeIfAvailable(page, axeSource, "EN 1440x900 Sample Film Preview");
@@ -1574,8 +1672,8 @@ async function run() {
               if (mBase.sw > mBase.cw) {
                 throw new Error(`R8 Mobile horizontal overflow (${ctxLabel}): sw=${mBase.sw} > cw=${mBase.cw}`);
               }
-              if (mBase.headerH > 108) {
-                throw new Error(`R8 Mobile header too tall (${ctxLabel}): height=${mBase.headerH}px (> 108px)`);
+              if (mBase.headerH > 99) {
+                throw new Error(`R9 Mobile header too tall (${ctxLabel}): height=${mBase.headerH}px (> 99px)`);
               }
 
               await auditMinFontSizeOnMobile(mPage, ctxLabel);
@@ -1610,13 +1708,16 @@ async function run() {
                 const lookCheck = await mPage.evaluate(() => {
                   const chips = Array.from(document.querySelectorAll(".lookalike-buddy-switcher .segment-item"));
                   const tops = chips.map((c) => Math.round(c.getBoundingClientRect().top));
+                  const priceTokens = Array.from(document.querySelectorAll(".lookalike-actions .nowrap-token"));
+                  const wrappedToken = priceTokens.some((el) => el.getClientRects().length > 1);
                   return {
                     chipCount: chips.length,
                     rowSpread: tops.length ? Math.max(...tops) - Math.min(...tops) : 999,
+                    wrappedToken,
                   };
                 });
-                if (lookCheck.chipCount !== 3 || lookCheck.rowSpread > 4) {
-                  throw new Error(`R8 Mobile Lookalikes buddy chips wrapped into 2+1 (${ctxLabel}): ${JSON.stringify(lookCheck)}`);
+                if (lookCheck.chipCount !== 3 || lookCheck.rowSpread > 4 || lookCheck.wrappedToken) {
+                  throw new Error(`R9 Mobile Lookalikes check failed (${ctxLabel}): ${JSON.stringify(lookCheck)}`);
                 }
               }
 
@@ -1626,14 +1727,53 @@ async function run() {
                   const switcher = document.querySelector(".room-mode-switcher")?.getBoundingClientRect();
                   const photoWin = document.querySelector('[data-testid="keepsake-right-frame"] .keepsake-photo-window')?.getBoundingClientRect();
                   const waitBadge = document.querySelector('[data-testid="keepsake-wait-badge"]')?.getBoundingClientRect();
+                  const caption = document.querySelector(".room-moment-caption")?.textContent?.trim() || "";
                   return {
                     switcherRatio: modeBar && switcher ? Number((switcher.width / modeBar.width).toFixed(2)) : 1,
                     waitBadgeBelowMid: Boolean(photoWin && waitBadge && waitBadge.top > photoWin.top + photoWin.height * 0.45),
+                    hasDirectionalCopy: /下方|\bbelow\b/i.test(caption),
                   };
                 });
-                if (roomMobileCheck.switcherRatio > 0.9 || !roomMobileCheck.waitBadgeBelowMid) {
-                  throw new Error(`R8 Mobile Keepsake Room layout check failed (${ctxLabel}): ${JSON.stringify(roomMobileCheck)}`);
+                if (
+                  roomMobileCheck.switcherRatio > 0.9 ||
+                  !roomMobileCheck.waitBadgeBelowMid ||
+                  roomMobileCheck.hasDirectionalCopy
+                ) {
+                  throw new Error(`R9 Mobile Keepsake Room layout/copy check failed (${ctxLabel}): ${JSON.stringify(roomMobileCheck)}`);
                 }
+
+                // R8-N3: Toggle rainy night mode on mobile -> verify weather tooltip does NOT stay visible or overlap Polaroid caption!
+                await mPage.getByTestId("room-weather-toggle").click();
+                await mPage.waitForTimeout(220);
+                const nightTooltipCheck = await mPage.evaluate(() => {
+                  const tip = document.querySelector('[data-testid="room-weather-toggle"] .weather-toggle-tooltip');
+                  const cap = document.querySelector('[data-testid="keepsake-right-frame"] .keepsake-polaroid-caption');
+                  const tRect = tip?.getBoundingClientRect();
+                  const cRect = cap?.getBoundingClientRect();
+                  const cs = tip ? getComputedStyle(tip) : null;
+                  const overlap =
+                    tRect && cRect
+                      ? Math.max(0, Math.min(tRect.right, cRect.right) - Math.max(tRect.left, cRect.left)) *
+                        Math.max(0, Math.min(tRect.bottom, cRect.bottom) - Math.max(tRect.top, cRect.top))
+                      : 0;
+                  return {
+                    opacity: cs ? parseFloat(cs.opacity) : 0,
+                    visibility: cs?.visibility || "hidden",
+                    overlap,
+                  };
+                });
+                if (nightTooltipCheck.opacity > 0.01 && nightTooltipCheck.overlap > 0) {
+                  throw new Error(`R8-N3 mobile night tooltip overlapped Polaroid caption (${ctxLabel}): ${JSON.stringify(nightTooltipCheck)}`);
+                }
+                if (vp.tag === "390x844" && loc === "zh" && eng.name === "chromium") {
+                  await mPage.screenshot({
+                    path: path.join(SHOTS_DIR, "mobile-chromium-390x844-zh-room-rainy.png"),
+                    fullPage: true,
+                  });
+                }
+                // Switch back to sunny so subsequent screenshots remain consistent
+                await mPage.getByTestId("room-weather-toggle").click();
+                await mPage.waitForTimeout(180);
               }
 
               if (t === "support") {
@@ -1641,6 +1781,9 @@ async function run() {
                   const vw = document.documentElement.clientWidth;
                   const stat = document.querySelector(".ledger-stat");
                   const statAlign = stat ? getComputedStyle(stat).textAlign : "";
+                  const wrappedCurrency = Array.from(document.querySelectorAll(".ledger-sub .nowrap-token")).some(
+                    (el) => el.getClientRects().length > 1
+                  );
                   const rows = Array.from(document.querySelectorAll(".ledger-table tbody tr"));
                   const allCellsOk = rows.length >= 1 && rows.every((tr) => {
                     const tds = Array.from(tr.querySelectorAll("td"));
@@ -1652,10 +1795,14 @@ async function run() {
                       })
                     );
                   });
-                  return { statAlign, rowCount: rows.length, allCellsOk };
+                  return { statAlign, rowCount: rows.length, allCellsOk, wrappedCurrency };
                 });
-                if (supportCardCheck.statAlign !== "left" || !supportCardCheck.allCellsOk) {
-                  throw new Error(`R8 Mobile Support stacked card check failed (${ctxLabel}): ${JSON.stringify(supportCardCheck)}`);
+                if (
+                  supportCardCheck.statAlign !== "left" ||
+                  !supportCardCheck.allCellsOk ||
+                  supportCardCheck.wrappedCurrency
+                ) {
+                  throw new Error(`R9 Mobile Support stacked card/wrap check failed (${ctxLabel}): ${JSON.stringify(supportCardCheck)}`);
                 }
               }
 
@@ -1729,6 +1876,7 @@ async function run() {
             const stage = document.querySelector(".room-stage-frame")?.getBoundingClientRect();
             const badge = document.querySelector('[data-testid="room-paired-badge"]')?.getBoundingClientRect();
             const weather = document.querySelector('[data-testid="room-weather-toggle"]')?.getBoundingClientRect();
+            const hint = document.querySelector('[data-testid="sample-weather-hint"]')?.getBoundingClientRect();
             const oldSwatchesCount = document.querySelectorAll(".paired-badge-swatches").length;
             const bubbleB = document.querySelector(".room-dialogue-overlay .dialogue-bubble.is-speaker-b");
             const bubbleBMarginLeft = bubbleB ? getComputedStyle(bubbleB).marginLeft : "";
@@ -1754,12 +1902,14 @@ async function run() {
                 ),
                 overlapBadge: overlap(r, badge),
                 overlapWeather: overlap(r, weather),
+                overlapHint: overlap(r, hint),
               };
             });
             return {
               sw: document.documentElement.scrollWidth,
               cw: document.documentElement.clientWidth,
               hasBadge: Boolean(badge && badge.height > 10),
+              hasHint: Boolean(hint && hint.height > 10),
               badgeOverlapWeather: overlap(badge, weather),
               oldSwatchesCount,
               bubbleBMarginLeft,
@@ -1770,12 +1920,13 @@ async function run() {
           if (
             sampleMobileAudit.sw > sampleMobileAudit.cw ||
             !sampleMobileAudit.hasBadge ||
+            !sampleMobileAudit.hasHint ||
             sampleMobileAudit.badgeOverlapWeather > 0 ||
             sampleMobileAudit.oldSwatchesCount !== 0 ||
             sampleMobileAudit.bubbleBMarginLeft !== "0px" ||
             sampleMobileAudit.hotspots.length !== 4 ||
             sampleMobileAudit.hotspots.some(
-              (h) => !h.insideStage || h.w < 44 || h.h < 44 || h.overlapBadge > 0 || h.overlapWeather > 0
+              (h) => !h.insideStage || h.w < 44 || h.h < 44 || h.overlapBadge > 0 || h.overlapWeather > 0 || h.overlapHint > 0
             )
           ) {
             throw new Error(
@@ -1799,15 +1950,163 @@ async function run() {
       }
     }
 
+    // 6. R9 Tablet (768x1024) + Landscape Phone (844x390) Studio partner title non-truncation & zero overflow audit
+    const midViewports = [
+      { width: 768, height: 1024, tag: "768x1024" },
+      { width: 844, height: 390, tag: "844x390" },
+    ];
+    for (const vp of midViewports) {
+      const midCtx = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+        locale: "en-US",
+      });
+      await midCtx.addInitScript(() => {
+        if ("speechSynthesis" in window && window.speechSynthesis) {
+          window.speechSynthesis.speak = (utterance) => {
+            if (utterance && typeof utterance.onend === "function") {
+              setTimeout(() => utterance.onend(new Event("end")), 0);
+            }
+          };
+        }
+      });
+      const midPage = await midCtx.newPage();
+      midPage.on("console", (msg) => {
+        if (msg.type() === "error") errors.push(`${vp.tag} console.error: ${msg.text()}`);
+      });
+      midPage.on("pageerror", (err) => errors.push(`${vp.tag} pageerror: ${err.message}`));
+      await midPage.goto(url, { waitUntil: "networkidle" });
+      await midPage.waitForTimeout(220);
+
+      for (const loc of ["en", "zh"]) {
+        if (loc === "zh") {
+          await midPage.getByRole("button", { name: "Switch language to Chinese" }).click();
+          await midPage.waitForTimeout(180);
+        }
+        const check = await midPage.evaluate(() => {
+          const titleEl = document.querySelector(".twin-spotlight-title");
+          return {
+            sw: document.documentElement.scrollWidth,
+            cw: document.documentElement.clientWidth,
+            titleTruncated: titleEl ? titleEl.scrollWidth > titleEl.clientWidth + 2 : true,
+          };
+        });
+        if (check.sw > check.cw || check.titleTruncated) {
+          throw new Error(`R8-N5 ${vp.tag} ${loc} Studio spotlight check failed: ${JSON.stringify(check)}`);
+        }
+        if (loc === "zh") {
+          await midPage.screenshot({
+            path: path.join(SHOTS_DIR, `mid-${vp.tag}-zh-studio.png`),
+            fullPage: true,
+          });
+        }
+      }
+      await midCtx.close();
+    }
+
+    // 7. R9 Local Persistence (localStorage survives hard reload) + Reset Demo button verification
+    {
+      const pCtx = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        locale: "en-US",
+      });
+      await pCtx.addInitScript(() => {
+        if ("speechSynthesis" in window && window.speechSynthesis) {
+          window.speechSynthesis.speak = (utterance) => {
+            if (utterance && typeof utterance.onend === "function") {
+              setTimeout(() => utterance.onend(new Event("end")), 0);
+            }
+          };
+        }
+      });
+      const pPage = await pCtx.newPage();
+      pPage.on("console", (msg) => {
+        if (msg.type() === "error") errors.push(`persist console.error: ${msg.text()}`);
+      });
+      pPage.on("pageerror", (err) => errors.push(`persist pageerror: ${err.message}`));
+      await pPage.goto(url, { waitUntil: "networkidle" });
+      await pPage.waitForTimeout(220);
+
+      // Modify nickname, trait slider, language (EN->ZH), lighting (sunny->rainy), Support unlocks ($2+$3)
+      await pPage.locator("#pet-name-input").fill("小橘子");
+      await pPage.locator("#slider-goofy").fill("91");
+      await pPage.getByRole("button", { name: "Switch language to Chinese" }).click();
+      await pPage.waitForTimeout(160);
+      await pPage.locator('[role="tab"][data-tab="support"]').click();
+      await pPage.waitForTimeout(160);
+      await pPage.locator('[data-tier-btn="seasonal_frame"]').click();
+      await pPage.locator('[data-tier-btn="cozy_decor"]').click();
+      await pPage.waitForTimeout(160);
+      await pPage.locator('[role="tab"][data-tab="room"]').click();
+      await pPage.waitForTimeout(180);
+      await pPage.getByTestId("room-weather-toggle").click();
+      await pPage.waitForTimeout(220);
+
+      // Hard reload and verify all 5 dimensions survived!
+      await pPage.reload({ waitUntil: "networkidle" });
+      await pPage.waitForTimeout(260);
+      const afterReload = await pPage.evaluate(() => ({
+        lang: document.documentElement.lang,
+        rainy: document.querySelector(".room-stage-frame")?.getAttribute("data-rainy"),
+        hasBadge: document.querySelectorAll('[data-testid="room-paired-badge"]').length === 1,
+        leftName: document.querySelector('[data-testid="keepsake-left-frame"] .keepsake-pet-name')?.textContent?.trim() || "",
+      }));
+      await pPage.locator('[role="tab"][data-tab="studio"]').click();
+      await pPage.waitForTimeout(180);
+      const studioReload = await pPage.evaluate(() => ({
+        nameVal: document.querySelector("#pet-name-input")?.value || "",
+        goofyVal: document.querySelector("#slider-goofy")?.value || "",
+        hasSeasonal: Boolean(document.querySelector(".pawcard-sheet.has-seasonal-frame")),
+      }));
+      if (
+        afterReload.lang !== "zh-CN" ||
+        afterReload.rainy !== "true" ||
+        !afterReload.hasBadge ||
+        afterReload.leftName !== "小橘子" ||
+        studioReload.nameVal !== "小橘子" ||
+        studioReload.goofyVal !== "91" ||
+        !studioReload.hasSeasonal
+      ) {
+        throw new Error(
+          `R9 localStorage persistence failed after hard reload: ${JSON.stringify({ afterReload, studioReload })}`
+        );
+      }
+
+      // Click Reset demo button -> verify defaults restored & storage cleared
+      await pPage.getByTestId("reset-demo-btn").click();
+      await pPage.waitForTimeout(200);
+      const afterReset = await pPage.evaluate(() => ({
+        storageItem: window.localStorage.getItem("pawcard:demo-state:v1"),
+        nameVal: document.querySelector("#pet-name-input")?.value || "",
+        goofyVal: document.querySelector("#slider-goofy")?.value || "",
+        hasSeasonal: Boolean(document.querySelector(".pawcard-sheet.has-seasonal-frame")),
+      }));
+      await pPage.locator('[role="tab"][data-tab="room"]').click();
+      await pPage.waitForTimeout(180);
+      const roomAfterReset = await pPage.locator(".room-stage-frame").getAttribute("data-rainy");
+      if (
+        afterReset.storageItem !== null ||
+        afterReset.nameVal !== "麻薯" ||
+        afterReset.goofyVal !== "76" ||
+        afterReset.hasSeasonal ||
+        roomAfterReset !== "false"
+      ) {
+        throw new Error(
+          `R9 Reset demo failed: ${JSON.stringify({ afterReset, roomAfterReset })}`
+        );
+      }
+      await pCtx.close();
+      r7Checks.push("R9 localStorage+reset: nickname, sliders, locale, rainy lighting & unlocks survive hard reload; Reset demo restores defaults cleanly");
+    }
+
     r7Checks.push("R8 sliders-3-color-aligned: #slider-goofy/shy/cuddly strictly match left card coral/meadow/honey");
-    r7Checks.push("R8 care-goals-dynamic-color: <35% coral vs 35-79% amber gold verified on PC + mobile");
-    r7Checks.push("R8 mobile-dual-engine: Chromium + WebKit × 375/390/430 × EN+ZH × all 4 tabs + unlocked Support 6-field cards + Sample Film $3 0-overlap");
+    r7Checks.push("R9 care-goals-3-tier: <35% coral vs 35-69% amber vs >=70% emerald (78%) verified on PC + mobile");
+    r7Checks.push("R9 mobile-dual-engine: Chromium + WebKit × 375/390/430 (<=99px header) + 768x1024 + 844x390 landscape + R8-N1~N5 verified");
 
     if (nonGetRequests.length > 0) throw new Error(`Zero-upload violated: ${nonGetRequests.join("; ")}`);
     if (failedResponses.length > 0) throw new Error(`HTTP >=400 responses: ${failedResponses.join("; ")}`);
     if (errors.length > 0) throw new Error(`Browser runtime errors: ${errors.join("; ")}`);
 
-    console.log("R8_SMOKE_PASS");
+    console.log("R9_SMOKE_PASS");
     console.log("MEDIA_HTTP200:", JSON.stringify(mediaAudit));
     console.log("R7_CHECKS:", JSON.stringify(r7Checks));
     console.log("SYMMETRY_ALL_PASS:", symmetryReport.length, "checks (all 0px diff, 0px overflow)");

@@ -25,7 +25,7 @@ interface SupportSandboxProps {
 
 function formatAmount(amount: number, locale: Locale, decimals = 2): string {
   const fixed = amount.toFixed(decimals);
-  return locale === "zh" ? `${fixed} 美元` : `$${fixed}`;
+  return locale === "zh" ? `${fixed}\u00A0美元` : `$${fixed}`;
 }
 
 export function computeTierFeeSplit(grossUsd: number, craftCostUsd = 0) {
@@ -350,9 +350,25 @@ export function SupportSandbox({
                   : "Transparent shelter payout & sustainable economics"}
               </h2>
               <p className="ledger-sub">
-                {locale === "zh"
-                  ? `免费同框纪念室、寻亲明信片与 3–5 秒本地短片均零服务器开销；3 美元守护包按需定制 4 秒合拍短片（单次制作约 0.15–0.35 美元，按均值 0.25 美元计）+ 支付通道费（2.4% + 0.18 美元），其余全部支持 ${displayBuddyName}。`
-                  : `Free local tier ($0 compute): Keepsake Room, postcard & 3–5s local clips. The $3 Guardian Pack triggers custom 4s film craft only after unlock ($0.15–$0.35 est., shown at $0.25 avg) + payment fees (2.4% + $0.18), routing the rest to ${displayBuddyName}.`}
+                {locale === "zh" ? (
+                  <>
+                    免费同框纪念室、寻亲明信片与 3–5 秒本地短片均零服务器开销；
+                    <span className="nowrap-token">3 美元</span>守护包按需定制 4 秒合拍短片（单次制作约{" "}
+                    <span className="nowrap-token">0.15–0.35 美元</span>，按均值{" "}
+                    <span className="nowrap-token">0.25 美元</span>计）+ 支付通道费（2.4% +{" "}
+                    <span className="nowrap-token">0.18 美元）</span>，其余全部支持{" "}
+                    <span className="nowrap-token">{displayBuddyName}</span>。
+                  </>
+                ) : (
+                  <>
+                    Free local tier ($0 compute): Keepsake Room, postcard &amp; 3–5s local clips. The{" "}
+                    <span className="nowrap-token">$3 Guardian Pack</span> triggers custom 4s film craft only after unlock (
+                    <span className="nowrap-token">$0.15–$0.35</span> est., shown at{" "}
+                    <span className="nowrap-token">$0.25</span> avg) + payment fees (2.4% +{" "}
+                    <span className="nowrap-token">$0.18</span>), routing the rest to{" "}
+                    <span className="nowrap-token">{displayBuddyName}</span>.
+                  </>
+                )}
               </p>
             </div>
             <div className="ledger-summary-pills">

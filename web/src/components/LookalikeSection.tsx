@@ -15,7 +15,7 @@ interface LookalikeSectionProps {
 
 function getCareProgressTier(pct: number): "low" | "mid" | "high" {
   if (pct < 35) return "low";
-  if (pct < 80) return "mid";
+  if (pct < 70) return "mid";
   return "high";
 }
 
@@ -270,11 +270,13 @@ export function LookalikeSection({
             <button type="button" className="btn-primary" onClick={onJumpToSupport}>
               {locale === "zh" ? (
                 <>
-                  用 2–5 美元数字藏品定向守护 <span className="nowrap-token">{buddy.nameZh}</span>
+                  用 <span className="nowrap-token">2–5 美元</span>数字藏品定向守护{" "}
+                  <span className="nowrap-token">{buddy.nameZh}</span>
                 </>
               ) : (
                 <>
-                  Support <span className="nowrap-token">{buddy.name}</span> with a $2–$5 keepsake
+                  Support <span className="nowrap-token">{buddy.name}</span> with a{" "}
+                  <span className="nowrap-token">$2–$5</span> keepsake
                 </>
               )}
             </button>
