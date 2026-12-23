@@ -72,6 +72,69 @@ export function getGuardianVow(locale: Locale): { line1: string; line2: string }
   };
 }
 
+export interface GuardianCertificateCopy {
+  archiveKicker: string;
+  mainTitle: string;
+  userRoleCaption: string;
+  buddyRoleCaption: string;
+  nameplateKicker: string;
+  nameplateSub: string;
+  qrCaption: string;
+  honestyFooter: string;
+}
+
+/**
+ * Single source of truth shared 1:1 by both `GuardianCertificateModal.tsx` (HTML preview)
+ * and `renderGuardianCertificateCanvas` (1200x1500 exported PNG) so copy can never drift.
+ */
+export function getGuardianCertificateCopy(locale: Locale): GuardianCertificateCopy {
+  if (locale === "zh") {
+    return {
+      archiveKicker: "爪迹藏卡 · 鎏金守护珍藏档案",
+      mainTitle: "鎏金守护证书",
+      userRoleCaption: "点亮守护的家人毛孩",
+      buddyRoleCaption: "定向守望的待领养伙伴",
+      nameplateKicker: "鎏金双宠守护铭牌",
+      nameplateSub: "本地珍藏 · 传递微光给等待更久的毛孩",
+      qrCaption: "扫码查看示例救助卡",
+      honestyFooter:
+        "原创公益沙盒预览 · 无真实扣费 · 真实救助站档案将于机构书面授权后正式上线",
+    };
+  }
+  return {
+    archiveKicker: "PAWCARD · GILDED GUARDIAN ARCHIVE",
+    mainTitle: "Guardian Certificate",
+    userRoleCaption: "Guardian Family Companion",
+    buddyRoleCaption: "Matched Shelter Companion",
+    nameplateKicker: "GILDED GUARDIAN NAMEPLATE",
+    nameplateSub: "Crafted locally · Shining light on long-stay pets",
+    qrCaption: "Scan · Demo Shelter Card",
+    honestyFooter:
+      "Illustrative sandbox preview · No real charge · Verified shelter profiles launch upon written consent",
+  };
+}
+
+export function formatGuardianCertPlaque(certNo: string, locale: Locale): string {
+  return locale === "zh"
+    ? `公益沙盒预览 · 守护编号 ${certNo}`
+    : `Illustrative Preview · No. ${certNo}`;
+}
+
+export function formatGuardianWaitBadge(waitDays: number, locale: Locale): string {
+  return locale === "zh" ? `已等待 ${waitDays} 天` : `Waiting ${waitDays} days`;
+}
+
+export function formatGuardianDedication(
+  userName: string,
+  buddyName: string,
+  shelterRegion: string,
+  locale: Locale
+): string {
+  return locale === "zh"
+    ? `由 ${userName} 的家温柔点亮 · 守望 ${buddyName} · ${shelterRegion}`
+    : `Dedicated in warmth by ${userName}'s family for ${buddyName} · ${shelterRegion}`;
+}
+
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -398,6 +461,7 @@ export async function renderGuardianCertificateCanvas(
   const { userName, buddyName } = resolveDisplayPetNames(userPet, buddy, locale);
   const certNo = computeGuardianCertNumber(userPet, buddy);
   const vow = getGuardianVow(locale);
+  const copy = getGuardianCertificateCopy(locale);
   const shelterRegion = locale === "zh" ? buddy.shelterRegionZh : buddy.shelterRegion;
 
   const userPhotoUrl =
@@ -491,26 +555,14 @@ export async function renderGuardianCertificateCanvas(
   ctx.textAlign = "center";
   ctx.fillStyle = "#6F5422";
   ctx.font = "700 21px 'Plus Jakarta Sans', sans-serif";
-  ctx.fillText(
-    locale === "zh" ? "爪迹藏卡 · 鎏金守护珍藏档案" : "PAWCARD · GILDED GUARDIAN ARCHIVE",
-    W / 2,
-    186
-  );
+  ctx.fillText(copy.archiveKicker, W / 2, 186);
 
   ctx.fillStyle = "#182A22";
   ctx.font = "700 66px 'Fraunces', Georgia, serif";
-  ctx.fillText(
-    locale === "zh" ? "鎏金守护证书" : "Guardian Certificate",
-    W / 2,
-    264,
-    W - 220
-  );
+  ctx.fillText(copy.mainTitle, W / 2, 264, W - 220);
 
   // Deterministic preview certificate plaque (honest preview disclosure)
-  const plaqueText =
-    locale === "zh"
-      ? `公益沙盒预览 · 守护编号 ${certNo}`
-      : `ILLUSTRATIVE PREVIEW · NO. ${certNo}`;
+  const plaqueText = formatGuardianCertPlaque(certNo, locale);
   ctx.font = "700 20px 'Plus Jakarta Sans', sans-serif";
   const plaqueW = Math.min(540, ctx.measureText(plaqueText).width + 54);
   const plaqueH = 42;
@@ -637,7 +689,7 @@ export async function renderGuardianCertificateCanvas(
     img: userImg,
     fallbackColor: userPet.palette.secondary,
     name: userName,
-    caption: locale === "zh" ? "点亮守护的家人毛孩" : "Guardian Family Companion",
+    caption: copy.userRoleCaption,
     swatches: [userPet.palette.primary, userPet.palette.secondary, userPet.palette.accent],
   });
 
@@ -646,9 +698,9 @@ export async function renderGuardianCertificateCanvas(
     img: buddyImg,
     fallbackColor: buddy.palette.secondary,
     name: buddyName,
-    caption: locale === "zh" ? "定向守望的待领养伙伴" : "Matched Shelter Companion",
+    caption: copy.buddyRoleCaption,
     swatches: [buddy.palette.primary, buddy.palette.secondary, buddy.palette.accent],
-    pill: locale === "zh" ? `已等待 ${buddy.waitDays} 天` : `Waiting ${buddy.waitDays} days`,
+    pill: formatGuardianWaitBadge(buddy.waitDays, locale),
   });
 
   // Center Crimson Heart (#D11A3B) Connector Ring
@@ -701,10 +753,7 @@ export async function renderGuardianCertificateCanvas(
 
   ctx.fillStyle = "#5B6A61";
   ctx.font = "600 21px 'Plus Jakarta Sans', sans-serif";
-  const dedicationLine =
-    locale === "zh"
-      ? `由 ${userName} 的家温柔点亮 · 守望 ${buddyName} · ${shelterRegion}`
-      : `Dedicated in warmth by ${userName}'s family for ${buddyName} · ${shelterRegion}`;
+  const dedicationLine = formatGuardianDedication(userName, buddyName, shelterRegion, locale);
   ctx.fillText(dedicationLine, W / 2, 1052, W - 180);
   ctx.restore();
 
@@ -763,22 +812,28 @@ export async function renderGuardianCertificateCanvas(
   ctx.textAlign = "center";
   ctx.fillStyle = "#5F3E0A";
   ctx.font = "700 17px 'Plus Jakarta Sans', sans-serif";
-  ctx.fillText(
-    locale === "zh" ? "鎏金双宠守护铭牌" : "GILDED GUARDIAN NAMEPLATE",
-    plateX + plateW / 2 + 16,
-    plateY + 42
-  );
+  ctx.fillText(copy.nameplateKicker, plateX + plateW / 2 + 16, plateY + 42);
 
-  // Measure and draw left + red heart + right centered
-  ctx.font = "700 34px 'Fraunces', Georgia, serif";
-  const leftStr = `${userName} `;
+  // UX-R11-04: Proportional font sizing + dedicated horizontal breathing room around the crimson heart
+  const maxNameW = plateW - 88;
   const heartStr = "♥";
-  const rightStr = ` ${buddyName}`;
-  const wl = ctx.measureText(leftStr).width;
-  const wh = ctx.measureText(heartStr).width;
-  const wr = ctx.measureText(rightStr).width;
-  const totalNameW = wl + wh + wr;
-  const maxNameW = plateW - 96;
+  let fontSize = 34;
+  let heartGap = 14;
+  let wl = 0;
+  let wh = 0;
+  let wr = 0;
+  let totalNameW = 0;
+
+  while (fontSize >= 22) {
+    ctx.font = `700 ${fontSize}px 'Fraunces', Georgia, serif`;
+    heartGap = Math.max(10, Math.round(fontSize * 0.42));
+    wl = ctx.measureText(userName).width;
+    wh = ctx.measureText(heartStr).width;
+    wr = ctx.measureText(buddyName).width;
+    totalNameW = wl + heartGap + wh + heartGap + wr;
+    if (totalNameW <= maxNameW) break;
+    fontSize -= 2;
+  }
   const nameScale = totalNameW > maxNameW ? maxNameW / totalNameW : 1;
 
   ctx.save();
@@ -787,22 +842,17 @@ export async function renderGuardianCertificateCanvas(
   ctx.textAlign = "left";
   const startX = -totalNameW / 2;
   ctx.fillStyle = "#182A22";
-  ctx.fillText(leftStr, startX, 0);
+  ctx.fillText(userName, startX, 0);
   ctx.fillStyle = "#D11A3B";
-  ctx.fillText(heartStr, startX + wl, 0);
+  ctx.fillText(heartStr, startX + wl + heartGap, 0);
   ctx.fillStyle = "#182A22";
-  ctx.fillText(rightStr, startX + wl + wh, 0);
+  ctx.fillText(buddyName, startX + wl + heartGap + wh + heartGap, 0);
   ctx.restore();
 
   ctx.textAlign = "center";
   ctx.fillStyle = "#5A3D0E";
   ctx.font = "600 17px 'Plus Jakarta Sans', sans-serif";
-  ctx.fillText(
-    locale === "zh" ? "本地珍藏 · 传递微光给等待更久的毛孩" : "Crafted locally · Shining light on long-stay pets",
-    plateX + plateW / 2 + 16,
-    plateY + 124,
-    plateW - 84
-  );
+  ctx.fillText(copy.nameplateSub, plateX + plateW / 2 + 16, plateY + 124, plateW - 84);
   ctx.restore();
 
   // 6b. 3D Embossed Wax Seal overlapping left edge of metallic nameplate (museum document aesthetic)
@@ -841,12 +891,7 @@ export async function renderGuardianCertificateCanvas(
   ctx.fillStyle = "#182A22";
   ctx.font = "700 18px 'Plus Jakarta Sans', sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(
-    locale === "zh" ? "扫码查看示例救助卡" : "Scan · Demo Shelter Card",
-    qrCardX + qrCardW / 2,
-    qrCardY + qrCardH - 16,
-    qrCardW - 20
-  );
+  ctx.fillText(copy.qrCaption, qrCardX + qrCardW / 2, qrCardY + qrCardH - 16, qrCardW - 20);
   ctx.restore();
 
   // 7. Bottom Honesty & Verification Footer
@@ -854,14 +899,7 @@ export async function renderGuardianCertificateCanvas(
   ctx.textAlign = "center";
   ctx.fillStyle = "#5A6B62";
   ctx.font = "600 17px 'Plus Jakarta Sans', sans-serif";
-  ctx.fillText(
-    locale === "zh"
-      ? "原创公益沙盒预览 · 无真实扣费 · 真实救助站档案将于机构书面授权后正式上线"
-      : "Illustrative sandbox preview · No real charge · Verified shelter profiles go live upon written consent",
-    W / 2,
-    H - 82,
-    W - 180
-  );
+  ctx.fillText(copy.honestyFooter, W / 2, H - 82, W - 180);
   ctx.restore();
 
   return canvas;

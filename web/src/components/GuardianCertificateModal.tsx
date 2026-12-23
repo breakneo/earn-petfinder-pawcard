@@ -4,6 +4,10 @@ import {
   GUARDIAN_QR_URL,
   computeGuardianCertNumber,
   exportGuardianCertificatePng,
+  formatGuardianCertPlaque,
+  formatGuardianDedication,
+  formatGuardianWaitBadge,
+  getGuardianCertificateCopy,
   getGuardianVow,
   resolveDisplayPetNames,
 } from "../lib/guardianCertificate";
@@ -107,7 +111,15 @@ export function GuardianCertificateModal({
   const { userName, buddyName } = resolveDisplayPetNames(userPet, matchedBuddy, locale);
   const certNo = computeGuardianCertNumber(userPet, matchedBuddy);
   const vow = getGuardianVow(locale);
+  const copy = getGuardianCertificateCopy(locale);
   const shelterRegion = locale === "zh" ? matchedBuddy.shelterRegionZh : matchedBuddy.shelterRegion;
+  const userSwatches = [userPet.palette.primary, userPet.palette.secondary, userPet.palette.accent];
+  const buddySwatches = [
+    matchedBuddy.palette.primary,
+    matchedBuddy.palette.secondary,
+    matchedBuddy.palette.accent,
+  ];
+  const isLongNamePair = userName.length + buddyName.length > 20;
 
   const userThumb =
     userPet.photoDataUrl ?? (MEDIA_ASSETS_ENABLED ? PET_MEDIA_SLOTS[userPet.id]?.portraitUrl : null) ?? null;
@@ -193,16 +205,12 @@ export function GuardianCertificateModal({
                 </svg>
                 <span className="cert-rule-line" />
               </div>
-              <p className="cert-archive-kicker">
-                {locale === "zh" ? "爪迹藏卡 · 鎏金守护纪念档案" : "PawCard · Gilded Guardian Archive"}
-              </p>
+              <p className="cert-archive-kicker">{copy.archiveKicker}</p>
               <h1 id={titleId} className="cert-main-title">
-                {locale === "zh" ? "鎏金守护证书" : "Guardian Certificate"}
+                {copy.mainTitle}
               </h1>
               <p className="cert-number-plaque" data-testid="guardian-cert-number">
-                {locale === "zh"
-                  ? `公益沙盒预览 · 守护编号 ${certNo}`
-                  : `Illustrative Preview · No. ${certNo}`}
+                {formatGuardianCertPlaque(certNo, locale)}
               </p>
             </header>
 
@@ -225,7 +233,16 @@ export function GuardianCertificateModal({
                 </div>
                 <figcaption className="cert-medallion-caption">
                   <strong>{userName}</strong>
-                  <span>{locale === "zh" ? "点亮守护的家人毛孩" : "Guardian Companion"}</span>
+                  <span className="cert-coat-dots" aria-hidden="true" data-testid="guardian-cert-user-swatches">
+                    {userSwatches.map((hex, idx) => (
+                      <span
+                        key={idx}
+                        className="cert-coat-dot"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </span>
+                  <span>{copy.userRoleCaption}</span>
                 </figcaption>
               </figure>
 
@@ -248,29 +265,39 @@ export function GuardianCertificateModal({
                     />
                   )}
                   <span className="cert-wait-tag">
-                    {locale === "zh"
-                      ? `已等待 ${matchedBuddy.waitDays} 天`
-                      : `Waiting ${matchedBuddy.waitDays}d`}
+                    {formatGuardianWaitBadge(matchedBuddy.waitDays, locale)}
                   </span>
                 </div>
                 <figcaption className="cert-medallion-caption">
                   <strong>{buddyName}</strong>
-                  <span>{locale === "zh" ? "定向守望的待领养伙伴" : "Shelter Companion"}</span>
+                  <span className="cert-coat-dots" aria-hidden="true" data-testid="guardian-cert-buddy-swatches">
+                    {buddySwatches.map((hex, idx) => (
+                      <span
+                        key={idx}
+                        className="cert-coat-dot"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </span>
+                  <span>{copy.buddyRoleCaption}</span>
                 </figcaption>
               </figure>
             </div>
 
-            {/* Warm Vow & Pairing Dedication */}
-            <div className="cert-vow-block">
+            {/* Warm Vow & Pairing Dedication (embossed directly on cotton paper, matching 1200x1500 PNG 1:1) */}
+            <div className="cert-vow-block" data-testid="guardian-cert-vow-block">
+              <div className="cert-vow-divider" aria-hidden="true">
+                <span className="cert-vow-rule" />
+                <span className="cert-vow-diamond" />
+                <span className="cert-vow-rule" />
+              </div>
               <p className="cert-vow-quote">
                 {vow.line1}
                 <br />
                 {vow.line2}
               </p>
               <p className="cert-dedication-line">
-                {locale === "zh"
-                  ? `由 ${userName} 的家温柔点亮 · 守望 ${buddyName} · ${shelterRegion}`
-                  : `Dedicated by ${userName}'s family for ${buddyName} · ${shelterRegion}`}
+                {formatGuardianDedication(userName, buddyName, shelterRegion, locale)}
               </p>
             </div>
 
@@ -281,37 +308,25 @@ export function GuardianCertificateModal({
                   <WaxSealEmblem locale={locale} size={86} withRibbons />
                 </div>
                 <div className="cert-metallic-nameplate" data-testid="guardian-cert-nameplate">
-                  <span className="cert-plate-kicker">
-                    {locale === "zh" ? "鎏金双宠守护铭牌" : "Gilded Guardian Nameplate"}
-                  </span>
-                  <strong className="cert-plate-names">
-                    {userName}{" "}
+                  <span className="cert-plate-kicker">{copy.nameplateKicker}</span>
+                  <strong className={`cert-plate-names ${isLongNamePair ? "is-long-name" : ""}`}>
+                    <span className="cert-plate-pet">{userName}</span>
                     <span className="cert-plate-heart" aria-hidden="true">
                       ♥
-                    </span>{" "}
-                    {buddyName}
+                    </span>
+                    <span className="cert-plate-pet">{buddyName}</span>
                   </strong>
-                  <span className="cert-plate-sub">
-                    {locale === "zh"
-                      ? "本地珍藏 · 帮等待更久的毛孩被看见"
-                      : "Crafted locally · Helping long-stay pets be seen"}
-                  </span>
+                  <span className="cert-plate-sub">{copy.nameplateSub}</span>
                 </div>
               </div>
 
               <div className="cert-qr-plaque">
                 <InlineQrSvg text={GUARDIAN_QR_URL} locale={locale} size={86} />
-                <span className="cert-qr-caption">
-                  {locale === "zh" ? "扫码查看示例救助卡" : "Scan · Demo Card"}
-                </span>
+                <span className="cert-qr-caption">{copy.qrCaption}</span>
               </div>
             </div>
 
-            <p className="cert-honesty-footer">
-              {locale === "zh"
-                ? "原创公益沙盒预览 · 无真实扣费 · 真实救助站档案将于机构书面授权后上线"
-                : "Illustrative sandbox preview · No real charge · Verified shelter profiles launch upon written consent"}
-            </p>
+            <p className="cert-honesty-footer">{copy.honestyFooter}</p>
           </div>
         </div>
 

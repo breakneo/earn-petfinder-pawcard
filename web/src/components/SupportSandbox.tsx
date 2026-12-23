@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { SUPPORT_TIERS } from "../data/companions";
 import {
   PET_MEDIA_SLOTS,
-  R10_SYNTHETIC_FILM_SAMPLE,
   ROOM_PROP_SLOTS,
+  resolveSyntheticFilmSample,
 } from "../data/mediaSlots";
 import { resolveTierEntitlements } from "../lib/guardianCertificate";
 import type {
@@ -107,6 +107,14 @@ export function SupportSandbox({
   const buddyThumb = PET_MEDIA_SLOTS[matchedBuddy.id]?.portraitUrl ?? null;
   const isStaticSample = prefersReduced || sampleVideoFailed;
   const hasDogProfile = userPet.species === "dog" || matchedBuddy.species === "dog";
+  const resolvedSample = resolveSyntheticFilmSample(hasDogProfile ? "dog" : "cat");
+  const activeSample = resolvedSample.slot;
+  const isDogSamplePlaying = resolvedSample.actualSpecies === "dog";
+
+  useEffect(() => {
+    setSampleVideoFailed(false);
+    setSamplePosterFailed(false);
+  }, [activeSample.id]);
 
   return (
     <section id="support" className="workbench-pane support-pane" aria-labelledby="support-heading">
@@ -119,7 +127,7 @@ export function SupportSandbox({
           </h1>
           <p className="pane-subtitle">
             {locale === "zh"
-              ? "体验预览无真实扣费。免费端全在本地零开销；3 美元颁发高清鎏金守护证书与立体火漆铭牌，5 美元再加按需定制 4 秒真宠合拍短片与星火暖灯光晕。"
+              ? "体验预览无真实扣费。免费端全在本地零开销；3\u00A0美元颁发高清鎏金守护证书与立体火漆铭牌，5\u00A0美元再加按需定制 4\u00A0秒真宠合拍短片与星火暖灯光晕。"
               : "Preview mode (no real charge). Local keepsakes cost $0 to run; $3 awards a downloadable Gilded Guardian Certificate & embossed wax seal, while $5 adds a custom 4s dual-pet film."}
           </p>
         </div>
@@ -150,8 +158,8 @@ export function SupportSandbox({
                 </span>
                 <span className="tier-net-pill tabular-num">
                   {locale === "zh"
-                    ? `净到账 ${split.netToShelterUsd.toFixed(2)} 美元 (${split.netPct}%)`
-                    : `$${split.netToShelterUsd.toFixed(2)} to shelter (${split.netPct}%)`}
+                    ? `净到账 ${split.netToShelterUsd.toFixed(2)} 美元 (${split.netPct.toFixed(1)}%)`
+                    : `$${split.netToShelterUsd.toFixed(2)} to shelter (${split.netPct.toFixed(1)}%)`}
                 </span>
               </div>
               <h2 className="tier-title">{locale === "zh" ? tier.titleZh : tier.titleEn}</h2>
@@ -311,29 +319,31 @@ export function SupportSandbox({
                 )}
                 {hasGuardianKeepsake && (
                   <span className="mini-paired-tag is-gilded" data-testid="support-preview-card-badge">
-                    <span className="mini-heart-crimson" aria-hidden="true">♥</span> {displayUserName} &amp; {displayBuddyName}
+                    {displayUserName}{" "}
+                    <span className="mini-heart-crimson" aria-hidden="true">♥</span>{" "}
+                    {displayBuddyName}
                   </span>
                 )}
               </div>
               <div className="mini-preview-caption">
                 <strong>{locale === "zh" ? "活体藏卡与证书预览" : "PawCard & seal preview"}</strong>
-                <span>
+                <span className="mini-caption-desc">
                   {hasSeasonal || hasGuardianKeepsake || hasFilmPack
                     ? locale === "zh"
                       ? `已点亮 ${[
                           hasSeasonal ? "金框花瓣" : "",
-                          hasGuardianKeepsake ? "鎏金证书与立体火漆" : "",
+                          hasGuardianKeepsake ? "鎏金证书与火漆" : "",
                           hasFilmPack ? "4秒合拍资格" : "",
                         ]
                           .filter(Boolean)
-                          .join(" · ")}`
+                          .join("\u00A0· ")}`
                       : `Active: ${[
-                          hasSeasonal ? "Blossom frame" : "",
-                          hasGuardianKeepsake ? "Gilded certificate & wax seal" : "",
-                          hasFilmPack ? "4s custom film" : "",
+                          hasSeasonal ? "Blossom\u00A0frame" : "",
+                          hasGuardianKeepsake ? "Gilded certificate & wax\u00A0seal" : "",
+                          hasFilmPack ? "4s\u00A0custom\u00A0film" : "",
                         ]
                           .filter(Boolean)
-                          .join(" · ")}`
+                          .join("\u00A0· ")}`
                     : locale === "zh"
                     ? "点击 2 / 3 / 5 美元点亮效果"
                     : "Unlock $2 / $3 / $5 to preview"}
@@ -374,10 +384,14 @@ export function SupportSandbox({
                     <>
                       {isStaticSample ? (
                         <img
-                          key={`support-poster-${sampleRetryCount}`}
-                          src={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
+                          key={`support-poster-${activeSample.id}-${sampleRetryCount}`}
+                          src={activeSample.posterUrl}
                           alt={
-                            locale === "zh"
+                            isDogSamplePlaying
+                              ? locale === "zh"
+                                ? "4 秒原创合成双狗示范短片静帧预览"
+                                : "Still poster of the 4s original synthetic dual-dog sample film"
+                              : locale === "zh"
                               ? "4 秒原创合成双猫示范短片静帧预览"
                               : "Still poster of the 4s original synthetic dual-cat sample film"
                           }
@@ -387,27 +401,32 @@ export function SupportSandbox({
                         />
                       ) : (
                         <video
-                          key={`support-video-${sampleRetryCount}`}
+                          key={`support-video-${activeSample.id}-${sampleRetryCount}`}
                           ref={sampleVideoRef}
                           className="mini-sample-film-media"
                           data-testid="support-sample-film-video"
-                          poster={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
+                          data-sample-species={resolvedSample.actualSpecies}
+                          poster={activeSample.posterUrl}
                           autoPlay
                           loop
                           muted
                           playsInline
                           preload="auto"
                           aria-label={
-                            locale === "zh"
+                            isDogSamplePlaying
+                              ? locale === "zh"
+                                ? "5 美元专属合拍包：4 秒原创合成双狗示范短片（静音循环）"
+                                : "$5 Dual-Pet Film Pack: 4-second original synthetic dual-dog sample film (muted loop)"
+                              : locale === "zh"
                               ? "5 美元专属合拍包：4 秒原创合成双猫示范短片（静音循环）"
-                              : "$5 Dual-Pet Film Pack: 4-second original synthetic sample film (muted loop)"
+                              : "$5 Dual-Pet Film Pack: 4-second original synthetic dual-cat sample film (muted loop)"
                           }
                           onClick={handleReplaySample}
                           onError={() => setSampleVideoFailed(true)}
                         >
-                          <source src={R10_SYNTHETIC_FILM_SAMPLE.webmUrl} type="video/webm" />
+                          <source src={activeSample.webmUrl} type="video/webm" />
                           <source
-                            src={R10_SYNTHETIC_FILM_SAMPLE.mp4Url}
+                            src={activeSample.mp4Url}
                             type="video/mp4"
                             onError={() => setSampleVideoFailed(true)}
                           />
@@ -481,9 +500,26 @@ export function SupportSandbox({
                     aria-hidden="true"
                   />
                 )}
-                {hasGuardianKeepsake && (
+                {hasGuardianKeepsake && miniRoomMode === "keepsake" && (
                   <span className="mini-room-badge is-gilded" data-testid="support-preview-room-badge">
-                    <span className="mini-heart-crimson" aria-hidden="true">♥</span> {displayUserName} &amp; {displayBuddyName}
+                    {displayUserName}{" "}
+                    <span className="mini-heart-crimson" aria-hidden="true">♥</span>{" "}
+                    {displayBuddyName}
+                  </span>
+                )}
+                {hasGuardianKeepsake && miniRoomMode === "sample-film" && !samplePosterFailed && (
+                  <span
+                    className="mini-room-badge is-sample-label"
+                    data-testid="support-preview-room-badge"
+                    data-sample-species={resolvedSample.actualSpecies}
+                  >
+                    {isDogSamplePlaying
+                      ? locale === "zh"
+                        ? "原创合成双狗示范"
+                        : "Synthetic dual-dog sample"
+                      : locale === "zh"
+                      ? "原创合成双猫示范"
+                      : "Synthetic dual-cat sample"}
                   </span>
                 )}
               </div>
@@ -523,26 +559,36 @@ export function SupportSandbox({
                     </button>
                   </div>
                 </div>
-                <span data-testid={miniRoomMode === "sample-film" && hasDogProfile ? "support-dog-sample-note" : undefined}>
+                <span
+                  className="mini-caption-desc"
+                  data-testid={miniRoomMode === "sample-film" && hasDogProfile ? "support-dog-sample-note" : undefined}
+                >
                   {miniRoomMode === "sample-film"
-                    ? hasDogProfile
+                    ? resolvedSample.isSpeciesFallback
                       ? locale === "zh"
                         ? "当前为原创合成双猫示范；正式 5 美元合拍将按你上传的毛孩实拍专属定制。"
                         : "Shows our original synthetic dual-cat sample; $5 fulfillment renders your matched pets from your uploaded photos."
+                      : isDogSamplePlaying
+                      ? locale === "zh"
+                        ? "5 美元专属合拍包示范（原创合成双狗静音循环，正式订单按实拍定制）"
+                        : "$5 Dual-Pet Film Pack sample (original synthetic dual-dog clip; $5 fulfillment renders your uploaded photos)"
                       : locale === "zh"
                       ? "5 美元专属合拍包示范（原创合成双猫静音循环，非真实救助动物）"
-                      : "$5 Dual-Pet Film Pack sample (original synthetic clip, muted loop)"
+                      : "$5 Dual-Pet Film Pack sample (original synthetic dual-cat clip, muted loop)"
                     : hasGuardianKeepsake || hasFilmPack
                     ? locale === "zh"
-                      ? `${hasGuardianKeepsake ? "3美元鎏金火漆铭牌与暖阳已亮" : ""}${
-                          hasGuardianKeepsake && hasFilmPack ? " · " : ""
-                        }${hasFilmPack ? "5美元星火暖灯与4秒合拍已亮" : ""}`
+                      ? `已点亮 ${[
+                          hasGuardianKeepsake ? "3美元鎏金火漆与暖阳" : "",
+                          hasFilmPack ? "5美元星火暖灯与合拍" : "",
+                        ]
+                          .filter(Boolean)
+                          .join("\u00A0· ")}`
                       : `${hasGuardianKeepsake ? "$3 Gilded seal & sunbeam" : ""}${
-                          hasGuardianKeepsake && hasFilmPack ? " · " : ""
-                        }${hasFilmPack ? "$5 lamp aura & 4s film" : ""}`
+                          hasGuardianKeepsake && hasFilmPack ? "\u00A0· " : ""
+                        }${hasFilmPack ? "$5 lamp aura & 4s\u00A0film" : ""}`
                     : locale === "zh"
-                    ? "免费本地同框 · 点右侧预览 5 美元合拍样片"
-                    : "Free local keepsake · Tap 4s film for $5 preview"}
+                    ? "免费本地同框\u00A0· 点右侧预览 5 美元合拍样片"
+                    : "Free local keepsake\u00A0· Tap 4s\u00A0film for $5\u00A0preview"}
                 </span>
               </div>
             </div>
@@ -562,10 +608,11 @@ export function SupportSandbox({
                 {locale === "zh" ? (
                   <>
                     免费同框、2 美元花瓣框与 3 美元鎏金守护证书均零服务器开销；仅{" "}
-                    <span className="nowrap-token">5 美元</span>专属合拍包含单次 4 秒短片制作预算（约{" "}
+                    <span className="nowrap-token">5 美元</span>专属合拍包含单次{" "}
+                    <span className="nowrap-token">4 秒</span>短片制作预算（约{" "}
                     <span className="nowrap-token">0.15–0.35 美元，</span>按均值{" "}
-                    <span className="nowrap-token">0.25 美元计）</span>及支付通道费（2.4% +{" "}
-                    <span className="nowrap-token">0.18 美元），</span>其余净额全部支持{" "}
+                    <span className="nowrap-token">0.25 美元计）</span>及支付通道费（
+                    <span className="nowrap-token">2.4% + 0.18 美元</span>），其余净额全部支持{" "}
                     <span className="nowrap-token">{displayBuddyName}</span>。
                   </>
                 ) : (

@@ -3069,9 +3069,16 @@ body {
 }
 
 .preview-jump-links {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.4rem;
-  flex-shrink: 0;
+  max-inline-size: 100%;
+}
+
+.preview-jump-links .btn-primary,
+.preview-jump-links .btn-secondary {
+  inline-size: auto;
 }
 
 .mini-preview-duo {
@@ -3203,6 +3210,12 @@ body {
   color: #5b3909;
 }
 
+.mini-room-badge.is-sample-label {
+  background: rgba(24, 42, 34, 0.86);
+  border-color: rgba(235, 208, 155, 0.65);
+  color: #fffdf8;
+}
+
 .mini-room-stage {
   position: relative;
   inline-size: 100%;
@@ -3331,7 +3344,7 @@ body {
 .mini-preview-caption {
   display: flex;
   flex-direction: column;
-  gap: 0.08rem;
+  gap: 0.1rem;
   font-size: 0.76rem;
   color: var(--ink-muted);
 }
@@ -3339,6 +3352,12 @@ body {
 .mini-preview-caption strong {
   color: var(--ink-primary);
   font-size: 0.8rem;
+  text-wrap: balance;
+}
+
+.mini-caption-desc {
+  line-height: 1.38;
+  text-wrap: balance;
 }
 
 .ledger-panel {
@@ -4560,6 +4579,20 @@ body {
   justify-content: space-between;
   gap: 0.65rem;
   margin-block-end: 0.55rem;
+  flex-wrap: nowrap;
+}
+
+.partner-video-head > div:first-child {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.partner-video-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .partner-section-title {
@@ -4900,13 +4933,31 @@ body {
 .cert-medallion-caption {
   display: flex;
   flex-direction: column;
-  gap: 0.06rem;
+  align-items: center;
+  gap: 0.16rem;
 }
 
 .cert-medallion-caption strong {
   font-family: var(--font-display);
   font-size: 1.05rem;
   color: var(--ink-primary);
+}
+
+.cert-coat-dots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.36rem;
+  margin-block: 0.04rem;
+}
+
+.cert-coat-dot {
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 50%;
+  border: 1.5px solid #fffdf8;
+  box-shadow: 0 0 0 1px rgba(24, 42, 34, 0.14);
+  display: inline-block;
 }
 
 .cert-medallion-caption span {
@@ -4933,9 +4984,33 @@ body {
   position: relative;
   z-index: 2;
   text-align: center;
-  padding: 0.58rem 0.85rem;
-  border-block: 1px solid rgba(198, 149, 59, 0.42);
-  background: rgba(255, 253, 247, 0.58);
+  padding: 0.25rem 0.65rem 0.15rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.38rem;
+}
+
+.cert-vow-divider {
+  inline-size: min(92%, 440px);
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-block-end: 0.14rem;
+}
+
+.cert-vow-rule {
+  flex: 1 1 auto;
+  block-size: 1px;
+  background: linear-gradient(90deg, transparent, rgba(198, 149, 59, 0.62), transparent);
+}
+
+.cert-vow-diamond {
+  inline-size: 7px;
+  block-size: 7px;
+  background: #c6953b;
+  transform: rotate(45deg);
+  flex-shrink: 0;
 }
 
 .cert-vow-quote {
@@ -4945,13 +5020,15 @@ body {
   font-size: 0.94rem;
   line-height: 1.46;
   color: #1f3329;
+  text-wrap: balance;
 }
 
 .cert-dedication-line {
-  margin: 0.34rem 0 0;
+  margin: 0;
   font-size: 0.77rem;
   font-weight: 600;
   color: #4f6158;
+  text-wrap: pretty;
 }
 
 .cert-bottom-band {
@@ -5016,13 +5093,30 @@ body {
 }
 
 .cert-plate-names {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   font-family: var(--font-display);
-  font-size: 1.04rem;
+  font-size: clamp(0.92rem, 1.8vw, 1.04rem);
+  line-height: 1.24;
   color: #182a22;
+  max-inline-size: 100%;
+}
+
+.cert-plate-names.is-long-name {
+  font-size: clamp(0.84rem, 1.45vw, 0.94rem);
+}
+
+.cert-plate-pet {
+  overflow-wrap: anywhere;
 }
 
 .cert-plate-heart {
   color: #d11a3b;
+  display: inline-block;
+  margin-inline: 0.38em;
+  flex-shrink: 0;
 }
 
 .cert-plate-sub {
@@ -5249,6 +5343,10 @@ body {
   .partner-video-head {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .partner-video-controls {
+    flex-wrap: wrap;
   }
 }
 
