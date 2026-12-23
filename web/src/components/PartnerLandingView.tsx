@@ -1,5 +1,9 @@
-import { useRef, useState } from "react";
-import { R10_SYNTHETIC_FILM_SAMPLE } from "../data/mediaSlots";
+import { useEffect, useRef, useState } from "react";
+import {
+  SYNTHETIC_FILM_SAMPLES,
+  resolveSyntheticFilmSample,
+  type SampleFilmSpecies,
+} from "../data/mediaSlots";
 import type { Locale, ShelterBuddy } from "../types";
 import { PetMediaAvatar, usePrefersReducedMotion } from "./LivePetCard";
 
@@ -23,10 +27,27 @@ export function PartnerLandingView({
   onJumpToSupport,
 }: PartnerLandingViewProps) {
   const prefersReduced = usePrefersReducedMotion();
+  const [selectedSampleSpecies, setSelectedSampleSpecies] = useState<SampleFilmSpecies>(() =>
+    buddy.species === "dog" ? "dog" : "cat"
+  );
   const [videoFailed, setVideoFailed] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    setSelectedSampleSpecies(buddy.species === "dog" ? "dog" : "cat");
+  }, [buddy.species]);
+
+  const resolvedSample = resolveSyntheticFilmSample(selectedSampleSpecies);
+  const activeSample = resolvedSample.slot;
+  const isDogSample = resolvedSample.actualSpecies === "dog";
+  const hasBothSamples = SYNTHETIC_FILM_SAMPLES.cat.ready && SYNTHETIC_FILM_SAMPLES.dog.ready;
+
+  useEffect(() => {
+    setVideoFailed(false);
+    setPosterFailed(false);
+  }, [activeSample.id]);
 
   const displayName = locale === "zh" ? buddy.nameZh : buddy.name;
   const displayCoat = locale === "zh" ? buddy.coatNoteZh : buddy.coatNoteEn;
@@ -34,6 +55,13 @@ export function PartnerLandingView({
   const displayStory = locale === "zh" ? buddy.storyZh : buddy.storyEn;
   const regionParts = splitParenthetical(displayRegion);
   const isStaticPreview = prefersReduced || videoFailed;
+
+  const handleSelectSampleSpecies = (species: SampleFilmSpecies) => {
+    if (species === selectedSampleSpecies) return;
+    setSelectedSampleSpecies(species);
+    setVideoFailed(false);
+    setPosterFailed(false);
+  };
 
   const handleRetryMedia = () => {
     setVideoFailed(false);
@@ -144,21 +172,57 @@ export function PartnerLandingView({
                     : "4s Original Synthetic Dual-Pet Sample Film"}
                 </h2>
                 <p className="partner-section-sub">
-                  {locale === "zh"
+                  {isDogSample
+                    ? locale === "zh"
+                      ? "静音循环预览 · 纯原创合成狗狗示范，未引用任何真实救助动物照片。"
+                      : "Muted looping preview · Original synthetic sample dogs with zero real rescue photos."
+                    : locale === "zh"
                     ? "静音循环预览 · 纯原创合成猫咪示范，未引用任何真实救助动物照片。"
                     : "Muted looping preview · Original synthetic sample cats with zero real rescue photos."}
                 </p>
               </div>
-              {!prefersReduced && !videoFailed && (
-                <button
-                  type="button"
-                  className="btn-secondary compact-btn"
-                  data-testid="partner-sample-replay"
-                  onClick={handleReplay}
-                >
-                  {locale === "zh" ? "重播 4 秒样片" : "Replay 4s clip"}
-                </button>
-              )}
+              <div className="partner-video-controls">
+                {hasBothSamples && (
+                  <div
+                    className="mini-mode-pills"
+                    role="group"
+                    aria-label={
+                      locale === "zh"
+                        ? "切换双猫或双狗示范短片"
+                        : "Switch dual-cat or dual-dog sample film"
+                    }
+                  >
+                    <button
+                      type="button"
+                      className={`mini-mode-pill ${!isDogSample ? "is-active" : ""}`}
+                      aria-pressed={!isDogSample}
+                      data-testid="partner-sample-species-cat"
+                      onClick={() => handleSelectSampleSpecies("cat")}
+                    >
+                      {locale === "zh" ? "双猫样片" : "Dual-cat"}
+                    </button>
+                    <button
+                      type="button"
+                      className={`mini-mode-pill ${isDogSample ? "is-active" : ""}`}
+                      aria-pressed={isDogSample}
+                      data-testid="partner-sample-species-dog"
+                      onClick={() => handleSelectSampleSpecies("dog")}
+                    >
+                      {locale === "zh" ? "双狗样片" : "Dual-dog"}
+                    </button>
+                  </div>
+                )}
+                {!prefersReduced && !videoFailed && (
+                  <button
+                    type="button"
+                    className="btn-secondary compact-btn"
+                    data-testid="partner-sample-replay"
+                    onClick={handleReplay}
+                  >
+                    {locale === "zh" ? "重播 4 秒样片" : "Replay 4s clip"}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className={`partner-video-frame ${posterFailed ? "is-offline-fallback" : ""}`}>
@@ -189,9 +253,13 @@ export function PartnerLandingView({
                       : "Sample clip temporarily unavailable offline"}
                   </p>
                   <p className="sample-offline-desc">
-                    {locale === "zh"
+                    {isDogSample
+                      ? locale === "zh"
+                        ? "连网后可查看 4 秒原创合成双狗示范，其余救助档案与体验功能不受影响。"
+                        : "Reconnect to preview the 4s original synthetic dual-dog sample; all profile and studio tools stay ready."
+                      : locale === "zh"
                       ? "连网后可查看 4 秒原创合成双猫示范，其余救助档案与体验功能不受影响。"
-                      : "Reconnect to preview the 4s original synthetic sample; all profile and studio tools stay ready."}
+                      : "Reconnect to preview the 4s original synthetic dual-cat sample; all profile and studio tools stay ready."}
                   </p>
                   <button
                     type="button"
@@ -204,17 +272,22 @@ export function PartnerLandingView({
               ) : isStaticPreview ? (
                 <>
                   <img
-                    key={`partner-poster-${retryCount}`}
-                    src={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
+                    key={`partner-poster-${activeSample.id}-${retryCount}`}
+                    src={activeSample.posterUrl}
                     alt={
-                      locale === "zh"
+                      isDogSample
+                        ? locale === "zh"
+                          ? "两只原创示范狗狗在暖阳沙发上相伴的静帧预览"
+                          : "Still preview of two original synthetic sample dogs resting on a sunlit sofa"
+                        : locale === "zh"
                         ? "两只原创示范猫咪在暖阳沙发上相伴的静帧预览"
                         : "Still preview of two original synthetic sample cats resting on a sunlit sofa"
                     }
-                    width={R10_SYNTHETIC_FILM_SAMPLE.width}
-                    height={R10_SYNTHETIC_FILM_SAMPLE.height}
+                    width={activeSample.width}
+                    height={activeSample.height}
                     className="partner-sample-media"
                     data-testid="partner-sample-film-poster"
+                    data-sample-species={resolvedSample.actualSpecies}
                     onError={() => setPosterFailed(true)}
                   />
                   <span className="partner-video-chip" data-testid="partner-sample-film-chip">
@@ -226,36 +299,45 @@ export function PartnerLandingView({
               ) : (
                 <>
                   <video
-                    key={`partner-video-${retryCount}`}
+                    key={`partner-video-${activeSample.id}-${retryCount}`}
                     ref={videoRef}
                     className="partner-sample-media"
                     data-testid="partner-sample-film-video"
-                    width={R10_SYNTHETIC_FILM_SAMPLE.width}
-                    height={R10_SYNTHETIC_FILM_SAMPLE.height}
-                    poster={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
+                    data-sample-species={resolvedSample.actualSpecies}
+                    width={activeSample.width}
+                    height={activeSample.height}
+                    poster={activeSample.posterUrl}
                     autoPlay
                     loop
                     muted
                     playsInline
                     preload="auto"
                     aria-label={
-                      locale === "zh"
-                        ? "4 秒原创合成双宠合拍示范短片（静音循环）"
-                        : "4-second original synthetic dual-pet sample film (muted loop)"
+                      isDogSample
+                        ? locale === "zh"
+                          ? "4 秒原创合成双狗合拍示范短片（静音循环）"
+                          : "4-second original synthetic dual-dog sample film (muted loop)"
+                        : locale === "zh"
+                        ? "4 秒原创合成双猫合拍示范短片（静音循环）"
+                        : "4-second original synthetic dual-cat sample film (muted loop)"
                     }
                     onError={() => setVideoFailed(true)}
                   >
-                    <source src={R10_SYNTHETIC_FILM_SAMPLE.webmUrl} type="video/webm" />
+                    <source src={activeSample.webmUrl} type="video/webm" />
                     <source
-                      src={R10_SYNTHETIC_FILM_SAMPLE.mp4Url}
+                      src={activeSample.mp4Url}
                       type="video/mp4"
                       onError={() => setVideoFailed(true)}
                     />
                   </video>
                   <span className="partner-video-chip" data-testid="partner-sample-film-chip">
-                    {locale === "zh"
-                      ? "原创合成样片 · 静音 4 秒"
-                      : "Original sample · 4s muted"}
+                    {isDogSample
+                      ? locale === "zh"
+                        ? "原创合成双狗样片 · 静音 4 秒"
+                        : "Original dual-dog sample · 4s muted"
+                      : locale === "zh"
+                      ? "原创合成双猫样片 · 静音 4 秒"
+                      : "Original dual-cat sample · 4s muted"}
                   </span>
                 </>
               )}

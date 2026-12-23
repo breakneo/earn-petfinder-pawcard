@@ -762,6 +762,16 @@ async function auditAllMediaHttp200(baseUrl) {
     "/media/samples/pawcard-r10-cats-sample.webm",
     "/media/samples/pawcard-r10-cats-sample.jpg",
   ];
+  const hasDogSampleFiles = fs.existsSync(
+    path.join(WEB_DIR, "public", "media", "samples", "pawcard-r12-dogs-sample.mp4")
+  );
+  if (hasDogSampleFiles) {
+    petAndPropFiles.push(
+      "/media/samples/pawcard-r12-dogs-sample.mp4",
+      "/media/samples/pawcard-r12-dogs-sample.webm",
+      "/media/samples/pawcard-r12-dogs-sample.jpg"
+    );
+  }
   for (const id of petIds) {
     petAndPropFiles.push(`/media/pets/${id}.webp`);
     petAndPropFiles.push(`/media/loops/${id}.mp4`);
@@ -1223,10 +1233,29 @@ async function run() {
       throw new Error(`R11 $3-only gating check failed: ${JSON.stringify(tier3OnlyCheck)}`);
     }
 
-    // Open $3 Gilded Guardian Certificate modal in EN -> audit a11y + EN isolation + download 1200x1500 PNG
+    // Open $3 Gilded Guardian Certificate modal in EN -> audit a11y + EN isolation + P2-R11-02 1:1 parity + download 1200x1500 PNG
     await page.getByTestId("support-open-certificate").click();
     await page.waitForTimeout(260);
     await auditLanguageIsolation(page, "en", "EN 1440x900 Guardian Certificate Modal");
+    const certEnParity = await page.evaluate(() => {
+      const kicker = document.querySelector(".cert-archive-kicker")?.textContent?.trim() || "";
+      const sub = document.querySelector(".cert-plate-sub")?.textContent?.trim() || "";
+      const userDots = document.querySelectorAll('[data-testid="guardian-cert-user-swatches"] .cert-coat-dot').length;
+      const buddyDots = document.querySelectorAll('[data-testid="guardian-cert-buddy-swatches"] .cert-coat-dot').length;
+      const vowBg = getComputedStyle(document.querySelector('[data-testid="guardian-cert-vow-block"]')).backgroundColor;
+      const heartMarginLeft = parseFloat(getComputedStyle(document.querySelector(".cert-plate-heart")).marginLeft);
+      return { kicker, sub, userDots, buddyDots, vowBg, heartMarginLeft };
+    });
+    if (
+      certEnParity.kicker !== "PAWCARD · GILDED GUARDIAN ARCHIVE" ||
+      !certEnParity.sub.includes("Shining light on long-stay pets") ||
+      certEnParity.userDots !== 3 ||
+      certEnParity.buddyDots !== 3 ||
+      certEnParity.vowBg !== "rgba(0, 0, 0, 0)" ||
+      certEnParity.heartMarginLeft < 4
+    ) {
+      throw new Error(`R12 P2-R11-02/UX-R11-04 EN Certificate Modal parity check failed: ${JSON.stringify(certEnParity)}`);
+    }
     if (axeSource) {
       await runAxeIfAvailable(page, axeSource, "EN 1440x900 Guardian Certificate Modal");
     }
@@ -1250,12 +1279,18 @@ async function run() {
       const trustText = document.querySelector('[data-testid="shelter-trust-note"]')?.textContent || "";
       const sampleVideo = document.querySelector('[data-testid="support-sample-film-video"]');
       const sampleBadge = document.querySelector('[data-testid="support-sample-film-badge"]')?.textContent?.trim() || "";
+      const cardBadgeText = document.querySelector('[data-testid="support-preview-card-badge"]')?.textContent?.trim() || "";
+      const roomBadgeText = document.querySelector('[data-testid="support-preview-room-badge"]')?.textContent?.trim() || "";
+      const tierPills = Array.from(document.querySelectorAll(".tier-net-pill")).map((el) => el.textContent?.trim() || "");
       const rows = Array.from(document.querySelectorAll('[data-testid="live-ledger-table"] tbody tr')).map(
         (tr) => tr.textContent || ""
       );
       return {
         seal: document.querySelectorAll('[data-testid="support-preview-seal"]').length === 1,
         roomBadge: document.querySelectorAll('[data-testid="support-preview-room-badge"]').length === 1,
+        roomBadgeText,
+        cardBadgeText,
+        tierPills,
         lampAura: document.querySelectorAll('[data-testid="support-preview-lamp-aura"]').length === 1,
         ledger: document.querySelectorAll('[data-testid="live-ledger-table"]').length === 1,
         hasDollar445: rows.some((r) => r.includes("$4.45")),
@@ -1279,6 +1314,11 @@ async function run() {
     if (
       !supportOk.seal ||
       !supportOk.roomBadge ||
+      !/Synthetic dual-cat sample/i.test(supportOk.roomBadgeText) ||
+      /My Companion|Charcoal/i.test(supportOk.roomBadgeText) ||
+      !supportOk.cardBadgeText.includes("♥") ||
+      supportOk.cardBadgeText.includes("&") ||
+      !supportOk.tierPills.some((t) => t.includes("89.0%")) ||
       !supportOk.lampAura ||
       !supportOk.ledger ||
       !supportOk.hasDollar445 ||
@@ -1288,7 +1328,7 @@ async function run() {
       !/4s muted/i.test(supportOk.sampleBadge) ||
       !supportOk.trustNoteOk
     ) {
-      throw new Error(`R11 Support live preview/4s sample/ledger/trust-note check failed: ${JSON.stringify(supportOk)}`);
+      throw new Error(`R12 Support live preview/P2-R11-01/P2-R11-03/ledger check failed: ${JSON.stringify(supportOk)}`);
     }
     await page.screenshot({ path: path.join(SHOTS_DIR, "support-tab-en.png") });
     r7Checks.push("R11 support-tab: $2 ($1.77) / $3 Guardian Certificate ($2.75) / $5 Dual-Pet Film Pack ($4.45) + 4s sample + transparent ledger verified");
@@ -1714,7 +1754,7 @@ async function run() {
       throw new Error(`Sample reel cc-rainy-lamp-off failed: ${JSON.stringify(ccLampOffAudit)}`);
     }
 
-    // Check dog-dog sample reel + honest dog note on Support $5 video preview
+    // Check dog-dog sample reel + P2-R11-01 honest sample badge (zero Biscuit/Nutmeg slap-over) & species-aware video on Support $5 preview
     await page.locator('[role="tab"][data-tab="studio"]').click();
     await page.waitForTimeout(160);
     await page.locator('.species-toggle [role="radio"]', { hasText: "Dog" }).click();
@@ -1723,11 +1763,36 @@ async function run() {
     await page.waitForTimeout(220);
     await page.getByTestId("support-preview-mode-film").click();
     await page.waitForTimeout(200);
-    const dogNoteText = await page.getByTestId("support-dog-sample-note").innerText();
-    if (!/dual-cat sample/i.test(dogNoteText) || !/uploaded photos/i.test(dogNoteText)) {
-      throw new Error(`R11 Dog profile $5 film preview missing honest sample disclosure: "${dogNoteText}"`);
+    const dogFilmCheck = await page.evaluate(() => {
+      const note = document.querySelector('[data-testid="support-dog-sample-note"]')?.textContent?.trim() || "";
+      const badge = document.querySelector('[data-testid="support-preview-room-badge"]')?.textContent?.trim() || "";
+      const video = document.querySelector('[data-testid="support-sample-film-video"]');
+      return {
+        note,
+        badge,
+        species: video?.getAttribute("data-sample-species") || "",
+        poster: video?.getAttribute("poster") || "",
+      };
+    });
+    if (/Biscuit|Nutmeg|Maple|Shadow|Clover/i.test(dogFilmCheck.badge)) {
+      throw new Error(`R12 P2-R11-01 dog pet name leaked onto sample-film overlay badge: ${JSON.stringify(dogFilmCheck)}`);
     }
-    r7Checks.push("R11 dog-honesty-note: selecting Dog shows clear dual-cat sample preview disclosure on $5 film preview");
+    if (dogFilmCheck.species === "dog") {
+      if (
+        !dogFilmCheck.poster.includes("pawcard-r12-dogs-sample.jpg") ||
+        !/dual-dog sample/i.test(dogFilmCheck.badge) ||
+        !/dual-dog/i.test(dogFilmCheck.note)
+      ) {
+        throw new Error(`R12 Dog species-aware sample check failed: ${JSON.stringify(dogFilmCheck)}`);
+      }
+    } else if (
+      !/dual-cat sample/i.test(dogFilmCheck.note) ||
+      !/uploaded photos/i.test(dogFilmCheck.note) ||
+      !/Synthetic dual-cat sample/i.test(dogFilmCheck.badge)
+    ) {
+      throw new Error(`R12 Dog fallback sample disclosure check failed: ${JSON.stringify(dogFilmCheck)}`);
+    }
+    r7Checks.push(`R12 dog-sample-check: species=${dogFilmCheck.species}, zero pet-name badge mismatch, honest note verified`);
     await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(360);
     await assertRoomVideoAndHotspots(page, "dd-sunny-idle", 45, 72, "dd-sunny-idle");
@@ -2317,6 +2382,32 @@ async function run() {
         await runAxeIfAvailable(partnerPage, axeSource, "EN 1440x900 #/partner");
       }
       await partnerPage.screenshot({ path: path.join(SHOTS_DIR, "desktop-1440x900-partner-en.png") });
+
+      // R12: Verify Partner page Dual-cat <-> Dual-dog segmented pill switch works cleanly in EN
+      if ((await partnerPage.locator('[data-testid="partner-sample-species-dog"]').count()) === 1) {
+        await partnerPage.getByTestId("partner-sample-species-dog").click();
+        await partnerPage.waitForTimeout(220);
+        const partnerDogCheck = await partnerPage.evaluate(() => {
+          const video = document.querySelector('[data-testid="partner-sample-film-video"]');
+          const chip = document.querySelector('[data-testid="partner-sample-film-chip"]')?.textContent?.trim() || "";
+          return {
+            species: video?.getAttribute("data-sample-species") || "",
+            poster: video?.getAttribute("poster") || "",
+            chip,
+          };
+        });
+        if (
+          partnerDogCheck.species !== "dog" ||
+          !partnerDogCheck.poster.includes("pawcard-r12-dogs-sample.jpg") ||
+          !/dual-dog/i.test(partnerDogCheck.chip)
+        ) {
+          throw new Error(`R12 Partner Dual-dog pill switch failed: ${JSON.stringify(partnerDogCheck)}`);
+        }
+        await auditLanguageIsolation(partnerPage, "en", "EN 1440x900 #/partner (Dual-dog)");
+        await partnerPage.screenshot({ path: path.join(SHOTS_DIR, "desktop-1440x900-partner-dog-en.png") });
+        await partnerPage.getByTestId("partner-sample-species-cat").click();
+        await partnerPage.waitForTimeout(160);
+      }
 
       // Check 1280x720 desktop fit too
       await partnerPage.setViewportSize({ width: 1280, height: 720 });

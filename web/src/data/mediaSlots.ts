@@ -364,16 +364,82 @@ export const ROOM_PROP_SLOTS: Record<string, CardPropSlot> = {
   },
 };
 
+export type SampleFilmSpecies = "cat" | "dog";
+
+export interface SyntheticFilmSampleSlot {
+  id: string;
+  species: SampleFilmSpecies;
+  mp4Url: string;
+  webmUrl: string;
+  posterUrl: string;
+  width: number;
+  height: number;
+  durationSec: number;
+  ready: boolean;
+}
+
 /**
- * R10/R11 original synthetic 4s dual-cat sample film (1280x720, 24fps, 4.00s, audio=0, zero watermark).
+ * R12 species-aware dual-dog 4s sample readiness gate.
+ * Set to `true` only once `pawcard-r12-dogs-sample.{mp4,webm,jpg}` exist in `web/public/media/samples/`.
+ * Never fabricate or alias dual-cat footage as dual-dog footage.
+ */
+export const R12_DOG_FILM_SAMPLE_READY = true;
+
+/**
+ * Original synthetic 4s dual-pet sample films (1280x720, 24fps, 4.00s, audio=0, zero watermark).
  * Used exclusively to demonstrate the $5 on-demand 4s dual-pet film pack and partner showcase page.
  */
-export const R10_SYNTHETIC_FILM_SAMPLE = {
-  id: "pawcard-r10-cats-sample",
-  mp4Url: "/media/samples/pawcard-r10-cats-sample.mp4",
-  webmUrl: "/media/samples/pawcard-r10-cats-sample.webm",
-  posterUrl: "/media/samples/pawcard-r10-cats-sample.jpg",
-  width: 1280,
-  height: 720,
-  durationSec: 4,
-} as const;
+export const SYNTHETIC_FILM_SAMPLES: Record<SampleFilmSpecies, SyntheticFilmSampleSlot> = {
+  cat: {
+    id: "pawcard-r10-cats-sample",
+    species: "cat",
+    mp4Url: "/media/samples/pawcard-r10-cats-sample.mp4",
+    webmUrl: "/media/samples/pawcard-r10-cats-sample.webm",
+    posterUrl: "/media/samples/pawcard-r10-cats-sample.jpg",
+    width: 1280,
+    height: 720,
+    durationSec: 4,
+    ready: true,
+  },
+  dog: {
+    id: "pawcard-r12-dogs-sample",
+    species: "dog",
+    mp4Url: "/media/samples/pawcard-r12-dogs-sample.mp4",
+    webmUrl: "/media/samples/pawcard-r12-dogs-sample.webm",
+    posterUrl: "/media/samples/pawcard-r12-dogs-sample.jpg",
+    width: 1280,
+    height: 720,
+    durationSec: 4,
+    ready: R12_DOG_FILM_SAMPLE_READY,
+  },
+};
+
+/** Backwards-compatible alias pointing to the R10 dual-cat sample. */
+export const R10_SYNTHETIC_FILM_SAMPLE = SYNTHETIC_FILM_SAMPLES.cat;
+
+export interface ResolvedSyntheticFilmSample {
+  slot: SyntheticFilmSampleSlot;
+  requestedSpecies: SampleFilmSpecies;
+  actualSpecies: SampleFilmSpecies;
+  /** True only when dog was requested while the dual-dog sample asset is still pending drop-in. */
+  isSpeciesFallback: boolean;
+}
+
+export function resolveSyntheticFilmSample(preferredSpecies: Species): ResolvedSyntheticFilmSample {
+  const requestedSpecies: SampleFilmSpecies = preferredSpecies === "dog" ? "dog" : "cat";
+  const target = SYNTHETIC_FILM_SAMPLES[requestedSpecies];
+  if (target.ready) {
+    return {
+      slot: target,
+      requestedSpecies,
+      actualSpecies: target.species,
+      isSpeciesFallback: false,
+    };
+  }
+  return {
+    slot: SYNTHETIC_FILM_SAMPLES.cat,
+    requestedSpecies,
+    actualSpecies: "cat",
+    isSpeciesFallback: true,
+  };
+}
