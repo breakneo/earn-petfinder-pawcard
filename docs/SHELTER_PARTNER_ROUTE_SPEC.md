@@ -1,7 +1,7 @@
 # PawCard — Public-Safe Shelter Partner & QR Landing Route Specification
 
 > **Compliance Status**: Strict Rule 4b & Anti-Scraping Safe  
-> **Active Routes (Client-Side Hash Anchors)**: `#/partner`, `#/partner-demo`, `#/shelter-card` (also accepts `#partner`, `#partner-demo`, `#shelter-card`)  
+> **Active Routes (Client-Side Hash Anchors)**: `#/partner`, `#/partner-demo`, `#/shelter-card` (also accepts `#partner`, `#partner-demo`, `#shelter-card`, and double-hash sub-anchors such as `#/partner-demo/#shelter-card`)  
 > **Default QR Anchor URL**: `https://breakneo.github.io/earn-petfinder-pawcard/#/partner` (`59` bytes → ISO/IEC 18004 QR Version 4, `33×33` modules, ECC Level M)
 
 ---
@@ -23,7 +23,7 @@ Until formal written authorization is signed with real Malaysian shelter partner
 | Hash Pattern | Behavior | Notes |
 | :--- | :--- | :--- |
 | `#studio`, `#lookalikes`, `#room`, `#support` | Standard 4-tab consumer workbench | Preserves all R9 zero-scroll, symmetry, and mobile header (`<=99px`) invariants |
-| `#/partner`, `#/partner-demo`, `#/shelter-card` | Renders `PartnerLandingView` | Accessible via direct URL, QR scan, or subtle footer link (`Shelter Partners` / `救助站合作`) |
+| `#/partner`, `#/partner-demo`, `#/shelter-card`, `#/partner-demo/#shelter-card` | Renders `PartnerLandingView` | Accessible via direct URL, QR scan (Postcard or `$3` Guardian Certificate), or subtle footer link (`Shelter Partners` / `合作救助站`) |
 | `#/partner?buddy=<slug>` (optional) | Highlights matching illustrative buddy (`charcoal`, `marmalade`, etc.) | Falls back safely to the active matched buddy if slug is omitted or unknown |
 
 ---
@@ -66,5 +66,5 @@ When a verified shelter returns a signed Authorization Confirmation (from [`docs
 
 ### Operational Safeguards Required Before Flipping `mode` to `verified_shelter_partner`
 - **48-Hour Revocation / Adoption Close**: Setting `"status": "adopted"` or removing an entry in a static Git deploy auto-closes supporter entries and updates the landing page within minutes (guaranteed `<= 48h`).
-- **No Unconsented Generative Reuse**: Real shelter animal photos are never fed into third-party generative video models without explicit case-by-case written consent; the `$3` sample showcase continues using clearly labeled original synthetic media unless separately approved.
+- **No Unconsented Generative Reuse**: Real shelter animal photos are never fed into third-party generative video models without explicit case-by-case written consent; the `$5` Dual-Pet Film Pack sample showcase continues using clearly labeled original synthetic media unless separately approved.
 - **Direct-to-Shelter Split**: Licensed payment splits route net proceeds directly to the verified shelter sub-account with public redacted receipts.

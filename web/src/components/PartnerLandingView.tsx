@@ -10,6 +10,12 @@ interface PartnerLandingViewProps {
   onJumpToSupport: () => void;
 }
 
+function splitParenthetical(text: string): { main: string; paren: string | null } {
+  const match = text.match(/^(.*?)([（(][^）)]+[）)])$/);
+  if (!match) return { main: text, paren: null };
+  return { main: match[1].trimEnd(), paren: match[2] };
+}
+
 export function PartnerLandingView({
   buddy,
   locale,
@@ -18,12 +24,22 @@ export function PartnerLandingView({
 }: PartnerLandingViewProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [videoFailed, setVideoFailed] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const displayName = locale === "zh" ? buddy.nameZh : buddy.name;
   const displayCoat = locale === "zh" ? buddy.coatNoteZh : buddy.coatNoteEn;
   const displayRegion = locale === "zh" ? buddy.shelterRegionZh : buddy.shelterRegion;
   const displayStory = locale === "zh" ? buddy.storyZh : buddy.storyEn;
+  const regionParts = splitParenthetical(displayRegion);
+  const isStaticPreview = prefersReduced || videoFailed;
+
+  const handleRetryMedia = () => {
+    setVideoFailed(false);
+    setPosterFailed(false);
+    setRetryCount((c) => c + 1);
+  };
 
   const handleReplay = () => {
     const el = videoRef.current;
@@ -48,8 +64,8 @@ export function PartnerLandingView({
           </p>
           <h1 id="partner-heading" className="pane-title">
             {locale === "zh"
-              ? "合作救助站展示锚点与公开档案授权页"
-              : "Shelter Partner Anchor & Public Profile Authorization"}
+              ? "合作救助站公开档案示范页与授权说明"
+              : "Shelter Partner Showcase & Public Profile Authorization"}
           </h1>
           <p className="pane-subtitle">
             {locale === "zh"
@@ -99,7 +115,15 @@ export function PartnerLandingView({
                 </span>
                 <h2 className="partner-buddy-name">{displayName}</h2>
                 <p className="partner-buddy-sub">
-                  {displayCoat} · {displayRegion}
+                  <span>{displayCoat}</span>
+                  {" · "}
+                  <span>{regionParts.main}</span>
+                  {regionParts.paren && (
+                    <>
+                      {locale === "en" ? " " : ""}
+                      <span className="nowrap-token">{regionParts.paren}</span>
+                    </>
+                  )}
                 </p>
                 <p className="partner-wait-pill">
                   {locale === "zh"
@@ -137,51 +161,104 @@ export function PartnerLandingView({
               )}
             </div>
 
-            <div className="partner-video-frame">
-              {prefersReduced || videoFailed ? (
-                <img
-                  src={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
-                  alt={
-                    locale === "zh"
-                      ? "两只原创示范猫咪在暖阳沙发上相伴的静帧预览"
-                      : "Still preview of two original synthetic sample cats resting on a sunlit sofa"
-                  }
-                  width={R10_SYNTHETIC_FILM_SAMPLE.width}
-                  height={R10_SYNTHETIC_FILM_SAMPLE.height}
-                  className="partner-sample-media"
-                  data-testid="partner-sample-film-poster"
-                />
-              ) : (
-                <video
-                  ref={videoRef}
-                  className="partner-sample-media"
-                  data-testid="partner-sample-film-video"
-                  width={R10_SYNTHETIC_FILM_SAMPLE.width}
-                  height={R10_SYNTHETIC_FILM_SAMPLE.height}
-                  poster={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  preload="auto"
-                  aria-label={
-                    locale === "zh"
-                      ? "4 秒原创合成双宠合拍示范短片（静音循环）"
-                      : "4-second original synthetic dual-pet sample film (muted loop)"
-                  }
-                  onError={() => setVideoFailed(true)}
+            <div className={`partner-video-frame ${posterFailed ? "is-offline-fallback" : ""}`}>
+              {posterFailed ? (
+                <div
+                  className="sample-offline-card"
+                  role="status"
+                  data-testid="partner-sample-offline-fallback"
                 >
-                  <source src={R10_SYNTHETIC_FILM_SAMPLE.webmUrl} type="video/webm" />
-                  <source
-                    src={R10_SYNTHETIC_FILM_SAMPLE.mp4Url}
-                    type="video/mp4"
-                    onError={() => setVideoFailed(true)}
+                  <svg
+                    viewBox="0 0 48 48"
+                    width="36"
+                    height="36"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="6" y="10" width="36" height="28" rx="6" />
+                    <path d="M18 20l12 4-12 4v-8z" fill="currentColor" opacity="0.22" />
+                    <path d="M10 34l8-8 6 5 5-4 9 7" opacity="0.55" />
+                  </svg>
+                  <p className="sample-offline-title">
+                    {locale === "zh"
+                      ? "示范短片暂不可用（离线或网络受限）"
+                      : "Sample clip temporarily unavailable offline"}
+                  </p>
+                  <p className="sample-offline-desc">
+                    {locale === "zh"
+                      ? "连网后可查看 4 秒原创合成双猫示范，其余救助档案与体验功能不受影响。"
+                      : "Reconnect to preview the 4s original synthetic sample; all profile and studio tools stay ready."}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-secondary compact-btn"
+                    onClick={handleRetryMedia}
+                  >
+                    {locale === "zh" ? "重新加载样片" : "Retry sample"}
+                  </button>
+                </div>
+              ) : isStaticPreview ? (
+                <>
+                  <img
+                    key={`partner-poster-${retryCount}`}
+                    src={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
+                    alt={
+                      locale === "zh"
+                        ? "两只原创示范猫咪在暖阳沙发上相伴的静帧预览"
+                        : "Still preview of two original synthetic sample cats resting on a sunlit sofa"
+                    }
+                    width={R10_SYNTHETIC_FILM_SAMPLE.width}
+                    height={R10_SYNTHETIC_FILM_SAMPLE.height}
+                    className="partner-sample-media"
+                    data-testid="partner-sample-film-poster"
+                    onError={() => setPosterFailed(true)}
                   />
-                </video>
+                  <span className="partner-video-chip" data-testid="partner-sample-film-chip">
+                    {locale === "zh"
+                      ? "原创合成样片 · 静态预览"
+                      : "Original sample · Static preview"}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <video
+                    key={`partner-video-${retryCount}`}
+                    ref={videoRef}
+                    className="partner-sample-media"
+                    data-testid="partner-sample-film-video"
+                    width={R10_SYNTHETIC_FILM_SAMPLE.width}
+                    height={R10_SYNTHETIC_FILM_SAMPLE.height}
+                    poster={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    preload="auto"
+                    aria-label={
+                      locale === "zh"
+                        ? "4 秒原创合成双宠合拍示范短片（静音循环）"
+                        : "4-second original synthetic dual-pet sample film (muted loop)"
+                    }
+                    onError={() => setVideoFailed(true)}
+                  >
+                    <source src={R10_SYNTHETIC_FILM_SAMPLE.webmUrl} type="video/webm" />
+                    <source
+                      src={R10_SYNTHETIC_FILM_SAMPLE.mp4Url}
+                      type="video/mp4"
+                      onError={() => setVideoFailed(true)}
+                    />
+                  </video>
+                  <span className="partner-video-chip" data-testid="partner-sample-film-chip">
+                    {locale === "zh"
+                      ? "原创合成样片 · 静音 4 秒"
+                      : "Original sample · 4s muted"}
+                  </span>
+                </>
               )}
-              <span className="partner-video-chip">
-                {locale === "zh" ? "原创合成样片 · 静音 4 秒" : "Original synthetic sample · 4s muted"}
-              </span>
             </div>
           </article>
         </div>

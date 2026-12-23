@@ -107,7 +107,7 @@ export interface MatchedShelterBuddy {
   matchScore: number;
 }
 
-export type TierId = "seasonal_frame" | "cozy_decor" | "guardian_seal";
+export type TierId = "seasonal_frame" | "guardian_seal" | "dual_pet_film";
 
 export interface SupportTier {
   id: TierId;

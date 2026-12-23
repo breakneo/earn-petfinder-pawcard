@@ -1,4 +1,5 @@
 import { MEDIA_ASSETS_ENABLED, PET_MEDIA_SLOTS, ROOM_PROP_SLOTS } from "../data/mediaSlots";
+import { drawEmbossedWaxSealOnCanvas, resolveTierEntitlements } from "./guardianCertificate";
 import type { Locale, MatchedShelterBuddy, PetProfile, PhotoFrameStyle, TierId } from "../types";
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -343,9 +344,8 @@ export async function renderPawCardCanvas(
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
-  const hasSeasonal = unlockedTiers.has("seasonal_frame");
-  const hasDecor = unlockedTiers.has("cozy_decor");
-  const hasGuardian = unlockedTiers.has("guardian_seal");
+  const { hasSeasonalFrame: hasSeasonal, hasGuardianKeepsake } =
+    resolveTierEntitlements(unlockedTiers);
 
   // Outer card paper background
   ctx.fillStyle = "#FBFBF7";
@@ -516,54 +516,37 @@ export async function renderPawCardCanvas(
     }
   }
 
-  // $3 Paired Keepsake Ribbon inside the portrait stage bottom-left when unlocked
-  if (hasDecor && match) {
+  // $3 Gilded Guardian Nameplate + Embossed Wax Seal inside the portrait stage when unlocked
+  if (hasGuardianKeepsake && match) {
     const petLabel = pet.name || (locale === "zh" ? "麻薯" : "Mochi");
     const buddyLabel = locale === "zh" ? match.buddy.nameZh : match.buddy.name;
     const badgeLabel =
       locale === "zh"
-        ? `♥ 专属双宠印记 · ${petLabel} & ${buddyLabel}`
-        : `♥ Paired Keepsake · ${petLabel} & ${buddyLabel}`;
+        ? `♥ 鎏金守护铭牌 · ${petLabel} & ${buddyLabel}`
+        : `♥ Gilded Guardian · ${petLabel} & ${buddyLabel}`;
     ctx.save();
-    drawRoundedRect(ctx, 98, 600, 470, 46, 23);
-    ctx.fillStyle = "rgba(251, 247, 236, 0.94)";
+    drawRoundedRect(ctx, 98, 600, 480, 46, 23);
+    const plateGrad = ctx.createLinearGradient(98, 600, 578, 646);
+    plateGrad.addColorStop(0, "rgba(251, 243, 218, 0.96)");
+    plateGrad.addColorStop(0.5, "rgba(241, 219, 166, 0.96)");
+    plateGrad.addColorStop(1, "rgba(229, 194, 122, 0.96)");
+    ctx.fillStyle = plateGrad;
     ctx.fill();
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = "#D99326";
+    ctx.strokeStyle = "#B88428";
     ctx.stroke();
-    ctx.fillStyle = "#7D4E0D";
+    ctx.fillStyle = "#5F3C0A";
     ctx.font = "700 18px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText(badgeLabel, 118, 630, 430);
+    ctx.fillText(badgeLabel, 118, 630, 440);
     ctx.restore();
   }
 
-  // Guardian Wax Seal if unlocked (generous inner cream ring margin around text)
-  if (hasGuardian) {
-    const sealX = width - 146;
-    const sealY = 596;
-    ctx.save();
-    ctx.fillStyle = "#D95B38";
-    ctx.beginPath();
-    ctx.arc(sealX, sealY, 60, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#F7D9B4";
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.arc(sealX, sealY, 50, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = "#FFF9F2";
-    ctx.textAlign = "center";
-    if (locale === "zh") {
-      ctx.font = "700 14px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText("30天", sealX, sealY - 5, 82);
-      ctx.fillText("守护印章", sealX, sealY + 15, 82);
-    } else {
-      ctx.font = "700 12.5px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText("30-DAY", sealX, sealY - 5, 80);
-      ctx.fillText("GUARDIAN", sealX, sealY + 13, 80);
-    }
-    ctx.textAlign = "left";
-    ctx.restore();
+  // 3D Embossed Guardian Wax Seal if $3 (or $5) unlocked
+  if (hasGuardianKeepsake) {
+    drawEmbossedWaxSealOnCanvas(ctx, width - 144, 588, 56, locale, {
+      withRibbons: true,
+      compact: true,
+    });
   }
 
   // Personality radar bars

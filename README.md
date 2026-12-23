@@ -15,7 +15,7 @@
 - [`docs/SUBMISSION_CHECKLIST.md`](docs/SUBMISSION_CHECKLIST.md) — Deliverables checklist, `<= 1,500`-word Kaggle Writeup budget, open-source plan, and Superteam Earn Proof of Work draft.
 - [`ml/`](ml/) — Leakage-safe `GroupKFold(RescuerID)` training/evaluation pipeline (`train_eval.py`), schema-aligned synthetic smoke fixtures (`synthetic_data.py`), Kaggle Notebook generator (`build_notebook.py` → `ml/notebooks/pawcard_training_eval.ipynb`), lightweight exported browser weights (`ml/artifacts/pawcard_weights.json`), and unit tests (`ml/tests/test_pipeline.py`).
 - [`docs/ULTRA_MEDIA_MANIFEST.md`](docs/ULTRA_MEDIA_MANIFEST.md) — Photorealistic media asset manifest mapping all 12 original pet characters (portraits + 3–4s seamless loops), 2 living room backdrops, and 6 transparent prop overlays under `web/public/media/`.
-- [`web/`](web/) — Zero-backend Vite + React + TypeScript full-width desktop workbench (PawCard Studio, Mini Cozy Living Room, Lookalike Shelter Buddy, and `$2/$3/$5` digital keepsake preview) plus headless Chromium smoke test (`web/scripts/smoke_check.mjs`).
+- [`web/`](web/) — Zero-backend Vite + React + TypeScript full-width desktop workbench (PawCard Studio, Lookalike Shelter Buddy, Keepsake Room, `$2` Blossom Frame / `$3` Gilded Guardian Certificate / `$5` Dual-Pet Film Pack preview, and `#/partner` showcase) plus headless Chromium + WebKit smoke test (`web/scripts/smoke_check.mjs`).
 
 ## Quickstart
 

@@ -10,9 +10,9 @@ import { chromium, webkit } from "playwright-core";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "..");
 const DIST_DIR = path.join(WEB_DIR, "dist");
-const DEFAULT_R10_SHOTS =
-  "/Users/neo/Library/Application Support/orca/chat-scratch/21203f76c6139ea33234ea05d2627611/pawcard-r10-shots";
-const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R10_SHOTS;
+const DEFAULT_R11_SHOTS =
+  "/Users/neo/Library/Application Support/orca/chat-scratch/4802c98220babdc6b289d492dff99456/pawcard-r11-shots";
+const SHOTS_DIR = process.env.PAWCARD_SHOTS_DIR || DEFAULT_R11_SHOTS;
 const EXPECTED_QR_URL = "https://breakneo.github.io/earn-petfinder-pawcard/#/partner";
 
 const MIME = {
@@ -1196,22 +1196,71 @@ async function run() {
       throw new Error(`Black cat mis-matched! Got ${JSON.stringify(blackCatTop)}`);
     }
 
-    // Unlock $2/$3/$5 perks
+    // Unlock $2 -> then $3 (Gilded Guardian Certificate) -> verify $3 perks & Certificate Modal + PNG export (EN) WITHOUT claiming $5 film!
     await page.locator('[role="tab"][data-tab="support"]').click();
     await page.waitForTimeout(220);
     await page.locator('[data-tier-btn="seasonal_frame"]').click();
-    await page.locator('[data-tier-btn="cozy_decor"]').click();
     await page.locator('[data-tier-btn="guardian_seal"]').click();
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(220);
+
+    const tier3OnlyCheck = await page.evaluate(() => {
+      const miniRoom = document.querySelector('[data-testid="support-mini-room"]');
+      return {
+        miniRoomMode: miniRoom?.getAttribute("data-mini-room-mode"),
+        hasCertBtn: document.querySelectorAll('[data-testid="support-open-certificate"]').length === 1,
+        hasSeal: document.querySelectorAll('[data-testid="support-preview-seal"]').length === 1,
+        hasRoomBadge: document.querySelectorAll('[data-testid="support-preview-room-badge"]').length === 1,
+        hasLampAura: document.querySelectorAll('[data-testid="support-preview-lamp-aura"]').length > 0,
+      };
+    });
+    if (
+      tier3OnlyCheck.miniRoomMode !== "keepsake" ||
+      !tier3OnlyCheck.hasCertBtn ||
+      !tier3OnlyCheck.hasSeal ||
+      !tier3OnlyCheck.hasRoomBadge ||
+      tier3OnlyCheck.hasLampAura
+    ) {
+      throw new Error(`R11 $3-only gating check failed: ${JSON.stringify(tier3OnlyCheck)}`);
+    }
+
+    // Open $3 Gilded Guardian Certificate modal in EN -> audit a11y + EN isolation + download 1200x1500 PNG
+    await page.getByTestId("support-open-certificate").click();
+    await page.waitForTimeout(260);
+    await auditLanguageIsolation(page, "en", "EN 1440x900 Guardian Certificate Modal");
+    if (axeSource) {
+      await runAxeIfAvailable(page, axeSource, "EN 1440x900 Guardian Certificate Modal");
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "guardian-certificate-modal-en.png") });
+    const certEnDlPromise = page.waitForEvent("download");
+    await page.getByTestId("guardian-cert-download").click();
+    const certEnDl = await certEnDlPromise;
+    const certEnPath = path.join(SHOTS_DIR, "guardian-certificate-export-en.png");
+    await certEnDl.saveAs(certEnPath);
+    const certEnBytes = fs.readFileSync(certEnPath);
+    if (certEnBytes.length < 40000 || certEnBytes[0] !== 0x89 || certEnBytes[1] !== 0x50) {
+      throw new Error(`R11 EN Guardian Certificate PNG invalid: ${certEnBytes.length} bytes`);
+    }
+    await page.getByTestId("guardian-cert-close").click();
+    await page.waitForTimeout(180);
+
+    // Now unlock $5 (Dual-Pet Film Pack) -> switches preview to 4s sample film + lights lamp aura
+    await page.locator('[data-tier-btn="dual_pet_film"]').click();
+    await page.waitForTimeout(220);
     const supportOk = await page.evaluate(() => {
       const trustText = document.querySelector('[data-testid="shelter-trust-note"]')?.textContent || "";
       const sampleVideo = document.querySelector('[data-testid="support-sample-film-video"]');
       const sampleBadge = document.querySelector('[data-testid="support-sample-film-badge"]')?.textContent?.trim() || "";
+      const rows = Array.from(document.querySelectorAll('[data-testid="live-ledger-table"] tbody tr')).map(
+        (tr) => tr.textContent || ""
+      );
       return {
         seal: document.querySelectorAll('[data-testid="support-preview-seal"]').length === 1,
         roomBadge: document.querySelectorAll('[data-testid="support-preview-room-badge"]').length === 1,
         lampAura: document.querySelectorAll('[data-testid="support-preview-lamp-aura"]').length === 1,
         ledger: document.querySelectorAll('[data-testid="live-ledger-table"]').length === 1,
+        hasDollar445: rows.some((r) => r.includes("$4.45")),
+        hasDollar275: rows.some((r) => r.includes("$2.75")),
+        hasDollar177: rows.some((r) => r.includes("$1.77")),
         hasSampleVideo: Boolean(
           sampleVideo &&
             sampleVideo.muted &&
@@ -1232,14 +1281,17 @@ async function run() {
       !supportOk.roomBadge ||
       !supportOk.lampAura ||
       !supportOk.ledger ||
+      !supportOk.hasDollar445 ||
+      !supportOk.hasDollar275 ||
+      !supportOk.hasDollar177 ||
       !supportOk.hasSampleVideo ||
-      !/synthetic/i.test(supportOk.sampleBadge) ||
+      !/4s muted/i.test(supportOk.sampleBadge) ||
       !supportOk.trustNoteOk
     ) {
-      throw new Error(`Support live preview/4s sample/ledger/trust-note check failed: ${JSON.stringify(supportOk)}`);
+      throw new Error(`R11 Support live preview/4s sample/ledger/trust-note check failed: ${JSON.stringify(supportOk)}`);
     }
     await page.screenshot({ path: path.join(SHOTS_DIR, "support-tab-en.png") });
-    r7Checks.push("support-tab: $2/$3/$5 unlocks + R10 4s synthetic dual-cat sample video + transparent ledger + direct-to-shelter trust note verified");
+    r7Checks.push("R11 support-tab: $2 ($1.77) / $3 Guardian Certificate ($2.75) / $5 Dual-Pet Film Pack ($4.45) + 4s sample + transparent ledger verified");
 
     // Verify neutral name in ZH ("我的毛孩", NEVER "麻薯") + clean ZH keepsake idle dialogue (BUG-R7-03) + R7.2 ZH clean tabs & red heart!
     await page.locator('[role="tab"][data-tab="room"]').click();
@@ -1478,9 +1530,25 @@ async function run() {
       zhThumbPaths.push(tp);
     }
 
-    // Real macOS CoreImage QR decode verification across 1920x1080 AND downscaled 400px/500px/600px EN+ZH thumbnails!
+    // Open $3 Gilded Guardian Certificate modal directly from Keepsake Room gilded nameplate in ZH -> verify strict ZH isolation + axe-core + export 1200x1500 ZH PNG!
+    await page.getByTestId("room-paired-badge").click();
+    await page.waitForTimeout(260);
+    await auditLanguageIsolation(page, "zh", "ZH 1440x900 Guardian Certificate Modal");
+    if (axeSource) {
+      await runAxeIfAvailable(page, axeSource, "ZH 1440x900 Guardian Certificate Modal");
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "guardian-certificate-modal-zh.png") });
+    const certZhDlPromise = page.waitForEvent("download");
+    await page.getByTestId("guardian-cert-download").click();
+    const certZhDl = await certZhDlPromise;
+    const certZhPath = path.join(SHOTS_DIR, "guardian-certificate-export-zh.png");
+    await certZhDl.saveAs(certZhPath);
+    await page.getByTestId("guardian-cert-close").click();
+    await page.waitForTimeout(180);
+
+    // Real macOS CoreImage QR decode verification across 1920x1080 + 400/500/600px EN+ZH postcards AND 1200x1500 EN+ZH Guardian Certificates!
     const qrVerifierScript = path.join(__dirname, "verify_qr_coreimage.swift");
-    const qrTargets = [exportedPath, ...enThumbPaths, zhExportPath, ...zhThumbPaths];
+    const qrTargets = [exportedPath, ...enThumbPaths, zhExportPath, ...zhThumbPaths, certEnPath, certZhPath];
     const qrRawOut = execFileSync("swift", [qrVerifierScript, ...qrTargets], {
       encoding: "utf-8",
       timeout: 30000,
@@ -1489,12 +1557,12 @@ async function run() {
     for (const row of qrResults) {
       if (!row.ok || !Array.isArray(row.decoded) || row.decoded[0] !== EXPECTED_QR_URL) {
         throw new Error(
-          `R10 CoreImage QR decode failed for ${row.file} (${row.width}x${row.height}): got ${JSON.stringify(row)}`
+          `R11 CoreImage QR decode failed for ${row.file} (${row.width}x${row.height}): got ${JSON.stringify(row)}`
         );
       }
     }
     r7Checks.push(
-      `R10 coreimage-qr-decode: 8/8 PASS (EN+ZH @ 1920px, 600px, 500px, 400px -> ${EXPECTED_QR_URL})`
+      `R11 coreimage-qr-decode: 10/10 PASS (8x Postcard EN+ZH 1920..400px + 2x 1200x1500 Guardian Certificate EN+ZH -> ${EXPECTED_QR_URL})`
     );
 
     await page.getByTestId("room-copy-caption").click();
@@ -1531,11 +1599,11 @@ async function run() {
     await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(200);
 
-    // Verify ZH Sample Film Preview notice, R8-N2 always-visible lighting hint & strict ZH isolation
+    // Verify ZH Sample Film Preview notice ($5 pack), R8-N2 always-visible lighting hint & strict ZH isolation
     await page.locator('[data-room-mode="sample-reel"]').click();
     await page.waitForTimeout(300);
     const zhSampleNotice = await page.getByTestId("sample-reel-notice").innerText();
-    if (!zhSampleNotice.includes("示范样片") || !zhSampleNotice.includes("3 美元")) {
+    if (!zhSampleNotice.includes("示范样片") || !zhSampleNotice.includes("5 美元")) {
       throw new Error(`ZH sample reel disclosure mismatch: ${zhSampleNotice}`);
     }
     const zhSampleHint = await page.getByTestId("sample-weather-hint").innerText();
@@ -1604,7 +1672,7 @@ async function run() {
     await page.locator('[data-room-mode="sample-reel"]').click();
     await page.waitForTimeout(400);
     const enSampleNotice = await page.getByTestId("sample-reel-notice").innerText();
-    if (!enSampleNotice.includes("Sample reel") || !enSampleNotice.includes("$3 Guardian Pack")) {
+    if (!enSampleNotice.includes("Sample reel") || !enSampleNotice.includes("$5 Dual-Pet Film Pack")) {
       throw new Error(`EN sample reel disclosure mismatch: ${enSampleNotice}`);
     }
     const enSampleHint = await page.getByTestId("sample-weather-hint").innerText();
@@ -1646,11 +1714,20 @@ async function run() {
       throw new Error(`Sample reel cc-rainy-lamp-off failed: ${JSON.stringify(ccLampOffAudit)}`);
     }
 
-    // Check dog-dog sample reel
+    // Check dog-dog sample reel + honest dog note on Support $5 video preview
     await page.locator('[role="tab"][data-tab="studio"]').click();
     await page.waitForTimeout(160);
     await page.locator('.species-toggle [role="radio"]', { hasText: "Dog" }).click();
     await page.waitForTimeout(220);
+    await page.locator('[role="tab"][data-tab="support"]').click();
+    await page.waitForTimeout(220);
+    await page.getByTestId("support-preview-mode-film").click();
+    await page.waitForTimeout(200);
+    const dogNoteText = await page.getByTestId("support-dog-sample-note").innerText();
+    if (!/dual-cat sample/i.test(dogNoteText) || !/uploaded photos/i.test(dogNoteText)) {
+      throw new Error(`R11 Dog profile $5 film preview missing honest sample disclosure: "${dogNoteText}"`);
+    }
+    r7Checks.push("R11 dog-honesty-note: selecting Dog shows clear dual-cat sample preview disclosure on $5 film preview");
     await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(360);
     await assertRoomVideoAndHotspots(page, "dd-sunny-idle", 45, 72, "dd-sunny-idle");
@@ -1814,19 +1891,24 @@ async function run() {
                   const switcher = document.querySelector(".room-mode-switcher")?.getBoundingClientRect();
                   const photoWin = document.querySelector('[data-testid="keepsake-right-frame"] .keepsake-photo-window')?.getBoundingClientRect();
                   const waitBadge = document.querySelector('[data-testid="keepsake-wait-badge"]')?.getBoundingClientRect();
+                  const heart = document.querySelector(".keepsake-heart-connector")?.getBoundingClientRect();
+                  const rightRibbon = document.querySelector('[data-testid="keepsake-right-frame"] .polaroid-ribbon')?.getBoundingClientRect();
                   const caption = document.querySelector(".room-moment-caption")?.textContent?.trim() || "";
+                  const heartToRibbonGap = heart && rightRibbon ? Math.round(rightRibbon.top - heart.bottom) : -999;
                   return {
                     switcherRatio: modeBar && switcher ? Number((switcher.width / modeBar.width).toFixed(2)) : 1,
                     waitBadgeBelowMid: Boolean(photoWin && waitBadge && waitBadge.top > photoWin.top + photoWin.height * 0.45),
                     hasDirectionalCopy: /下方|\bbelow\b/i.test(caption),
+                    heartToRibbonGap,
                   };
                 });
                 if (
                   roomMobileCheck.switcherRatio > 0.9 ||
                   !roomMobileCheck.waitBadgeBelowMid ||
-                  roomMobileCheck.hasDirectionalCopy
+                  roomMobileCheck.hasDirectionalCopy ||
+                  roomMobileCheck.heartToRibbonGap < 4
                 ) {
-                  throw new Error(`R9 Mobile Keepsake Room layout/copy check failed (${ctxLabel}): ${JSON.stringify(roomMobileCheck)}`);
+                  throw new Error(`R11 Mobile Keepsake Room layout/copy/P2-03 heart-gap check failed (${ctxLabel}): ${JSON.stringify(roomMobileCheck)}`);
                 }
 
                 // R8-N3: Toggle rainy night mode on mobile -> verify weather tooltip does NOT stay visible or overlap Polaroid caption!
@@ -1911,8 +1993,8 @@ async function run() {
           await mPage.locator('[role="tab"][data-tab="support"]').click();
           await mPage.waitForTimeout(180);
           await mPage.locator('[data-tier-btn="seasonal_frame"]').click();
-          await mPage.locator('[data-tier-btn="cozy_decor"]').click();
           await mPage.locator('[data-tier-btn="guardian_seal"]').click();
+          await mPage.locator('[data-tier-btn="dual_pet_film"]').click();
           await mPage.waitForTimeout(200);
 
           const unlockedSupportCheck = await mPage.evaluate(() => {
@@ -2113,7 +2195,7 @@ async function run() {
       await pPage.goto(url, { waitUntil: "networkidle" });
       await pPage.waitForTimeout(220);
 
-      // Modify nickname, trait slider, language (EN->ZH), lighting (sunny->rainy), Support unlocks ($2+$3)
+      // Modify nickname, trait slider, language (EN->ZH), lighting (sunny->rainy), Support unlocks ($2+$5 -> verifies $5 includes $3 perks!)
       await pPage.locator("#pet-name-input").fill("小橘子");
       await pPage.locator("#slider-goofy").fill("91");
       await pPage.getByRole("button", { name: "Switch language to Chinese" }).click();
@@ -2121,8 +2203,16 @@ async function run() {
       await pPage.locator('[role="tab"][data-tab="support"]').click();
       await pPage.waitForTimeout(160);
       await pPage.locator('[data-tier-btn="seasonal_frame"]').click();
-      await pPage.locator('[data-tier-btn="cozy_decor"]').click();
-      await pPage.waitForTimeout(160);
+      await pPage.locator('[data-tier-btn="dual_pet_film"]').click();
+      await pPage.waitForTimeout(180);
+      const fiveIncludesThree = await pPage.evaluate(() => ({
+        hasCertBtn: document.querySelectorAll('[data-testid="support-open-certificate"]').length === 1,
+        hasSeal: document.querySelectorAll('[data-testid="support-preview-seal"]').length === 1,
+        hasLampAura: document.querySelectorAll('[data-testid="support-preview-lamp-aura"]').length === 1,
+      }));
+      if (!fiveIncludesThree.hasCertBtn || !fiveIncludesThree.hasSeal || !fiveIncludesThree.hasLampAura) {
+        throw new Error(`R11 $5 unlock did not include $3 keepsake perks: ${JSON.stringify(fiveIncludesThree)}`);
+      }
       await pPage.locator('[role="tab"][data-tab="room"]').click();
       await pPage.waitForTimeout(180);
       await pPage.getByTestId("room-weather-toggle").click();
@@ -2233,20 +2323,46 @@ async function run() {
       await partnerPage.waitForTimeout(180);
       await auditDesktopSymmetryAndNoScroll(partnerPage, "EN 1280x720 #/partner");
 
-      // Switch to ZH on #/partner-demo -> verify strict ZH isolation, zero straight quotes & 4s sample video
+      // Verify P2-01 double-hash sub-anchor `#/partner-demo/#shelter-card` resolves cleanly to Partner view (NOT Studio!)
       await partnerPage.setViewportSize({ width: 1440, height: 900 });
-      await partnerPage.goto(`${url}/#/partner-demo`, { waitUntil: "networkidle" });
+      await partnerPage.goto(`${url}/#/partner-demo/#shelter-card`, { waitUntil: "networkidle" });
       await partnerPage.waitForTimeout(220);
+      const doubleHashOk = (await partnerPage.locator('[data-testid="partner-landing-view"]').count()) === 1;
+      if (!doubleHashOk) {
+        throw new Error("R11 P2-01 double-hash route #/partner-demo/#shelter-card fell back to Studio!");
+      }
       await partnerPage.getByRole("button", { name: "Switch language to Chinese" }).click();
       await partnerPage.waitForTimeout(220);
-      await auditLanguageIsolation(partnerPage, "zh", "ZH 1440x900 #/partner-demo");
-      await auditDesktopSymmetryAndNoScroll(partnerPage, "ZH 1440x900 #/partner-demo");
+      const zhPartnerText = await partnerPage.locator("main").innerText();
+      if (zhPartnerText.includes("展示锚点")) {
+        throw new Error("R11 P2-04 stiff copy '展示锚点' still present on ZH Partner page!");
+      }
+      await auditLanguageIsolation(partnerPage, "zh", "ZH 1440x900 #/partner-demo/#shelter-card");
+      await auditDesktopSymmetryAndNoScroll(partnerPage, "ZH 1440x900 #/partner-demo/#shelter-card");
       if (axeSource) {
-        await runAxeIfAvailable(partnerPage, axeSource, "ZH 1440x900 #/partner-demo");
+        await runAxeIfAvailable(partnerPage, axeSource, "ZH 1440x900 #/partner-demo/#shelter-card");
       }
       await partnerPage.screenshot({ path: path.join(SHOTS_DIR, "desktop-1440x900-partner-zh.png") });
 
-      // Verify #/shelter-card alias + mobile 390x844 layout & return to Studio
+      // Verify P2-04 reduced-motion static preview badge copy on Partner page
+      await partnerPage.emulateMedia({ reducedMotion: "reduce" });
+      await partnerPage.waitForTimeout(180);
+      const reducedPartnerBadge = await partnerPage.evaluate(() => ({
+        hasVideo: document.querySelectorAll('[data-testid="partner-sample-film-video"]').length,
+        hasPoster: document.querySelectorAll('[data-testid="partner-sample-film-poster"]').length,
+        chip: document.querySelector('[data-testid="partner-sample-film-chip"]')?.textContent?.trim() || "",
+      }));
+      if (
+        reducedPartnerBadge.hasVideo !== 0 ||
+        reducedPartnerBadge.hasPoster !== 1 ||
+        !reducedPartnerBadge.chip.includes("静态预览")
+      ) {
+        throw new Error(`R11 P2-04 reduced-motion Partner badge check failed: ${JSON.stringify(reducedPartnerBadge)}`);
+      }
+      await partnerPage.emulateMedia({ reducedMotion: "no-preference" });
+      await partnerPage.waitForTimeout(160);
+
+      // Verify #/shelter-card alias + mobile 390x844 layout & P2-04 nowrap `（演示档案）` + return to Studio
       await partnerPage.setViewportSize({ width: 390, height: 844 });
       await partnerPage.goto(`${url}/#/shelter-card`, { waitUntil: "networkidle" });
       await partnerPage.waitForTimeout(240);
@@ -2254,19 +2370,22 @@ async function run() {
       await auditMinFontSizeOnMobile(partnerPage, "ZH 390x844 #/shelter-card");
       const partnerMobileCheck = await partnerPage.evaluate(() => {
         const header = document.querySelector(".site-header")?.getBoundingClientRect();
+        const demoParen = document.querySelector(".partner-buddy-sub .nowrap-token");
         return {
           sw: document.documentElement.scrollWidth,
           cw: document.documentElement.clientWidth,
           headerH: header ? Math.round(header.height) : 999,
           hasView: Boolean(document.querySelector('[data-testid="partner-landing-view"]')),
+          demoParenLines: demoParen ? demoParen.getClientRects().length : 0,
         };
       });
       if (
         !partnerMobileCheck.hasView ||
         partnerMobileCheck.sw > partnerMobileCheck.cw ||
-        partnerMobileCheck.headerH > 99
+        partnerMobileCheck.headerH > 99 ||
+        partnerMobileCheck.demoParenLines !== 1
       ) {
-        throw new Error(`R10 Mobile 390x844 #/shelter-card check failed: ${JSON.stringify(partnerMobileCheck)}`);
+        throw new Error(`R11 Mobile 390x844 #/shelter-card check failed: ${JSON.stringify(partnerMobileCheck)}`);
       }
       if (axeSource) {
         await runAxeIfAvailable(partnerPage, axeSource, "ZH 390x844 #/shelter-card");
@@ -2291,7 +2410,43 @@ async function run() {
         throw new Error("R10 Partner landing 'Open PawCard Studio' CTA did not return to Studio");
       }
       await partnerCtx.close();
-      r7Checks.push("R10 partner-landing-route: #/partner, #/partner-demo & #/shelter-card verified EN+ZH on 1440/1280/390px with 4s synthetic sample video & axe-core 0");
+
+      // P2-02 Fault Test: Block `/media/samples/**` on Partner & Support -> verify warm cream offline fallback card (ZERO broken img icon!)
+      const faultCtx = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        locale: "en-US",
+      });
+      const faultPage = await faultCtx.newPage();
+      await faultPage.route("**/media/samples/**", (route) => route.abort());
+      await faultPage.goto(`${url}/#/partner`, { waitUntil: "networkidle" });
+      await faultPage.waitForTimeout(350);
+      const partnerFaultCheck = await faultPage.evaluate(() => {
+        const fallback = document.querySelector('[data-testid="partner-sample-offline-fallback"]');
+        const brokenImgs = Array.from(document.querySelectorAll("img")).filter(
+          (img) => img.complete && img.naturalWidth === 0
+        ).length;
+        return { hasFallback: Boolean(fallback), brokenImgs };
+      });
+      if (!partnerFaultCheck.hasFallback || partnerFaultCheck.brokenImgs > 0) {
+        throw new Error(`R11 P2-02 Partner media-blocked fallback failed: ${JSON.stringify(partnerFaultCheck)}`);
+      }
+      if (axeSource) {
+        await runAxeIfAvailable(faultPage, axeSource, "EN 1440x900 Partner Media-Blocked Fallback");
+      }
+      await faultPage.screenshot({ path: path.join(SHOTS_DIR, "fault-partner-media-blocked.png") });
+
+      // Also verify Support $5 film preview offline fallback
+      await faultPage.goto(`${url}/#support`, { waitUntil: "networkidle" });
+      await faultPage.waitForTimeout(220);
+      await faultPage.getByTestId("support-preview-mode-film").click();
+      await faultPage.waitForTimeout(350);
+      const supportFaultOk = (await faultPage.locator('[data-testid="support-sample-offline-fallback"]').count()) === 1;
+      if (!supportFaultOk) {
+        throw new Error("R11 P2-02 Support 4s film media-blocked offline fallback missing!");
+      }
+      await faultCtx.close();
+
+      r7Checks.push("R11 partner+P2: #/partner-demo/#shelter-card (P2-01), warm offline fallback (P2-02), mobile heart gap >=4px (P2-03), natural ZH copy + reduced-motion static preview (P2-04) verified");
     }
 
     r7Checks.push("R8 sliders-3-color-aligned: #slider-goofy/shy/cuddly strictly match left card coral/meadow/honey");
@@ -2302,7 +2457,7 @@ async function run() {
     if (failedResponses.length > 0) throw new Error(`HTTP >=400 responses: ${failedResponses.join("; ")}`);
     if (errors.length > 0) throw new Error(`Browser runtime errors: ${errors.join("; ")}`);
 
-    console.log("R10_SMOKE_PASS");
+    console.log("R11_SMOKE_PASS");
     console.log("MEDIA_HTTP200:", JSON.stringify(mediaAudit));
     console.log("R7_CHECKS:", JSON.stringify(r7Checks));
     console.log("SYMMETRY_ALL_PASS:", symmetryReport.length, "checks (all 0px diff, 0px overflow)");
