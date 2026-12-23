@@ -492,8 +492,14 @@ export function SupportSandbox({
                     </div>
                   </>
                 )}
-                {hasGuardianKeepsake && <span className="mini-sunbeam-wash" aria-hidden="true" />}
-                {hasFilmPack && (
+                {hasGuardianKeepsake && miniRoomMode === "keepsake" && (
+                  <span
+                    className="mini-sunbeam-wash"
+                    data-testid="support-preview-sunbeam-wash"
+                    aria-hidden="true"
+                  />
+                )}
+                {hasFilmPack && miniRoomMode === "keepsake" && (
                   <span
                     className="mini-lamp-aura"
                     data-testid="support-preview-lamp-aura"

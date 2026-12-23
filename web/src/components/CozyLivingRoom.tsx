@@ -540,23 +540,24 @@ export function CozyLivingRoom({
       ctx.fillStyle = scrim;
       ctx.fillRect(0, 0, exportW, exportH);
 
-      // $3 Golden sunbeam wash
+      // $3 Golden sunbeam wash (delicate warm shaft, zero glare)
       if (hasDecor) {
         const wash = ctx.createLinearGradient(0, 0, exportW * 0.74, exportH * 0.74);
-        wash.addColorStop(0, "rgba(255, 222, 146, 0.34)");
-        wash.addColorStop(0.5, "rgba(255, 228, 168, 0.12)");
+        wash.addColorStop(0, isRainy ? "rgba(255, 206, 126, 0.14)" : "rgba(255, 224, 152, 0.15)");
+        wash.addColorStop(0.5, "rgba(255, 228, 168, 0.06)");
         wash.addColorStop(1, "rgba(255, 228, 168, 0)");
         ctx.fillStyle = wash;
         ctx.fillRect(0, 0, exportW, exportH);
       }
 
-      // $5 Guardian / Rainy Warm Lamp Radial Glow
+      // $5 Guardian / Rainy Warm Lamp Radial Glow (soft ambient halo)
       if (showLampAura) {
         const lx = exportW * 0.91;
         const ly = exportH * 0.24;
         const glow = ctx.createRadialGradient(lx, ly, 24, lx, ly, 360);
-        glow.addColorStop(0, hasGuardian ? "rgba(255, 216, 118, 0.62)" : "rgba(255, 206, 114, 0.42)");
-        glow.addColorStop(0.55, "rgba(252, 196, 88, 0.16)");
+        const peakAlpha = isRainy ? (hasGuardian ? 0.36 : 0.28) : 0.2;
+        glow.addColorStop(0, `rgba(255, 216, 124, ${peakAlpha})`);
+        glow.addColorStop(0.55, `rgba(252, 196, 88, ${(peakAlpha * 0.38).toFixed(2)})`);
         glow.addColorStop(1, "rgba(255, 212, 126, 0)");
         ctx.fillStyle = glow;
         ctx.beginPath();
@@ -933,8 +934,8 @@ export function CozyLivingRoom({
 
       if (hasDecor) {
         const wash = ctx.createLinearGradient(0, 0, exportW * 0.72, exportH * 0.72);
-        wash.addColorStop(0, "rgba(255, 224, 152, 0.28)");
-        wash.addColorStop(0.5, "rgba(255, 228, 168, 0.10)");
+        wash.addColorStop(0, isRainy ? "rgba(255, 206, 126, 0.14)" : "rgba(255, 224, 152, 0.14)");
+        wash.addColorStop(0.5, "rgba(255, 228, 168, 0.05)");
         wash.addColorStop(1, "rgba(255, 228, 168, 0)");
         ctx.fillStyle = wash;
         ctx.fillRect(0, 0, exportW, exportH);
@@ -944,7 +945,8 @@ export function CozyLivingRoom({
         const lx = exportW * 0.93;
         const ly = exportH * 0.29;
         const glow = ctx.createRadialGradient(lx, ly, 24, lx, ly, 280);
-        glow.addColorStop(0, hasGuardian ? "rgba(255, 212, 112, 0.58)" : "rgba(255, 206, 114, 0.40)");
+        const peakAlpha = isRainy ? (hasGuardian ? 0.36 : 0.28) : 0.2;
+        glow.addColorStop(0, `rgba(255, 214, 122, ${peakAlpha})`);
         glow.addColorStop(1, "rgba(255, 212, 126, 0)");
         ctx.fillStyle = glow;
         ctx.beginPath();
