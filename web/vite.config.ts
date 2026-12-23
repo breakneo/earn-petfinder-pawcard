@@ -1,9 +1,11 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+const base = process.env.VITE_BASE_PATH || "./";
+
 export default defineConfig({
   plugins: [react()],
-  base: "./",
+  base,
   build: {
     target: "esnext",
     outDir: "dist",

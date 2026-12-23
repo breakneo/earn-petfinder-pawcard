@@ -3,6 +3,7 @@ import { PET_PRESETS } from "../data/companions";
 import {
   MEDIA_ASSETS_ENABLED,
   PET_MEDIA_SLOTS,
+  publicAssetUrl,
   resolveRoomHotspots,
   resolveRoomSceneMedia,
   resolveSpeciesPair,
@@ -261,9 +262,9 @@ export function CozyLivingRoom({
 
   const keepsakeBackdropUrl = isRainy
     ? lampOn
-      ? "/media/rooms/room-rainy-idle.webp"
-      : "/media/rooms/cd-rainy-lamp-off.webp"
-    : "/media/rooms/room-sunny-idle.webp";
+      ? publicAssetUrl("media/rooms/room-rainy-idle.webp")
+      : publicAssetUrl("media/rooms/cd-rainy-lamp-off.webp")
+    : publicAssetUrl("media/rooms/room-sunny-idle.webp");
 
   useEffect(() => {
     setBackdropVideoFailed(false);
