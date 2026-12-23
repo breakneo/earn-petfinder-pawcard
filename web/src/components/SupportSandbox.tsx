@@ -127,8 +127,8 @@ export function SupportSandbox({
           </h1>
           <p className="pane-subtitle">
             {locale === "zh"
-              ? "体验预览无真实扣费。免费端全在本地零开销；3\u00A0美元颁发高清鎏金守护证书与立体火漆铭牌，5\u00A0美元再加按需定制 4\u00A0秒真宠合拍短片与星火暖灯光晕。"
-              : "Preview mode (no real charge). Local keepsakes cost $0 to run; $3 awards a downloadable Gilded Guardian Certificate & embossed wax seal, while $5 adds a custom 4s dual-pet film."}
+              ? "体验预览无真实扣费。免费、2\u00A0美元与 3\u00A0美元均本地生成（0\u00A0制作成本）；仅 5\u00A0美元含 0.25\u00A0美元 4\u00A0秒合拍短片制作费。"
+              : "Preview mode (no real charge). Free, $2 & $3 keepsakes render locally ($0 production cost); only $5 includes the $0.25 4s custom film production cost."}
           </p>
         </div>
 
@@ -584,14 +584,14 @@ export function SupportSandbox({
                     : hasGuardianKeepsake || hasFilmPack
                     ? locale === "zh"
                       ? `已点亮 ${[
-                          hasGuardianKeepsake ? "3美元鎏金火漆与暖阳" : "",
-                          hasFilmPack ? "5美元星火暖灯与合拍" : "",
+                          hasGuardianKeepsake ? "3美元鎏金证书与火漆" : "",
+                          hasFilmPack ? "5美元4秒合拍资格" : "",
                         ]
                           .filter(Boolean)
                           .join("\u00A0· ")}`
-                      : `${hasGuardianKeepsake ? "$3 Gilded seal & sunbeam" : ""}${
+                      : `${hasGuardianKeepsake ? "$3 Gilded certificate & seal" : ""}${
                           hasGuardianKeepsake && hasFilmPack ? "\u00A0· " : ""
-                        }${hasFilmPack ? "$5 lamp aura & 4s\u00A0film" : ""}`
+                        }${hasFilmPack ? "$5 4s\u00A0custom\u00A0film" : ""}`
                     : locale === "zh"
                     ? "免费本地同框\u00A0· 点右侧预览 5 美元合拍样片"
                     : "Free local keepsake\u00A0· Tap 4s\u00A0film for $5\u00A0preview"}
@@ -613,22 +613,20 @@ export function SupportSandbox({
               <p className="ledger-sub">
                 {locale === "zh" ? (
                   <>
-                    免费同框、2 美元花瓣框与 3 美元鎏金守护证书均零服务器开销；仅{" "}
-                    <span className="nowrap-token">5 美元</span>专属合拍包含单次{" "}
-                    <span className="nowrap-token">4 秒</span>短片制作预算（约{" "}
-                    <span className="nowrap-token">0.15–0.35 美元，</span>按均值{" "}
-                    <span className="nowrap-token">0.25 美元计）</span>及支付通道费（
-                    <span className="nowrap-token">2.4% + 0.18 美元</span>），其余净额全部支持{" "}
+                    免费同框、2 美元花瓣框与 3 美元鎏金守护证书均本地生成、0 制作成本；仅{" "}
+                    <span className="nowrap-token">5 美元</span>专属合拍含{" "}
+                    <span className="nowrap-token">4 秒</span>定制短片制作费（
+                    <span className="nowrap-token">0.25 美元</span>）及支付通道费（
+                    <span className="nowrap-token">2.4% + 0.18 美元</span>），其余净额直达{" "}
                     <span className="nowrap-token">{displayBuddyName}</span>。
                   </>
                 ) : (
                   <>
-                    Free local keepsakes, $2 frame, and $3 Gilded Certificate run at $0 compute. Only the{" "}
-                    <span className="nowrap-token">$5 Film Pack</span> deducts on-demand 4s craft (
-                    <span className="nowrap-token">$0.15–$0.35</span> est., shown at{" "}
-                    <span className="nowrap-token">$0.25</span> avg) plus payment rail fees (2.4% +{" "}
-                    <span className="nowrap-token">$0.18</span>), routing the rest to{" "}
-                    <span className="nowrap-token">{displayBuddyName}</span>.
+                    Free, $2 &amp; $3 keepsakes render locally ($0 production cost). Only the{" "}
+                    <span className="nowrap-token">$5 Film Pack</span> includes the{" "}
+                    <span className="nowrap-token">$0.25</span> 4s custom film production cost plus
+                    payment rail fees (2.4% + <span className="nowrap-token">$0.18</span>), routing
+                    the rest to <span className="nowrap-token">{displayBuddyName}</span>.
                   </>
                 )}
               </p>
@@ -675,7 +673,7 @@ export function SupportSandbox({
                     <th scope="col">{locale === "zh" ? "数字藏品档位" : "Keepsake tier"}</th>
                     <th scope="col">{locale === "zh" ? "心意" : "Gift"}</th>
                     <th scope="col">{locale === "zh" ? "通道费" : "Pay fee"}</th>
-                    <th scope="col">{locale === "zh" ? "按需制作" : "On-demand"}</th>
+                    <th scope="col">{locale === "zh" ? "短片制作费" : "Film cost"}</th>
                     <th scope="col">{locale === "zh" ? "救助站净到账" : "Net to shelter"}</th>
                     <th scope="col">{locale === "zh" ? "净占比" : "Share"}</th>
                   </tr>
@@ -702,7 +700,7 @@ export function SupportSandbox({
                         </td>
                         <td
                           className="tabular-num"
-                          data-label={locale === "zh" ? "按需制作" : "On-demand"}
+                          data-label={locale === "zh" ? "短片制作费" : "Film cost"}
                         >
                           {split.craftUsd > 0
                             ? `-${formatAmount(split.craftUsd, locale, 2)}`
