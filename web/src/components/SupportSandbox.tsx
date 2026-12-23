@@ -3,6 +3,7 @@ import { SUPPORT_TIERS } from "../data/companions";
 import {
   PET_MEDIA_SLOTS,
   ROOM_PROP_SLOTS,
+  publicAssetUrl,
   resolveSyntheticFilmSample,
 } from "../data/mediaSlots";
 import { resolveTierEntitlements } from "../lib/guardianCertificate";
@@ -446,7 +447,7 @@ export function SupportSandbox({
                 ) : (
                   <>
                     <img
-                      src="/media/rooms/room-sunny-idle.webp"
+                      src={publicAssetUrl("media/rooms/room-sunny-idle.webp")}
                       alt=""
                       aria-hidden="true"
                       className="mini-room-bg-blur"

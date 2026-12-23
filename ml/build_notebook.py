@@ -94,12 +94,16 @@ def find_file(candidates):
     return None
 
 adoption_path = find_file([
+    KAGGLE_INPUT / "competitions" / "petfinder-ai-fur-good" / "petfinder-adoption-prediction" / "train" / "train.csv",
+    KAGGLE_INPUT / "petfinder-ai-fur-good" / "petfinder-adoption-prediction" / "train" / "train.csv",
     KAGGLE_INPUT / "petfinder-adoption-prediction" / "train" / "train.csv",
     KAGGLE_INPUT / "petfinder-adoption-prediction" / "train.csv",
     LOCAL_RAW / "petfinder-adoption-prediction" / "train" / "train.csv",
     LOCAL_RAW / "petfinder-adoption-prediction" / "train.csv",
 ])
 paw_path = find_file([
+    KAGGLE_INPUT / "competitions" / "petfinder-ai-fur-good" / "petfinder-pawpularity-score" / "train.csv",
+    KAGGLE_INPUT / "petfinder-ai-fur-good" / "petfinder-pawpularity-score" / "train.csv",
     KAGGLE_INPUT / "petfinder-pawpularity-score" / "train.csv",
     LOCAL_RAW / "petfinder-pawpularity-score" / "train.csv",
 ])
@@ -314,7 +318,7 @@ pawcard_score = np.clip(
 )
 
 def summarize_rank(scores, k):
-    top = np.argsort(-scores)[:min(len(scores), k)]
+    top = np.argsort(-scores, kind="mergesort")[:min(len(scores), k)]
     return {
         "urgent_class4_precision": round(float(np.mean(is_urg[top])), 4),
         "urgent_lift_vs_prior": round(float(np.mean(is_urg[top]) / max(1e-6, np.mean(is_urg))), 2),
@@ -325,6 +329,8 @@ def summarize_rank(scores, k):
     }
 
 rerank_report = {
+    "data_source": DATA_SOURCE,
+    "n_rows": int(len(y)),
     "population_prior": {
         "urgent_class4_rate": round(float(np.mean(is_urg)), 4),
         "senior_gt36m_share": round(float(np.mean(is_sen)), 4),
@@ -338,7 +344,46 @@ rerank_report = {
         for k in (50, 100, 250)
     },
 }
+
+eval_out_path = Path("/kaggle/working/eval_report.json") if Path("/kaggle/working").exists() else Path("eval_report.json")
+eval_payload = {
+    "data_source": DATA_SOURCE,
+    "n_rows": int(len(y)),
+    "n_rescuers": int(len(set(groups))),
+    "benchmark_oof": results,
+    "fairness_audit": fairness,
+    "fairness_reranking": rerank_report,
+}
+eval_out_path.write_text(json.dumps(eval_payload, indent=2) + "\\n", encoding="utf-8")
+print(f"Exported evaluation report to {eval_out_path}")
 print("Offline Top-K Fairness Reranking:", json.dumps(rerank_report, indent=2))
+
+# Render ready-to-paste Markdown Table 4B matching docs/ML_FAIRNESS_APPENDIX.md
+prov_tag = (
+    f"**Measured (`n={len(y):,}` OOF)**"
+    if DATA_SOURCE == "real_kaggle_starter"
+    else f"**Synthetic Smoke (`n={len(y):,}` OOF — NOT Kaggle real data)**"
+)
+prior = rerank_report["population_prior"]
+md_lines = [
+    "",
+    f"### Table 4B — Row-Level Top-K Exposure Comparison ({prov_tag})",
+    "",
+    "| Top-K Slice | Ranking Policy | Urgent@K (`Class 4`) | Urgent Lift | Senior@K (`>36m`) | Senior Lift | HealthIssue@K (`Health >= 2`) | Health Lift | Provenance |",
+    "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |",
+    f"| **All (`n={len(y):,}`)** | Population Prior | `{prior['urgent_class4_rate'] * 100:.2f}%` | `1.00x` | `{prior['senior_gt36m_share'] * 100:.2f}%` | `1.00x` | `{prior['health_issue_share'] * 100:.2f}%` | `1.00x` | {prov_tag} |",
+]
+for k in (50, 100, 250):
+    sl = rerank_report["top_k_comparison"][f"top_{k}"]
+    base = sl["photo_completeness_baseline"]
+    paw = sl["pawcard_urgency_fairness"]
+    md_lines.append(
+        f"| **Top-{k}** | `photo_completeness_baseline` | `{base['urgent_class4_precision'] * 100:.2f}%` | `{base['urgent_lift_vs_prior']:.2f}x` | `{base['senior_exposure_share'] * 100:.2f}%` | `{base['senior_lift_vs_prior']:.2f}x` | `{base['health_exposure_share'] * 100:.2f}%` | `{base['health_lift_vs_prior']:.2f}x` | {prov_tag} |"
+    )
+    md_lines.append(
+        f"| **Top-{k}** | **`pawcard_urgency_fairness`** | **`{paw['urgent_class4_precision'] * 100:.2f}%`** | **`{paw['urgent_lift_vs_prior']:.2f}x`** | **`{paw['senior_exposure_share'] * 100:.2f}%`** | **`{paw['senior_lift_vs_prior']:.2f}x`** | **`{paw['health_exposure_share'] * 100:.2f}%`** | **`{paw['health_lift_vs_prior']:.2f}x`** | {prov_tag} |"
+    )
+print("\\n".join(md_lines))
 """
         ),
     ]

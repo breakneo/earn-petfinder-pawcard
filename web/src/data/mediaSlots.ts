@@ -51,6 +51,18 @@ export function resolveSpeciesPair(speciesA: Species, speciesB: Species): Specie
   return "cat-dog";
 }
 
+/**
+ * Resolves any file under `web/public/` against Vite's configured `BASE_URL`
+ * (`"./"` by default, or `"/earn-petfinder-pawcard/"` when built for GitHub Pages)
+ * so every image, video, audio, and sample clip returns HTTP 200 on both root and subpaths.
+ */
+export function publicAssetUrl(relativePath: string): string {
+  const rawBase = import.meta.env.BASE_URL || "./";
+  const normalizedBase = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+  const cleanPath = relativePath.replace(/^\/+/, "");
+  return `${normalizedBase}${cleanPath}`;
+}
+
 export interface PetMediaSlot {
   id: string;
   portraitUrl: string;
@@ -111,9 +123,9 @@ export type SfxClipId =
 function makePetSlot(id: string): PetMediaSlot {
   return {
     id,
-    portraitUrl: `/media/pets/${id}.webp`,
-    loopWebmUrl: `/media/loops/${id}.webm`,
-    loopMp4Url: `/media/loops/${id}.mp4`,
+    portraitUrl: publicAssetUrl(`media/pets/${id}.webp`),
+    loopWebmUrl: publicAssetUrl(`media/loops/${id}.webm`),
+    loopMp4Url: publicAssetUrl(`media/loops/${id}.mp4`),
     width: 768,
     height: 768,
   };
@@ -137,9 +149,9 @@ export const PET_MEDIA_SLOTS: Record<string, PetMediaSlot> = {
 function makeVideoSceneSlot(id: RoomSceneKey, fileStem: string): R5RoomSceneSlot {
   return {
     id,
-    posterUrl: `/media/rooms/${fileStem}.webp`,
-    webmUrl: `/media/rooms/${fileStem}.webm`,
-    mp4Url: `/media/rooms/${fileStem}.mp4`,
+    posterUrl: publicAssetUrl(`media/rooms/${fileStem}.webp`),
+    webmUrl: publicAssetUrl(`media/rooms/${fileStem}.webm`),
+    mp4Url: publicAssetUrl(`media/rooms/${fileStem}.mp4`),
     hasVideo: true,
     width: 1920,
     height: 1080,
@@ -329,11 +341,11 @@ export const R5_ROOM_HOTSPOTS: RoomHotspotSpec[] = resolveRoomHotspots("room-sun
 
 /** Verified CC0 / Public Domain real pet SFX clips (`web/public/media/sfx/`). */
 export const R5_SFX_SLOTS: Record<SfxClipId, string> = {
-  "cat-meow-happy": "/media/sfx/cat-meow-happy.mp3",
-  "cat-purr": "/media/sfx/cat-purr.mp3",
-  "dog-bark-playful": "/media/sfx/dog-bark-playful.mp3",
-  "dog-pant-happy": "/media/sfx/dog-pant-happy.mp3",
-  "toy-chime": "/media/sfx/toy-chime.mp3",
+  "cat-meow-happy": publicAssetUrl("media/sfx/cat-meow-happy.mp3"),
+  "cat-purr": publicAssetUrl("media/sfx/cat-purr.mp3"),
+  "dog-bark-playful": publicAssetUrl("media/sfx/dog-bark-playful.mp3"),
+  "dog-pant-happy": publicAssetUrl("media/sfx/dog-pant-happy.mp3"),
+  "toy-chime": publicAssetUrl("media/sfx/toy-chime.mp3"),
 };
 
 const PAIR_VOICE_CODE: Record<SpeciesPair, "cc" | "dd" | "cd"> = {
@@ -349,8 +361,8 @@ export function resolveVoicePairUrls(
 ): { a: string; b: string } {
   const code = PAIR_VOICE_CODE[pair];
   return {
-    a: `/media/voice/${locale}/${code}/${scene}-a.mp3`,
-    b: `/media/voice/${locale}/${code}/${scene}-b.mp3`,
+    a: publicAssetUrl(`media/voice/${locale}/${code}/${scene}-a.mp3`),
+    b: publicAssetUrl(`media/voice/${locale}/${code}/${scene}-b.mp3`),
   };
 }
 
@@ -358,7 +370,7 @@ export function resolveVoicePairUrls(
 export const ROOM_PROP_SLOTS: Record<string, CardPropSlot> = {
   "prop-blossom-frame": {
     id: "prop-blossom-frame",
-    imageUrl: "/media/props/prop-blossom-frame.png",
+    imageUrl: publicAssetUrl("media/props/prop-blossom-frame.png"),
     width: 1024,
     height: 1280,
   },
@@ -393,9 +405,9 @@ export const SYNTHETIC_FILM_SAMPLES: Record<SampleFilmSpecies, SyntheticFilmSamp
   cat: {
     id: "pawcard-r10-cats-sample",
     species: "cat",
-    mp4Url: "/media/samples/pawcard-r10-cats-sample.mp4",
-    webmUrl: "/media/samples/pawcard-r10-cats-sample.webm",
-    posterUrl: "/media/samples/pawcard-r10-cats-sample.jpg",
+    mp4Url: publicAssetUrl("media/samples/pawcard-r10-cats-sample.mp4"),
+    webmUrl: publicAssetUrl("media/samples/pawcard-r10-cats-sample.webm"),
+    posterUrl: publicAssetUrl("media/samples/pawcard-r10-cats-sample.jpg"),
     width: 1280,
     height: 720,
     durationSec: 4,
@@ -404,9 +416,9 @@ export const SYNTHETIC_FILM_SAMPLES: Record<SampleFilmSpecies, SyntheticFilmSamp
   dog: {
     id: "pawcard-r12-dogs-sample",
     species: "dog",
-    mp4Url: "/media/samples/pawcard-r12-dogs-sample.mp4",
-    webmUrl: "/media/samples/pawcard-r12-dogs-sample.webm",
-    posterUrl: "/media/samples/pawcard-r12-dogs-sample.jpg",
+    mp4Url: publicAssetUrl("media/samples/pawcard-r12-dogs-sample.mp4"),
+    webmUrl: publicAssetUrl("media/samples/pawcard-r12-dogs-sample.webm"),
+    posterUrl: publicAssetUrl("media/samples/pawcard-r12-dogs-sample.jpg"),
     width: 1280,
     height: 720,
     durationSec: 4,
