@@ -127,7 +127,7 @@ export function SupportSandbox({
           </h1>
           <p className="pane-subtitle">
             {locale === "zh"
-              ? "体验预览无真实扣费。免费端全在本地零开销；3 美元颁发高清鎏金守护证书与立体火漆铭牌，5 美元再加按需定制 4 秒真宠合拍短片与星火暖灯光晕。"
+              ? "体验预览无真实扣费。免费端全在本地零开销；3\u00A0美元颁发高清鎏金守护证书与立体火漆铭牌，5\u00A0美元再加按需定制 4\u00A0秒真宠合拍短片与星火暖灯光晕。"
               : "Preview mode (no real charge). Local keepsakes cost $0 to run; $3 awards a downloadable Gilded Guardian Certificate & embossed wax seal, while $5 adds a custom 4s dual-pet film."}
           </p>
         </div>
@@ -336,14 +336,14 @@ export function SupportSandbox({
                           hasFilmPack ? "4秒合拍资格" : "",
                         ]
                           .filter(Boolean)
-                          .join(" · ")}`
+                          .join("\u00A0· ")}`
                       : `Active: ${[
                           hasSeasonal ? "Blossom\u00A0frame" : "",
                           hasGuardianKeepsake ? "Gilded certificate & wax\u00A0seal" : "",
                           hasFilmPack ? "4s\u00A0custom\u00A0film" : "",
                         ]
                           .filter(Boolean)
-                          .join(" · ")}`
+                          .join("\u00A0· ")}`
                     : locale === "zh"
                     ? "点击 2 / 3 / 5 美元点亮效果"
                     : "Unlock $2 / $3 / $5 to preview"}
@@ -582,13 +582,13 @@ export function SupportSandbox({
                           hasFilmPack ? "5美元星火暖灯与合拍" : "",
                         ]
                           .filter(Boolean)
-                          .join(" · ")}`
+                          .join("\u00A0· ")}`
                       : `${hasGuardianKeepsake ? "$3 Gilded seal & sunbeam" : ""}${
-                          hasGuardianKeepsake && hasFilmPack ? " · " : ""
+                          hasGuardianKeepsake && hasFilmPack ? "\u00A0· " : ""
                         }${hasFilmPack ? "$5 lamp aura & 4s\u00A0film" : ""}`
                     : locale === "zh"
-                    ? "免费本地同框 · 点右侧预览 5 美元合拍样片"
-                    : "Free local keepsake · Tap 4s\u00A0film for $5\u00A0preview"}
+                    ? "免费本地同框\u00A0· 点右侧预览 5 美元合拍样片"
+                    : "Free local keepsake\u00A0· Tap 4s\u00A0film for $5\u00A0preview"}
                 </span>
               </div>
             </div>
@@ -608,10 +608,11 @@ export function SupportSandbox({
                 {locale === "zh" ? (
                   <>
                     免费同框、2 美元花瓣框与 3 美元鎏金守护证书均零服务器开销；仅{" "}
-                    <span className="nowrap-token">5 美元</span>专属合拍包含单次 4 秒短片制作预算（约{" "}
+                    <span className="nowrap-token">5 美元</span>专属合拍包含单次{" "}
+                    <span className="nowrap-token">4 秒</span>短片制作预算（约{" "}
                     <span className="nowrap-token">0.15–0.35 美元，</span>按均值{" "}
-                    <span className="nowrap-token">0.25 美元计）</span>及支付通道费（2.4% +{" "}
-                    <span className="nowrap-token">0.18 美元），</span>其余净额全部支持{" "}
+                    <span className="nowrap-token">0.25 美元计）</span>及支付通道费（
+                    <span className="nowrap-token">2.4% + 0.18 美元</span>），其余净额全部支持{" "}
                     <span className="nowrap-token">{displayBuddyName}</span>。
                   </>
                 ) : (

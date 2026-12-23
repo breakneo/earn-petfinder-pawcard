@@ -2054,13 +2054,50 @@ async function run() {
             }
           }
 
-          // Unlock $2/$3/$5 on mobile -> verify Support unlocked 6-field cards + instant feedback bar + Sample Film $3 badge ZERO hotspot overlap!
+          // Unlock $2/$3/$5 on mobile -> verify Support unlocked 6-field cards + instant feedback bar + BUG-R12-01 ZERO .preview-jump-links button clipping (both ZH & EN) + Sample Film $3 badge ZERO hotspot overlap!
           await mPage.locator('[role="tab"][data-tab="support"]').click();
           await mPage.waitForTimeout(180);
           await mPage.locator('[data-tier-btn="seasonal_frame"]').click();
           await mPage.locator('[data-tier-btn="guardian_seal"]').click();
           await mPage.locator('[data-tier-btn="dual_pet_film"]').click();
           await mPage.waitForTimeout(200);
+
+          const auditJumpLinksNoClip = async (locLabel) => {
+            const check = await mPage.evaluate(() => {
+              const vw = document.documentElement.clientWidth;
+              const container = document.querySelector('[data-testid="support-live-preview"]');
+              const cRect = container?.getBoundingClientRect();
+              const btns = Array.from(document.querySelectorAll(".preview-jump-links button"));
+              return {
+                vw,
+                containerRight: cRect ? Number(cRect.right.toFixed(1)) : -1,
+                containerLeft: cRect ? Number(cRect.left.toFixed(1)) : -1,
+                btnCount: btns.length,
+                btns: btns.map((btn) => {
+                  const r = btn.getBoundingClientRect();
+                  return {
+                    text: btn.textContent?.trim() || "",
+                    left: Number(r.left.toFixed(1)),
+                    right: Number(r.right.toFixed(1)),
+                    width: Number(r.width.toFixed(1)),
+                    height: Number(r.height.toFixed(1)),
+                    clippedByContainer: Boolean(cRect && (r.left < cRect.left - 1 || r.right > cRect.right + 1)),
+                    clippedByViewport: r.right > vw + 1 || r.left < -1,
+                    textTruncated: btn.scrollWidth > btn.clientWidth + 1,
+                  };
+                }),
+              };
+            });
+            if (
+              check.btnCount !== 3 ||
+              check.btns.some((b) => b.clippedByContainer || b.clippedByViewport || b.textTruncated || b.width < 40)
+            ) {
+              throw new Error(
+                `R12.1 BUG-R12-01 .preview-jump-links button clipping detected (${eng.name} ${vp.tag} ${locLabel}): ${JSON.stringify(check)}`
+              );
+            }
+            return check;
+          };
 
           const unlockedSupportCheck = await mPage.evaluate(() => {
             const vw = document.documentElement.clientWidth;
@@ -2093,12 +2130,27 @@ async function run() {
               `R8 Mobile unlocked Support check failed (${eng.name} ${vp.tag}): ${JSON.stringify(unlockedSupportCheck)}`
             );
           }
+          await auditJumpLinksNoClip("ZH");
           if (vp.tag === "390x844" || (eng.name === "chromium" && vp.tag === "375x667")) {
             await mPage.screenshot({
               path: path.join(SHOTS_DIR, `mobile-${eng.name}-${vp.tag}-zh-support-unlocked.png`),
               fullPage: true,
             });
           }
+
+          // Switch to EN while unlocked and verify BUG-R12-01 zero clipping for `View certificate` / `Open card` / `Open room`!
+          await mPage.getByRole("button", { name: "切换为英文版" }).click();
+          await mPage.waitForTimeout(200);
+          await auditJumpLinksNoClip("EN");
+          if (vp.tag === "390x844" || (eng.name === "chromium" && vp.tag === "375x667")) {
+            await mPage.screenshot({
+              path: path.join(SHOTS_DIR, `mobile-${eng.name}-${vp.tag}-en-support-unlocked.png`),
+              fullPage: true,
+            });
+          }
+          // Restore ZH before continuing to Room Sample Film mobile audit
+          await mPage.getByRole("button", { name: "Switch language to Chinese" }).click();
+          await mPage.waitForTimeout(180);
 
           // Switch to Room -> Sample Film with $3 unlocked -> verify ZERO hotspot overlap, ZERO placeholder swatches, ZERO speaker-b indent!
           await mPage.locator('[role="tab"][data-tab="room"]').click();
