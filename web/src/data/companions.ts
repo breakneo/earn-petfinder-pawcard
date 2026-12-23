@@ -184,7 +184,7 @@ export const ILLUSTRATIVE_SHELTER_BUDDIES: ShelterBuddy[] = [
     featureVector: [1, 1.44, 1, 0, 0, 0.4, 1, 1, 0, 0, 0, 0, 0.33, 0, 0.72, 1],
     careItems: [
       { id: "m1", labelEn: "Spay / Neuter Clinic Voucher", labelZh: "绝育手术资助券", goalUsd: 28, fundedUsd: 11 },
-      { id: "m2", labelEn: "Core Vaccines & Flea Care", labelZh: "基础疫苗与驱虫", goalUsd: 14, fundedUsd: 6 },
+      { id: "m2", labelEn: "Core Vaccines & Flea Care", labelZh: "基础疫苗与驱虫", goalUsd: 18, fundedUsd: 14 },
       { id: "m3", labelEn: "14-Day Cozy Pantry Pack", labelZh: "14天营养猫粮包", goalUsd: 15, fundedUsd: 4 },
     ],
   },
