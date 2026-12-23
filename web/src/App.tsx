@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CozyLivingRoom } from "./components/CozyLivingRoom";
+import { GuardianCertificateModal } from "./components/GuardianCertificateModal";
 import { LookalikeSection } from "./components/LookalikeSection";
 import { PartnerLandingView } from "./components/PartnerLandingView";
 import { PawCardStudio } from "./components/PawCardStudio";
@@ -48,8 +49,11 @@ interface ParsedRoute {
 
 function parseRouteFromHash(hash: string): ParsedRoute {
   const raw = hash.replace(/^#/, "").trim();
-  const [pathPart, queryPart = ""] = raw.split("?");
-  const cleanPath = pathPart.replace(/^\/+/, "").replace(/\/+$/, "").toLowerCase();
+  const [beforeQuery, rawQuery = ""] = raw.split("?");
+  // Support double-hash sub-anchors like `#/partner-demo/#shelter-card` cleanly (P2-01)
+  const [primaryRoute = ""] = beforeQuery.split("#");
+  const queryPart = rawQuery.split("#")[0] ?? "";
+  const cleanPath = primaryRoute.replace(/^\/+/, "").replace(/\/+$/, "").toLowerCase();
 
   if (
     cleanPath === "partner" ||
@@ -225,6 +229,9 @@ export default function App() {
   const [interactionCount, setInteractionCount] = useState(0);
   const [isActionSettled, setIsActionSettled] = useState(false);
   const [postcardSaved, setPostcardSaved] = useState(false);
+  const [certModalOpen, setCertModalOpen] = useState(false);
+  const [certPlayCeremony, setCertPlayCeremony] = useState(false);
+  const [roomCeremonyNonce, setRoomCeremonyNonce] = useState(0);
 
   const actionSettleTimerRef = useRef<number | null>(null);
   const clearActionSettleTimer = useCallback(() => {
@@ -316,7 +323,7 @@ export default function App() {
     document.documentElement.lang = locale === "zh" ? "zh-CN" : "en";
     if (isPartnerLanding) {
       document.title =
-        locale === "zh" ? "合作救助站锚点 · 爪迹藏卡" : "Shelter Partner Anchor · PawCard";
+        locale === "zh" ? "合作救助站公开档案示范页 · 爪迹藏卡" : "Shelter Partner Showcase · PawCard";
       return;
     }
     const currentTabMeta = WORKBENCH_TABS.find((t) => t.id === activeTab) ?? WORKBENCH_TABS[0];
@@ -640,9 +647,14 @@ export default function App() {
     const tier = SUPPORT_TIERS.find((t) => t.id === tierId);
     if (!tier || !activeMatch || unlockedTiers.has(tierId)) return;
 
+    const hadGuardianBefore =
+      unlockedTiers.has("guardian_seal") || unlockedTiers.has("dual_pet_film");
     const nextUnlocked = new Set(unlockedTiers);
     nextUnlocked.add(tierId);
     setUnlockedTiers(nextUnlocked);
+    if (!hadGuardianBefore && (tierId === "guardian_seal" || tierId === "dual_pet_film")) {
+      setRoomCeremonyNonce((n) => n + 1);
+    }
 
     const railFee = Number((tier.priceUsd * 0.024 + 0.18).toFixed(2));
     const craftCost = Number((tier.craftCostUsd ?? 0).toFixed(2));
@@ -681,6 +693,14 @@ export default function App() {
     setUnlockedTiers(new Set());
     setLedger([]);
     setExtraFundingByBuddy({});
+    setCertModalOpen(false);
+    setCertPlayCeremony(false);
+    setRoomCeremonyNonce(0);
+  };
+
+  const handleOpenCertificate = (withCeremony = false) => {
+    setCertPlayCeremony(withCeremony);
+    setCertModalOpen(true);
   };
 
   const scheduleActionSettle = useCallback(
@@ -848,6 +868,9 @@ export default function App() {
     setInteractionCount(0);
     setIsActionSettled(false);
     setPostcardSaved(false);
+    setCertModalOpen(false);
+    setCertPlayCeremony(false);
+    setRoomCeremonyNonce(0);
   };
 
   const handleToggleLocale = () => {
@@ -1017,6 +1040,7 @@ export default function App() {
                     interactionCount={interactionCount}
                     isActionSettled={isActionSettled}
                     postcardSaved={postcardSaved}
+                    ceremonyNonce={roomCeremonyNonce}
                     onChangeViewMode={(nextMode) => {
                       setRoomViewMode(nextMode);
                       setPostcardSaved(false);
@@ -1024,6 +1048,7 @@ export default function App() {
                     onToggleSound={() => setSoundEnabled((prev) => !prev)}
                     onTriggerInteraction={handleRoomInteraction}
                     onPostcardSaved={() => setPostcardSaved(true)}
+                    onOpenCertificate={() => handleOpenCertificate(false)}
                     onJumpToSupport={() => handleSelectTab("support")}
                   />
                 )}
@@ -1038,6 +1063,7 @@ export default function App() {
                     locale={locale}
                     onUnlockTier={handleUnlockTier}
                     onResetSandbox={handleResetSandbox}
+                    onOpenCertificate={(ceremony) => handleOpenCertificate(ceremony)}
                     onJumpToStudio={() => handleSelectTab("studio")}
                     onJumpToRoom={() => handleSelectTab("room")}
                   />
@@ -1047,6 +1073,17 @@ export default function App() {
           </div>
         </div>
       </main>
+
+      {activeMatch && (
+        <GuardianCertificateModal
+          open={certModalOpen}
+          userPet={pet}
+          matchedBuddy={activeMatch.buddy}
+          locale={locale}
+          playCeremony={certPlayCeremony}
+          onClose={() => setCertModalOpen(false)}
+        />
+      )}
 
       <footer className="site-footer">
         <div className="footer-inner">

@@ -574,6 +574,19 @@ body {
   text-overflow: ellipsis;
 }
 
+.card-paired-ribbon.is-gilded {
+  background: linear-gradient(135deg, rgba(252, 245, 224, 0.96) 0%, rgba(242, 221, 168, 0.96) 55%, rgba(230, 194, 122, 0.96) 100%);
+  border-color: #b68226;
+  color: #5b3909;
+  box-shadow: 0 4px 12px rgba(96, 64, 14, 0.2), inset 0 1px 0 rgba(255, 250, 234, 0.85);
+}
+
+.card-ribbon-heart,
+.mini-heart-crimson {
+  color: #d11a3b;
+  font-weight: 800;
+}
+
 .guardian-wax-seal {
   position: absolute;
   right: 10px;
@@ -595,6 +608,18 @@ body {
   letter-spacing: 0.01em;
   line-height: 1.18;
   transform: rotate(8deg);
+}
+
+.guardian-wax-seal.is-embossed {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transform: rotate(6deg);
+  filter: drop-shadow(0 6px 14px rgba(58, 16, 12, 0.28));
+  pointer-events: none;
 }
 
 .pawcard-traits {
@@ -1890,8 +1915,8 @@ body {
   height: 44px;
   border-radius: 50%;
   background: #fffdf8;
-  border: 2px solid var(--accent-coral);
-  color: var(--accent-coral);
+  border: 2px solid #d11a3b;
+  color: #d11a3b;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1904,6 +1929,7 @@ body {
 .keepsake-heart-connector.is-golden {
   background: #fff6e0;
   border-color: var(--accent-honey);
+  color: #d11a3b;
   box-shadow: 0 8px 22px rgba(217, 147, 38, 0.28);
 }
 
@@ -2160,7 +2186,7 @@ body {
   opacity: 0;
 }
 
-/* $3 Paired Keepsake Badge: Desktop floats neatly beside corner toggle; Mobile docks cleanly below stage */
+/* $3 Gilded Guardian Nameplate + Wax Seal: Desktop floats beside corner toggle; Mobile docks below stage */
 .room-stage-body > .room-paired-badge {
   position: absolute;
   right: 68px;
@@ -2168,21 +2194,107 @@ body {
   z-index: 6;
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.48rem;
   min-inline-size: 0;
   max-inline-size: calc(100% - 96px);
-  padding: 0.34rem 0.82rem 0.34rem 0.62rem;
-  background: rgba(251, 247, 236, 0.95);
+  padding: 0.28rem 0.88rem 0.28rem 0.42rem;
+  background: linear-gradient(135deg, rgba(252, 246, 228, 0.97) 0%, rgba(244, 224, 174, 0.97) 56%, rgba(232, 198, 126, 0.97) 100%);
   backdrop-filter: blur(8px);
-  border: 1.5px solid var(--accent-honey);
+  border: 1.5px solid #b68226;
   border-radius: 999px;
-  box-shadow: 0 6px 18px rgba(24, 42, 34, 0.16);
+  box-shadow: 0 8px 22px rgba(74, 48, 10, 0.22), inset 0 1px 0 rgba(255, 251, 238, 0.9);
+  pointer-events: auto;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  overflow: hidden;
+  transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out), border-color 180ms var(--ease-out);
+}
+
+.room-stage-body > .room-paired-badge:hover {
+  transform: translateY(-1px);
+  border-color: #966618;
+  box-shadow: 0 10px 26px rgba(74, 48, 10, 0.28), inset 0 1px 0 rgba(255, 251, 238, 0.95);
+}
+
+.room-stage-body > .room-paired-badge:focus-visible {
+  outline: 2.5px solid var(--accent-meadow);
+  outline-offset: 2px;
+}
+
+.room-stage-body > .room-paired-badge.is-gilded-nameplate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 22%, rgba(255, 253, 242, 0.6) 50%, transparent 78%);
+  transform: translateX(-120%);
   pointer-events: none;
 }
 
-.paired-badge-sparkle {
+@media (prefers-reduced-motion: no-preference) {
+  .room-stage-body > .room-paired-badge.is-gilded-nameplate:hover::after {
+    animation: gilded-shimmer-sweep 760ms var(--ease-out) 1;
+  }
+
+  .room-stage-body > .room-paired-badge.is-wax-ceremony {
+    animation: wax-stamp-press 640ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+  }
+
+  .room-stage-body > .room-paired-badge.is-wax-ceremony::after {
+    animation: gilded-shimmer-sweep 950ms var(--ease-out) 220ms 1;
+  }
+}
+
+.paired-badge-seal {
   flex-shrink: 0;
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.room-ceremony-sparkles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.room-ceremony-sparkles .rc-sp {
+  position: absolute;
+  font-style: normal;
+  font-size: 0.72rem;
+  color: #b68226;
+  opacity: 0;
+}
+
+.room-ceremony-sparkles .s1 { left: 14%; top: 2px; }
+.room-ceremony-sparkles .s2 { right: 16%; top: 4px; }
+.room-ceremony-sparkles .s3 { left: 52%; bottom: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .room-ceremony-sparkles .rc-sp {
+    animation: ceremony-sparkle-pop 900ms var(--ease-out) 180ms 1 both;
+  }
+  .room-ceremony-sparkles .s2 { animation-delay: 280ms; }
+  .room-ceremony-sparkles .s3 { animation-delay: 360ms; }
+}
+
+@keyframes gilded-shimmer-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(130%); }
+}
+
+@keyframes wax-stamp-press {
+  0% { transform: scale(1.16) translateY(-6px); opacity: 0.4; }
+  55% { transform: scale(0.96) translateY(1px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+@keyframes ceremony-sparkle-pop {
+  0% { opacity: 0; transform: translateY(4px) scale(0.5); }
+  45% { opacity: 1; transform: translateY(-5px) scale(1.15); }
+  100% { opacity: 0; transform: translateY(-10px) scale(0.75); }
 }
 
 .paired-badge-copy {
@@ -2209,7 +2321,7 @@ body {
 .paired-badge-copy > span {
   font-size: 0.75rem;
   font-weight: 700;
-  color: #84520c;
+  color: #6b4309;
   white-space: nowrap;
 }
 
@@ -3056,6 +3168,17 @@ body {
   box-shadow: 0 3px 8px rgba(190, 73, 39, 0.35);
 }
 
+.mini-wax-seal.is-embossed {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  transform: rotate(6deg);
+  filter: drop-shadow(0 3px 7px rgba(58, 16, 12, 0.28));
+}
+
 .mini-paired-tag {
   position: absolute;
   left: 6px;
@@ -3071,6 +3194,13 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.mini-paired-tag.is-gilded,
+.mini-room-badge.is-gilded {
+  background: linear-gradient(135deg, rgba(252, 245, 224, 0.96) 0%, rgba(240, 214, 154, 0.96) 100%);
+  border-color: #b68226;
+  color: #5b3909;
 }
 
 .mini-room-stage {
@@ -4039,10 +4169,10 @@ body {
     padding-inline: 0.5rem;
   }
 
-  /* Keepsake Room: Vertical stacked Polaroids on mobile — zero <12px ant text, full readable wishes! */
+  /* Keepsake Room: Vertical stacked Polaroids on mobile — generous breathing room around crimson heart (P2-03) */
   .keepsake-duo-wall {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.75rem;
+    gap: 1.05rem;
     inline-size: min(100%, 340px);
   }
 
@@ -4096,10 +4226,10 @@ body {
 
   .keepsake-heart-connector {
     justify-self: center;
-    width: 34px;
-    height: 34px;
-    font-size: 1rem;
-    margin-block: -0.2rem;
+    width: 36px;
+    height: 36px;
+    font-size: 1.05rem;
+    margin-block: 0.08rem 0.5rem;
   }
 
   .room-hotspot {
@@ -4453,18 +4583,534 @@ body {
   position: relative;
   inline-size: 100%;
   aspect-ratio: 16 / 9;
-  max-block-size: 270px;
+  max-block-size: 288px;
   border-radius: 12px;
   overflow: clip;
   border: 1px solid var(--border-subtle);
   background: #1b241f;
 }
 
+.partner-video-frame.is-offline-fallback {
+  background: #fbf7ee;
+  border: 1.5px dashed rgba(182, 130, 38, 0.55);
+}
+
 .partner-sample-media {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
+  object-position: center 44%;
   display: block;
+}
+
+/* Warm Cream Cotton-Paper Offline Fallback Card (P2-02) */
+.sample-offline-card {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.42rem;
+  padding: 1rem 1.25rem;
+  background: linear-gradient(145deg, #fffdf7 0%, #f7efe0 100%);
+  color: var(--ink-primary);
+}
+
+.sample-offline-card svg {
+  color: #9e6e20;
+  flex-shrink: 0;
+}
+
+.sample-offline-card.is-compact {
+  min-block-size: 100%;
+  padding: 0.65rem 0.85rem;
+  gap: 0.35rem;
+}
+
+.sample-offline-title {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.sample-offline-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  max-inline-size: 42ch;
+}
+
+/* =========================================================
+   R11: Museum-Grade Native <dialog> Gilded Guardian Certificate
+   ========================================================= */
+.guardian-cert-dialog {
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-inline-size: min(720px, calc(100vw - 24px));
+  max-block-size: calc(100dvh - 24px);
+  inline-size: 100%;
+  overflow: visible;
+}
+
+.guardian-cert-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.guardian-cert-dialog::backdrop {
+  background: rgba(18, 30, 24, 0.64);
+  backdrop-filter: blur(6px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.guardian-cert-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.cert-dialog-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  background: #f6efe0;
+  border: 1.5px solid rgba(198, 149, 59, 0.72);
+  border-radius: 20px;
+  padding: 0.85rem 1rem 0.95rem;
+  box-shadow: 0 28px 70px rgba(14, 24, 19, 0.42);
+  max-block-size: calc(100dvh - 28px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.cert-dialog-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.cert-dialog-label {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #5b3d0e;
+}
+
+.cert-close-icon-btn {
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 999px;
+  border: 1px solid rgba(182, 130, 38, 0.4);
+  background: #fffdf7;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+
+.cert-close-icon-btn:hover {
+  background: #f5e9ce;
+  border-color: #b68226;
+}
+
+.cert-close-icon-btn:focus-visible {
+  outline: 2.5px solid var(--accent-meadow);
+  outline-offset: 2px;
+}
+
+.cert-paper-sheet {
+  position: relative;
+  border-radius: 14px;
+  padding: 0.7rem;
+  background:
+    radial-gradient(circle at 50% 24%, #fffdf8 0%, #f9f2e2 64%, #efe3cc 100%);
+  border: 2px solid #c6953b;
+  box-shadow: inset 0 0 0 1px rgba(255, 252, 240, 0.85), 0 10px 28px rgba(56, 38, 12, 0.14);
+}
+
+.cert-inner-frame {
+  position: relative;
+  border: 1.25px solid rgba(198, 149, 59, 0.56);
+  border-radius: 10px;
+  padding: 1.05rem 1.25rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  overflow: hidden;
+}
+
+.cert-corner-filigree {
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.cert-corner-filigree.is-tl { top: 6px; left: 6px; }
+.cert-corner-filigree.is-tr { top: 6px; right: 6px; transform: scaleX(-1); }
+.cert-corner-filigree.is-bl { bottom: 6px; left: 6px; transform: scaleY(-1); }
+.cert-corner-filigree.is-br { bottom: 6px; right: 6px; transform: scale(-1); }
+
+.cert-ceremony-sparkles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.cert-spark {
+  position: absolute;
+  color: #c6953b;
+  font-size: 0.9rem;
+  opacity: 0;
+}
+
+.cert-spark.s1 { top: 14%; left: 18%; }
+.cert-spark.s2 { top: 16%; right: 18%; }
+.cert-spark.s3 { bottom: 26%; left: 10%; }
+.cert-spark.s4 { bottom: 24%; right: 26%; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .guardian-cert-dialog.is-ceremony .cert-wax-seal-wrap {
+    animation: wax-stamp-press 680ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+  }
+
+  .guardian-cert-dialog.is-ceremony .cert-spark {
+    animation: ceremony-sparkle-pop 1050ms var(--ease-out) 260ms 1 both;
+  }
+
+  .guardian-cert-dialog.is-ceremony .cert-spark.s2 { animation-delay: 340ms; }
+  .guardian-cert-dialog.is-ceremony .cert-spark.s3 { animation-delay: 420ms; }
+  .guardian-cert-dialog.is-ceremony .cert-spark.s4 { animation-delay: 500ms; }
+}
+
+.cert-sheet-header {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.22rem;
+}
+
+.cert-crest-rule {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.cert-rule-line {
+  inline-size: 56px;
+  block-size: 1px;
+  background: linear-gradient(90deg, transparent, #c6953b, transparent);
+}
+
+.cert-archive-kicker {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #6b4e1b;
+}
+
+.cert-main-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 3vw, 2.05rem);
+  line-height: 1.12;
+  color: var(--ink-primary);
+}
+
+.cert-number-plaque {
+  margin: 0.14rem 0 0;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #62420d;
+  background: rgba(235, 217, 178, 0.72);
+  border: 1px solid rgba(182, 130, 38, 0.65);
+  border-radius: 999px;
+  padding: 0.16rem 0.78rem;
+}
+
+.cert-medallions-row {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.7rem;
+  margin-block: 0.15rem;
+}
+
+.cert-medallion-col {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.42rem;
+  text-align: center;
+}
+
+.cert-brass-ring {
+  position: relative;
+  inline-size: 126px;
+  block-size: 126px;
+  border-radius: 50%;
+  padding: 5px;
+  background: linear-gradient(135deg, #f3da9b 0%, #c69134 38%, #ebd09b 70%, #99691c 100%);
+  box-shadow: 0 10px 24px rgba(34, 48, 40, 0.18);
+}
+
+.cert-medallion-img,
+.cert-medallion-fallback {
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 3px solid #fffdf8;
+  display: block;
+}
+
+.cert-wait-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  transform: translateX(-50%);
+  background: #b63d1e;
+  color: #fffdf8;
+  border: 2px solid #fffdf8;
+  border-radius: 999px;
+  padding: 0.1rem 0.56rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(24, 42, 34, 0.22);
+}
+
+.cert-medallion-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.06rem;
+}
+
+.cert-medallion-caption strong {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--ink-primary);
+}
+
+.cert-medallion-caption span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.cert-center-heart {
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: 50%;
+  background: #fffdf7;
+  border: 2px solid #c6953b;
+  color: #d11a3b;
+  font-size: 1.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 16px rgba(56, 38, 12, 0.16);
+}
+
+.cert-vow-block {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  padding: 0.58rem 0.85rem;
+  border-block: 1px solid rgba(198, 149, 59, 0.42);
+  background: rgba(255, 253, 247, 0.58);
+}
+
+.cert-vow-quote {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 0.94rem;
+  line-height: 1.46;
+  color: #1f3329;
+}
+
+.cert-dedication-line {
+  margin: 0.34rem 0 0;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: #4f6158;
+}
+
+.cert-bottom-band {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.cert-seal-and-plate {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-inline-size: 0;
+}
+
+.cert-wax-seal-wrap {
+  flex-shrink: 0;
+  line-height: 0;
+  filter: drop-shadow(0 6px 14px rgba(58, 16, 12, 0.25));
+}
+
+.cert-metallic-nameplate {
+  position: relative;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.14rem;
+  padding: 0.56rem 0.82rem;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fcf4dc 0%, #ebd092 34%, #f7e6bb 60%, #d4a64f 100%);
+  border: 1.5px solid #9f6f21;
+  box-shadow: 0 8px 18px rgba(74, 48, 10, 0.18), inset 0 1px 0 rgba(255, 252, 238, 0.9);
+  overflow: hidden;
+}
+
+.cert-metallic-nameplate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 22%, rgba(255, 253, 242, 0.58) 50%, transparent 78%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cert-metallic-nameplate:hover::after {
+    animation: gilded-shimmer-sweep 800ms var(--ease-out) 1;
+  }
+}
+
+.cert-plate-kicker {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #5b3b09;
+}
+
+.cert-plate-names {
+  font-family: var(--font-display);
+  font-size: 1.04rem;
+  color: #182a22;
+}
+
+.cert-plate-heart {
+  color: #d11a3b;
+}
+
+.cert-plate-sub {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #573a0c;
+}
+
+.cert-qr-plaque {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.35rem 0.38rem 0.32rem;
+  background: #ffffff;
+  border: 1.5px solid rgba(198, 149, 59, 0.72);
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(24, 42, 34, 0.1);
+  flex-shrink: 0;
+}
+
+.cert-qr-svg {
+  display: block;
+}
+
+.cert-qr-caption {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+.cert-honesty-footer {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  text-align: center;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #4f6057;
+}
+
+.cert-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.cert-dialog-actions .btn-primary,
+.cert-dialog-actions .btn-secondary {
+  inline-size: auto;
+}
+
+@media (max-width: 640px) {
+  .cert-inner-frame {
+    padding: 0.85rem 0.75rem 0.75rem;
+  }
+
+  .cert-brass-ring {
+    inline-size: 98px;
+    block-size: 98px;
+  }
+
+  .cert-bottom-band {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .cert-seal-and-plate {
+    inline-size: 100%;
+    flex-direction: column;
+  }
+
+  .cert-metallic-nameplate {
+    inline-size: 100%;
+  }
+
+  .cert-dialog-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cert-dialog-actions .btn-primary,
+  .cert-dialog-actions .btn-secondary {
+    inline-size: 100%;
+  }
 }
 
 .partner-video-chip {

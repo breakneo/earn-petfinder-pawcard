@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { MEDIA_ASSETS_ENABLED, PET_MEDIA_SLOTS, ROOM_PROP_SLOTS } from "../data/mediaSlots";
+import { resolveTierEntitlements } from "../lib/guardianCertificate";
 import type { CoatPalette, Locale, PersonalityTraits, PetProfile, PhotoFrameStyle, Species, TierId } from "../types";
+import { WaxSealEmblem } from "./WaxSealEmblem";
 
 export function usePrefersReducedMotion(): boolean {
   const [prefersReduced, setPrefersReduced] = useState<boolean>(() => {
@@ -287,9 +289,8 @@ export function LivePetCard({
   photoFrameStyle = "rounded",
 }: LivePetCardProps) {
   const prefersReduced = usePrefersReducedMotion();
-  const hasSeasonal = unlockedTiers.has("seasonal_frame");
-  const hasDecor = unlockedTiers.has("cozy_decor");
-  const hasGuardian = unlockedTiers.has("guardian_seal");
+  const { hasSeasonalFrame: hasSeasonal, hasGuardianKeepsake } =
+    resolveTierEntitlements(unlockedTiers);
   const displayName = pet.name || (locale === "zh" ? "我的毛孩" : "My Companion");
   const sourceCaption = locale === "zh" ? pet.sourceLabelZh ?? pet.sourceLabel : pet.sourceLabel;
   const isLocalVideo = pet.mediaType === "video" && Boolean(pet.videoObjectUrl);
@@ -410,29 +411,25 @@ export function LivePetCard({
           />
         )}
 
-        {hasDecor && matchedBuddyName && (
+        {hasGuardianKeepsake && matchedBuddyName && (
           <div
-            className="card-paired-ribbon"
+            className="card-paired-ribbon is-gilded"
             data-testid="card-paired-badge"
-            aria-label={
-              locale === "zh"
-                ? `专属双宠印记：${displayName} 与 ${matchedBuddyName}`
-                : `Paired keepsake badge: ${displayName} & ${matchedBuddyName}`
-            }
           >
             <span>
-              ♥ {displayName} &amp; {matchedBuddyName}
+              <span className="card-ribbon-heart" aria-hidden="true">♥</span> {displayName} &amp; {matchedBuddyName}
             </span>
           </div>
         )}
 
-        {hasGuardian && (
+        {hasGuardianKeepsake && (
           <div
-            className="guardian-wax-seal"
-            aria-label={locale === "zh" ? "已解锁 30 天守护印章" : "30-Day Guardian Seal unlocked"}
+            className="guardian-wax-seal is-embossed"
+            role="img"
+            data-testid="card-guardian-wax-seal"
+            aria-label={locale === "zh" ? "已解锁鎏金守护立体火漆印章" : "Gilded Guardian Wax Seal unlocked"}
           >
-            <span>{locale === "zh" ? "30天" : "30-DAY"}</span>
-            <strong>{locale === "zh" ? "守护印章" : "GUARDIAN"}</strong>
+            <WaxSealEmblem locale={locale} size={66} withRibbons compact />
           </div>
         )}
       </div>

@@ -8,6 +8,10 @@ import {
   resolveSpeciesPair,
 } from "../data/mediaSlots";
 import { getRoomDialogue, petAudio } from "../lib/petAudio";
+import {
+  drawEmbossedWaxSealOnCanvas,
+  resolveTierEntitlements,
+} from "../lib/guardianCertificate";
 import { drawQrCodeOnCanvas } from "../lib/qrCode";
 import type {
   CoatPalette,
@@ -21,6 +25,7 @@ import type {
   TierId,
 } from "../types";
 import { PetMediaAvatar, usePrefersReducedMotion } from "./LivePetCard";
+import { WaxSealEmblem } from "./WaxSealEmblem";
 
 interface CozyLivingRoomProps {
   userPet: PetProfile;
@@ -36,10 +41,12 @@ interface CozyLivingRoomProps {
   interactionCount: number;
   isActionSettled: boolean;
   postcardSaved: boolean;
+  ceremonyNonce?: number;
   onChangeViewMode: (mode: RoomViewMode) => void;
   onToggleSound: () => void;
   onTriggerInteraction: (action: RoomInteractionKey, source?: "hotspot" | "toolbar") => void;
   onPostcardSaved: () => void;
+  onOpenCertificate?: () => void;
   onJumpToSupport?: () => void;
 }
 
@@ -208,10 +215,12 @@ export function CozyLivingRoom({
   interactionCount,
   isActionSettled,
   postcardSaved,
+  ceremonyNonce = 0,
   onChangeViewMode,
   onToggleSound,
   onTriggerInteraction,
   onPostcardSaved,
+  onOpenCertificate,
   onJumpToSupport,
 }: CozyLivingRoomProps) {
   const prefersReduced = usePrefersReducedMotion();
@@ -225,8 +234,8 @@ export function CozyLivingRoom({
   const lastLiveMsgRef = useRef<string>("");
 
   const isKeepsakeMode = viewMode === "keepsake";
-  const hasDecor = unlockedTiers.has("cozy_decor");
-  const hasGuardian = unlockedTiers.has("guardian_seal");
+  const { hasGuardianKeepsake: hasDecor, hasFilmPack: hasGuardian } =
+    resolveTierEntitlements(unlockedTiers);
 
   const speciesPair = resolveSpeciesPair(userPet.species, matchedBuddy.species);
   const sceneMedia = resolveRoomSceneMedia(roomScene, speciesPair);
@@ -757,43 +766,46 @@ export function CozyLivingRoom({
       const qrCardX = exportW - qrCardW - 34;
       const qrCardY = exportH - qrCardH - 16;
 
-      // $3 Paired Keepsake Badge (cleanly above footer & left of enlarged QR card — zero overlap)
+      // $3 Gilded Guardian Nameplate + Embossed Wax Seal Emblem (cleanly above footer & left of enlarged QR card — zero overlap)
       if (hasDecor) {
         const badgeW = 430;
-        const badgeH = 66;
+        const badgeH = 68;
         const bx = qrCardX - badgeW - 26;
         const by = footerTop - badgeH - 18;
         ctx.save();
-        drawRoundedRect(ctx, bx, by, badgeW, badgeH, 33);
-        ctx.fillStyle = "rgba(251, 247, 236, 0.96)";
+        drawRoundedRect(ctx, bx, by, badgeW, badgeH, 34);
+        const plateGrad = ctx.createLinearGradient(bx, by, bx + badgeW, by + badgeH);
+        plateGrad.addColorStop(0, "rgba(252, 245, 224, 0.97)");
+        plateGrad.addColorStop(0.55, "rgba(244, 225, 178, 0.97)");
+        plateGrad.addColorStop(1, "rgba(232, 198, 128, 0.97)");
+        ctx.fillStyle = plateGrad;
         ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#D99326";
+        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = "#B68226";
         ctx.stroke();
-        ctx.fillStyle = userPet.palette.primary;
-        ctx.beginPath();
-        ctx.arc(bx + 34, by + badgeH / 2, 10, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = matchedBuddy.palette.primary;
-        ctx.beginPath();
-        ctx.arc(bx + 54, by + badgeH / 2, 10, 0, Math.PI * 2);
-        ctx.fill();
+
+        // Compact 3D embossed wax seal emblem anchored at left of brushed brass nameplate
+        drawEmbossedWaxSealOnCanvas(ctx, bx + 38, by + badgeH / 2, 24, locale, {
+          withRibbons: false,
+          compact: true,
+        });
+
         ctx.font = "700 21px 'Plus Jakarta Sans', sans-serif";
         drawPairedBadgeTitle(
           ctx,
           displayUserName,
           displayBuddyName,
-          bx + 78,
+          bx + 76,
           by + 29,
-          badgeW - 96
+          badgeW - 94
         );
-        ctx.fillStyle = "#8B5A12";
-        ctx.font = "600 16px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillStyle = "#6F470B";
+        ctx.font = "700 16px 'Plus Jakarta Sans', sans-serif";
         ctx.fillText(
-          locale === "zh" ? "专属双宠印记 · 守护支持" : "Paired Keepsake Badge",
-          bx + 78,
-          by + 52,
-          badgeW - 96
+          locale === "zh" ? "鎏金守护铭牌 · 火漆印记" : "Gilded Guardian Nameplate",
+          bx + 76,
+          by + 53,
+          badgeW - 94
         );
         ctx.restore();
       }
@@ -895,7 +907,7 @@ export function CozyLivingRoom({
       ctx.font = "700 20px 'Plus Jakarta Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(
-        locale === "zh" ? "扫码看演示锚点（示例）" : "Scan · Illustrative Demo",
+        locale === "zh" ? "扫码查看示例救助卡" : "Scan · Demo Shelter Card",
         qrCardX + qrCardW / 2,
         qrCardY + qrCardH - 16,
         qrCardW - 24
@@ -954,35 +966,34 @@ export function CozyLivingRoom({
         const by = sampleFooterTop - badgeH - 18;
         ctx.save();
         drawRoundedRect(ctx, bx, by, badgeW, badgeH, 35);
-        ctx.fillStyle = "rgba(251, 247, 236, 0.94)";
+        const plateGrad = ctx.createLinearGradient(bx, by, bx + badgeW, by + badgeH);
+        plateGrad.addColorStop(0, "rgba(252, 245, 224, 0.96)");
+        plateGrad.addColorStop(1, "rgba(232, 198, 128, 0.96)");
+        ctx.fillStyle = plateGrad;
         ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#D99326";
+        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = "#B68226";
         ctx.stroke();
-        ctx.fillStyle = userPet.palette.primary;
-        ctx.beginPath();
-        ctx.arc(bx + 36, by + badgeH / 2, 11, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = matchedBuddy.palette.primary;
-        ctx.beginPath();
-        ctx.arc(bx + 58, by + badgeH / 2, 11, 0, Math.PI * 2);
-        ctx.fill();
+        drawEmbossedWaxSealOnCanvas(ctx, bx + 38, by + badgeH / 2, 24, locale, {
+          withRibbons: false,
+          compact: true,
+        });
         ctx.font = "700 22px 'Plus Jakarta Sans', sans-serif";
         drawPairedBadgeTitle(
           ctx,
           displayUserName,
           displayBuddyName,
-          bx + 84,
+          bx + 76,
           by + 31,
-          badgeW - 104
+          badgeW - 96
         );
-        ctx.fillStyle = "#8B5A12";
-        ctx.font = "600 17px 'Plus Jakarta Sans', sans-serif";
+        ctx.fillStyle = "#6F470B";
+        ctx.font = "700 17px 'Plus Jakarta Sans', sans-serif";
         ctx.fillText(
-          locale === "zh" ? "专属双宠印记" : "Paired Keepsake Badge",
-          bx + 84,
+          locale === "zh" ? "鎏金守护铭牌" : "Gilded Guardian Nameplate",
+          bx + 76,
           by + 55,
-          badgeW - 104
+          badgeW - 96
         );
         ctx.restore();
       }
@@ -1057,7 +1068,7 @@ export function CozyLivingRoom({
       ctx.font = "700 20px 'Plus Jakarta Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(
-        locale === "zh" ? "扫码看演示锚点（示例）" : "Scan · Illustrative Demo",
+        locale === "zh" ? "扫码查看示例救助卡" : "Scan · Demo Shelter Card",
         qrCardX + qrCardW / 2,
         qrCardY + qrCardH - 16,
         qrCardW - 24
@@ -1326,8 +1337,8 @@ export function CozyLivingRoom({
             <p className="room-mode-note is-sample-notice" data-testid="sample-reel-notice">
               <span>
                 {locale === "zh"
-                  ? "示范样片｜升级 3 美元守护包，可按你的真实照片定制专属 4 秒合拍短片。"
-                  : "Sample reel · Unlock the $3 Guardian Pack to commission a custom 4s film from your actual photos."}
+                  ? "示范样片｜升级 5 美元专属合拍包，可按你的真实照片定制专属 4 秒合拍短片。"
+                  : "Sample reel · Unlock the $5 Dual-Pet Film Pack to commission a custom 4s film from your actual photos."}
               </span>
               {onJumpToSupport && (
                 <button
@@ -1335,7 +1346,7 @@ export function CozyLivingRoom({
                   className="mode-note-link"
                   onClick={onJumpToSupport}
                 >
-                  {locale === "zh" ? "了解守护包 →" : "View $3 Pack →"}
+                  {locale === "zh" ? "了解合拍包 →" : "View $5 Pack →"}
                 </button>
               )}
             </p>
@@ -1826,30 +1837,20 @@ export function CozyLivingRoom({
           )}
         </div>
 
-          {/* $3 Paired Keepsake Badge: desktop floats cleanly next to corner toggle; mobile docks below stage with zero hotspot overlap */}
+          {/* $3 Gilded Guardian Nameplate + Embossed Wax Seal Ribbon: click to view/download Certificate; desktop floats beside corner toggle; mobile docks below stage */}
           {hasDecor && (
-            <div
-              className={`room-paired-badge ${isKeepsakeMode ? "is-keepsake-badge" : "is-sample-badge"}`}
+            <button
+              key={`guardian-plate-${ceremonyNonce}`}
+              type="button"
+              className={`room-paired-badge is-gilded-nameplate ${
+                isKeepsakeMode ? "is-keepsake-badge" : "is-sample-badge"
+              } ${ceremonyNonce > 0 ? "is-wax-ceremony" : ""}`}
               data-testid="room-paired-badge"
-              aria-label={
-                locale === "zh"
-                  ? `专属双宠印记：${displayUserName} 与 ${displayBuddyName}`
-                  : `Paired keepsake badge for ${displayUserName} and ${displayBuddyName}`
-              }
+              onClick={() => onOpenCertificate?.()}
             >
-              <svg
-                className="paired-badge-sparkle"
-                viewBox="0 0 20 20"
-                width="16"
-                height="16"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <path
-                  d="M10 1.8 12.1 7.3 17.8 9.4 12.1 11.5 10 17.2 7.9 11.5 2.2 9.4 7.9 7.3Z"
-                  fill="#D99326"
-                />
-              </svg>
+              <span className="paired-badge-seal" aria-hidden="true">
+                <WaxSealEmblem locale={locale} size={34} withRibbons={false} compact />
+              </span>
               <span className="paired-badge-copy">
                 <strong>
                   {displayUserName}{" "}
@@ -1862,9 +1863,16 @@ export function CozyLivingRoom({
                   </span>{" "}
                   {displayBuddyName}
                 </strong>
-                <span>{locale === "zh" ? "专属双宠印记" : "Paired Keepsake"}</span>
+                <span>{locale === "zh" ? "鎏金守护证书 · 点击查看" : "Gilded Certificate · View"}</span>
               </span>
-            </div>
+              {ceremonyNonce > 0 && (
+                <span className="room-ceremony-sparkles" aria-hidden="true">
+                  <i className="rc-sp s1">✦</i>
+                  <i className="rc-sp s2">✦</i>
+                  <i className="rc-sp s3">✦</i>
+                </span>
+              )}
+            </button>
           )}
 
         {/* Synchronized Dual Companion Dialogue:

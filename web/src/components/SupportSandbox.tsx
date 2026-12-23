@@ -5,6 +5,7 @@ import {
   R10_SYNTHETIC_FILM_SAMPLE,
   ROOM_PROP_SLOTS,
 } from "../data/mediaSlots";
+import { resolveTierEntitlements } from "../lib/guardianCertificate";
 import type {
   Locale,
   PetProfile,
@@ -14,6 +15,7 @@ import type {
   TierId,
 } from "../types";
 import { usePrefersReducedMotion } from "./LivePetCard";
+import { WaxSealEmblem } from "./WaxSealEmblem";
 
 interface SupportSandboxProps {
   userPet: PetProfile;
@@ -24,6 +26,7 @@ interface SupportSandboxProps {
   locale: Locale;
   onUnlockTier: (tierId: TierId) => void;
   onResetSandbox: () => void;
+  onOpenCertificate: (withCeremony: boolean) => void;
   onJumpToStudio: () => void;
   onJumpToRoom: () => void;
 }
@@ -50,6 +53,7 @@ export function SupportSandbox({
   locale,
   onUnlockTier,
   onResetSandbox,
+  onOpenCertificate,
   onJumpToStudio,
   onJumpToRoom,
 }: SupportSandboxProps) {
@@ -58,25 +62,30 @@ export function SupportSandbox({
   const sampleVideoRef = useRef<HTMLVideoElement | null>(null);
   const [miniRoomMode, setMiniRoomMode] = useState<"keepsake" | "sample-film">("keepsake");
   const [sampleVideoFailed, setSampleVideoFailed] = useState(false);
-  const prevHasDecorRef = useRef(unlockedTiers.has("cozy_decor"));
+  const [samplePosterFailed, setSamplePosterFailed] = useState(false);
+  const [sampleRetryCount, setSampleRetryCount] = useState(0);
+
+  const {
+    hasSeasonalFrame: hasSeasonal,
+    hasGuardianKeepsake,
+    hasFilmPack,
+  } = resolveTierEntitlements(unlockedTiers);
+
+  const prevHasFilmRef = useRef(hasFilmPack);
 
   const totalGross = ledger.reduce((acc, row) => acc + row.grossUsd, 0);
   const totalDeducted = ledger.reduce((acc, row) => acc + row.railFeeUsd + row.craftCostUsd, 0);
   const totalNet = ledger.reduce((acc, row) => acc + row.netToShelterUsd, 0);
   const netRatioPct = totalGross > 0 ? ((totalNet / totalGross) * 100).toFixed(1) : "89.7";
 
-  const hasSeasonal = unlockedTiers.has("seasonal_frame");
-  const hasDecor = unlockedTiers.has("cozy_decor");
-  const hasGuardian = unlockedTiers.has("guardian_seal");
-
   useEffect(() => {
-    if (hasDecor && !prevHasDecorRef.current) {
+    if (hasFilmPack && !prevHasFilmRef.current) {
       setMiniRoomMode("sample-film");
-    } else if (!hasDecor && prevHasDecorRef.current) {
+    } else if (!hasFilmPack && prevHasFilmRef.current) {
       setMiniRoomMode("keepsake");
     }
-    prevHasDecorRef.current = hasDecor;
-  }, [hasDecor]);
+    prevHasFilmRef.current = hasFilmPack;
+  }, [hasFilmPack]);
 
   const handleReplaySample = () => {
     const el = sampleVideoRef.current;
@@ -85,11 +94,19 @@ export function SupportSandbox({
     void el.play().catch(() => {});
   };
 
+  const handleRetrySample = () => {
+    setSampleVideoFailed(false);
+    setSamplePosterFailed(false);
+    setSampleRetryCount((c) => c + 1);
+  };
+
   const displayUserName = userPet.name || (locale === "zh" ? "我的毛孩" : "My Companion");
   const displayBuddyName = locale === "zh" ? matchedBuddy.nameZh : matchedBuddy.name;
 
   const userThumb = userPet.photoDataUrl ?? PET_MEDIA_SLOTS[userPet.id]?.portraitUrl ?? null;
   const buddyThumb = PET_MEDIA_SLOTS[matchedBuddy.id]?.portraitUrl ?? null;
+  const isStaticSample = prefersReduced || sampleVideoFailed;
+  const hasDogProfile = userPet.species === "dog" || matchedBuddy.species === "dog";
 
   return (
     <section id="support" className="workbench-pane support-pane" aria-labelledby="support-heading">
@@ -97,13 +114,13 @@ export function SupportSandbox({
         <div>
           <h1 id="support-heading" className="pane-title">
             {locale === "zh"
-              ? "守护支持：免费本地同框 + 按需合拍定制，高毛利直达救助站"
-              : "Free local keepsake + on-demand custom film, with transparent shelter payout"}
+              ? "守护支持：鎏金典藏礼与按需合拍定制，近九成净额直达救助站"
+              : "Gilded keepsakes & on-demand dual-pet film, with ~90% net to shelters"}
           </h1>
           <p className="pane-subtitle">
             {locale === "zh"
-              ? "体验预览无真实扣费。免费端全在浏览器本地运行零开销；仅在解锁 3 美元守护包后按需定制 4 秒真宠合拍短片，扣除通道费与单次制作费后仍有超八成净额直达救助站。"
-              : "Preview mode (no real charge). The Keepsake Room, postcard export & 3–5s local clips run 100% free in-browser ($0 server compute); custom 4s films commission only after unlocking the $3 Guardian Pack."}
+              ? "体验预览无真实扣费。免费端全在本地零开销；3 美元颁发高清鎏金守护证书与立体火漆铭牌，5 美元再加按需定制 4 秒真宠合拍短片与星火暖灯光晕。"
+              : "Preview mode (no real charge). Local keepsakes cost $0 to run; $3 awards a downloadable Gilded Guardian Certificate & embossed wax seal, while $5 adds a custom 4s dual-pet film."}
           </p>
         </div>
 
@@ -118,9 +135,15 @@ export function SupportSandbox({
       <div className="tier-grid">
         {SUPPORT_TIERS.map((tier) => {
           const isUnlocked = unlockedTiers.has(tier.id);
+          const isIncludedByFive = tier.id === "guardian_seal" && !isUnlocked && hasFilmPack;
           const split = computeTierFeeSplit(tier.priceUsd, tier.craftCostUsd ?? 0);
           return (
-            <div key={tier.id} className={`tier-column ${isUnlocked ? "is-unlocked" : ""}`}>
+            <div
+              key={tier.id}
+              className={`tier-column ${isUnlocked || isIncludedByFive ? "is-unlocked" : ""} ${
+                tier.id === "guardian_seal" ? "is-featured-keepsake" : ""
+              }`}
+            >
               <div className="tier-top">
                 <span className="tier-price tabular-num">
                   {locale === "zh" ? `${tier.priceUsd} 美元` : `$${tier.priceUsd}`}
@@ -135,7 +158,7 @@ export function SupportSandbox({
               <p className="tier-perk">{locale === "zh" ? tier.perkZh : tier.perkEn}</p>
               <button
                 type="button"
-                className={isUnlocked ? "btn-unlocked" : "btn-primary"}
+                className={isUnlocked || isIncludedByFive ? "btn-unlocked" : "btn-primary"}
                 disabled={isUnlocked}
                 data-tier-btn={tier.id}
                 onClick={() => onUnlockTier(tier.id)}
@@ -146,9 +169,15 @@ export function SupportSandbox({
                   ) : (
                     "✓ Unlocked & active below"
                   )
+                ) : isIncludedByFive ? (
+                  locale === "zh" ? (
+                    "✓ 5 美元包已含权益 · 也可追加"
+                  ) : (
+                    "✓ Included in $5 · Add $3 gift"
+                  )
                 ) : locale === "zh" ? (
                   <>
-                    解锁 {tier.priceUsd} 美元装扮 · 守护{" "}
+                    解锁 {tier.priceUsd} 美元心意 · 守护{" "}
                     <span className="nowrap-token">{displayBuddyName}</span>
                   </>
                 ) : (
@@ -163,7 +192,7 @@ export function SupportSandbox({
         })}
       </div>
 
-      {/* Mobile-only instant unlock confirmation banner with quick scroll to live preview */}
+      {/* Mobile-only instant unlock confirmation banner with quick jump to certificate & live preview */}
       {ledger.length > 0 && (
         <div
           className="support-mobile-unlock-bar"
@@ -173,10 +202,19 @@ export function SupportSandbox({
         >
           <p className="support-unlock-summary">
             {locale === "zh"
-              ? `已实时点亮 ${unlockedTiers.size} 项装扮 · 累计净到账 ${formatAmount(totalNet, locale, 2)}`
+              ? `已实时点亮 ${unlockedTiers.size} 项心意 · 累计净到账 ${formatAmount(totalNet, locale, 2)}`
               : `${unlockedTiers.size} perk${unlockedTiers.size > 1 ? "s" : ""} active · ${formatAmount(totalNet, locale, 2)} net to shelter`}
           </p>
           <div className="support-unlock-actions">
+            {hasGuardianKeepsake && (
+              <button
+                type="button"
+                className="btn-primary compact-btn"
+                onClick={() => onOpenCertificate(true)}
+              >
+                {locale === "zh" ? "查看鎏金证书" : "Open certificate"}
+              </button>
+            )}
             <button
               type="button"
               className="btn-secondary compact-btn"
@@ -187,7 +225,7 @@ export function SupportSandbox({
               {locale === "zh" ? "查看实时预览 ↓" : "See live preview ↓"}
             </button>
             <button type="button" className="btn-secondary compact-btn" onClick={onJumpToRoom}>
-              {locale === "zh" ? "去纪念室查看 →" : "Open room →"}
+              {locale === "zh" ? "去纪念室 →" : "Open room →"}
             </button>
           </div>
         </div>
@@ -200,15 +238,25 @@ export function SupportSandbox({
           <div className="support-preview-head">
             <div>
               <h2 className="ledger-title">
-                {locale === "zh" ? "装扮实时预览窗" : "Live perk preview"}
+                {locale === "zh" ? "装扮与证书实时预览" : "Live keepsake preview"}
               </h2>
               <p className="ledger-sub">
                 {locale === "zh"
-                  ? "解锁上方任意档位，藏卡框、双宠同框印记与暖灯守护光晕会立刻在此点亮。"
-                  : "Unlocks appear here instantly on your real pet card and dual-photo Keepsake Room."}
+                  ? "解锁 2 / 3 / 5 美元心意后，花瓣金框、鎏金火漆证书与 4 秒合拍样片会立刻点亮。"
+                  : "Unlock $2, $3, or $5 to light up the blossom frame, Gilded Certificate, and 4s film preview."}
               </p>
             </div>
             <div className="preview-jump-links">
+              {hasGuardianKeepsake && (
+                <button
+                  type="button"
+                  className="btn-primary compact-btn"
+                  data-testid="support-open-certificate"
+                  onClick={() => onOpenCertificate(true)}
+                >
+                  {locale === "zh" ? "查看并下载证书" : "View certificate"}
+                </button>
+              )}
               <button type="button" className="btn-secondary compact-btn" onClick={onJumpToStudio}>
                 {locale === "zh" ? "查看藏卡" : "Open card"}
               </button>
@@ -219,11 +267,11 @@ export function SupportSandbox({
           </div>
 
           <div className="mini-preview-duo">
-            {/* Mini PawCard Live Preview */}
+            {/* Mini PawCard + Embossed Wax Seal Live Preview */}
             <div
               className={`mini-card-preview ${hasSeasonal ? "has-seasonal" : ""} ${
-                hasDecor ? "has-decor" : ""
-              } ${hasGuardian ? "has-guardian" : ""}`}
+                hasGuardianKeepsake ? "has-decor has-guardian" : ""
+              }`}
               data-testid="support-mini-card"
             >
               <div className="mini-preview-stage">
@@ -251,33 +299,38 @@ export function SupportSandbox({
                     className="mini-blossom-overlay"
                   />
                 )}
-                {hasGuardian && (
-                  <span className="mini-wax-seal" data-testid="support-preview-seal">
-                    {locale === "zh" ? "守护" : "SEAL"}
+                {hasGuardianKeepsake && (
+                  <span
+                    className="mini-wax-seal is-embossed"
+                    role="img"
+                    data-testid="support-preview-seal"
+                    aria-label={locale === "zh" ? "立体火漆守护印章" : "Embossed guardian wax seal"}
+                  >
+                    <WaxSealEmblem locale={locale} size={42} withRibbons compact />
                   </span>
                 )}
-                {hasDecor && (
-                  <span className="mini-paired-tag" data-testid="support-preview-card-badge">
-                    ♥ {displayUserName} &amp; {displayBuddyName}
+                {hasGuardianKeepsake && (
+                  <span className="mini-paired-tag is-gilded" data-testid="support-preview-card-badge">
+                    <span className="mini-heart-crimson" aria-hidden="true">♥</span> {displayUserName} &amp; {displayBuddyName}
                   </span>
                 )}
               </div>
               <div className="mini-preview-caption">
-                <strong>{locale === "zh" ? "活体藏卡预览" : "PawCard preview"}</strong>
+                <strong>{locale === "zh" ? "活体藏卡与证书预览" : "PawCard & seal preview"}</strong>
                 <span>
-                  {hasSeasonal || hasGuardian || hasDecor
+                  {hasSeasonal || hasGuardianKeepsake || hasFilmPack
                     ? locale === "zh"
                       ? `已点亮 ${[
                           hasSeasonal ? "金框花瓣" : "",
-                          hasDecor ? "双宠印记" : "",
-                          hasGuardian ? "火漆印章" : "",
+                          hasGuardianKeepsake ? "鎏金证书与立体火漆" : "",
+                          hasFilmPack ? "4秒合拍资格" : "",
                         ]
                           .filter(Boolean)
                           .join(" · ")}`
                       : `Active: ${[
                           hasSeasonal ? "Blossom frame" : "",
-                          hasDecor ? "Paired badge" : "",
-                          hasGuardian ? "Guardian seal" : "",
+                          hasGuardianKeepsake ? "Gilded certificate & wax seal" : "",
+                          hasFilmPack ? "4s custom film" : "",
                         ]
                           .filter(Boolean)
                           .join(" · ")}`
@@ -288,59 +341,89 @@ export function SupportSandbox({
               </div>
             </div>
 
-            {/* Mini Keepsake Room + 4s Original Synthetic Film Sample Preview */}
+            {/* Mini Keepsake Room + $5 4s Original Synthetic Film Sample Preview */}
             <div
-              className={`mini-room-preview ${hasDecor ? "has-decor" : ""} ${
-                hasGuardian ? "has-guardian" : ""
+              className={`mini-room-preview ${hasGuardianKeepsake ? "has-decor" : ""} ${
+                hasFilmPack ? "has-guardian" : ""
               }`}
               data-testid="support-mini-room"
               data-mini-room-mode={miniRoomMode}
             >
               <div className="mini-room-stage is-keepsake-mini">
                 {miniRoomMode === "sample-film" ? (
-                  <>
-                    {prefersReduced || sampleVideoFailed ? (
-                      <img
-                        src={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
-                        alt={
-                          locale === "zh"
-                            ? "4 秒原创合成双猫示范短片静帧预览"
-                            : "Still poster of the 4s original synthetic dual-cat sample film"
-                        }
-                        className="mini-sample-film-media"
-                        data-testid="support-sample-film-poster"
-                      />
-                    ) : (
-                      <video
-                        ref={sampleVideoRef}
-                        className="mini-sample-film-media"
-                        data-testid="support-sample-film-video"
-                        poster={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        preload="auto"
-                        aria-label={
-                          locale === "zh"
-                            ? "4 秒原创合成双宠合拍示范短片（静音循环）"
-                            : "4-second original synthetic dual-pet sample film (muted loop)"
-                        }
-                        onClick={handleReplaySample}
-                        onError={() => setSampleVideoFailed(true)}
+                  samplePosterFailed ? (
+                    <div
+                      className="sample-offline-card is-compact"
+                      role="status"
+                      data-testid="support-sample-offline-fallback"
+                    >
+                      <p className="sample-offline-title">
+                        {locale === "zh"
+                          ? "示范短片暂不可用（离线或网络受限）"
+                          : "Sample clip unavailable offline"}
+                      </p>
+                      <button
+                        type="button"
+                        className="btn-secondary compact-btn"
+                        onClick={handleRetrySample}
                       >
-                        <source src={R10_SYNTHETIC_FILM_SAMPLE.webmUrl} type="video/webm" />
-                        <source
-                          src={R10_SYNTHETIC_FILM_SAMPLE.mp4Url}
-                          type="video/mp4"
-                          onError={() => setSampleVideoFailed(true)}
+                        {locale === "zh" ? "重试加载" : "Retry"}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {isStaticSample ? (
+                        <img
+                          key={`support-poster-${sampleRetryCount}`}
+                          src={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
+                          alt={
+                            locale === "zh"
+                              ? "4 秒原创合成双猫示范短片静帧预览"
+                              : "Still poster of the 4s original synthetic dual-cat sample film"
+                          }
+                          className="mini-sample-film-media"
+                          data-testid="support-sample-film-poster"
+                          onError={() => setSamplePosterFailed(true)}
                         />
-                      </video>
-                    )}
-                    <span className="mini-sample-chip" data-testid="support-sample-film-badge">
-                      {locale === "zh" ? "原创合成样片 · 4秒" : "Original synthetic · 4s"}
-                    </span>
-                  </>
+                      ) : (
+                        <video
+                          key={`support-video-${sampleRetryCount}`}
+                          ref={sampleVideoRef}
+                          className="mini-sample-film-media"
+                          data-testid="support-sample-film-video"
+                          poster={R10_SYNTHETIC_FILM_SAMPLE.posterUrl}
+                          autoPlay
+                          loop
+                          muted
+                          playsInline
+                          preload="auto"
+                          aria-label={
+                            locale === "zh"
+                              ? "5 美元专属合拍包：4 秒原创合成双猫示范短片（静音循环）"
+                              : "$5 Dual-Pet Film Pack: 4-second original synthetic sample film (muted loop)"
+                          }
+                          onClick={handleReplaySample}
+                          onError={() => setSampleVideoFailed(true)}
+                        >
+                          <source src={R10_SYNTHETIC_FILM_SAMPLE.webmUrl} type="video/webm" />
+                          <source
+                            src={R10_SYNTHETIC_FILM_SAMPLE.mp4Url}
+                            type="video/mp4"
+                            onError={() => setSampleVideoFailed(true)}
+                          />
+                        </video>
+                      )}
+                      <span className="mini-sample-chip" data-testid="support-sample-film-badge">
+                        {isStaticSample
+                          ? locale === "zh"
+                            ? "原创合成样片 · 静态预览"
+                            : "Original sample · Static preview"
+                          : locale === "zh"
+                          ? "5美元专属合拍样片 · 4秒"
+                          : "$5 film sample · 4s muted"}
+                      </span>
+                    </>
+                  )
                 ) : (
                   <>
                     <img
@@ -390,17 +473,17 @@ export function SupportSandbox({
                     </div>
                   </>
                 )}
-                {hasDecor && <span className="mini-sunbeam-wash" aria-hidden="true" />}
-                {hasGuardian && (
+                {hasGuardianKeepsake && <span className="mini-sunbeam-wash" aria-hidden="true" />}
+                {hasFilmPack && (
                   <span
                     className="mini-lamp-aura"
                     data-testid="support-preview-lamp-aura"
                     aria-hidden="true"
                   />
                 )}
-                {hasDecor && (
-                  <span className="mini-room-badge" data-testid="support-preview-room-badge">
-                    ♥ {displayUserName} &amp; {displayBuddyName}
+                {hasGuardianKeepsake && (
+                  <span className="mini-room-badge is-gilded" data-testid="support-preview-room-badge">
+                    <span className="mini-heart-crimson" aria-hidden="true">♥</span> {displayUserName} &amp; {displayBuddyName}
                   </span>
                 )}
               </div>
@@ -409,8 +492,8 @@ export function SupportSandbox({
                   <strong>
                     {miniRoomMode === "sample-film"
                       ? locale === "zh"
-                        ? "4 秒合拍样片预览"
-                        : "4s sample film preview"
+                        ? "5 美元合拍样片预览"
+                        : "$5 film pack preview"
                       : locale === "zh"
                       ? "同框纪念室预览"
                       : "Keepsake Room preview"}
@@ -418,7 +501,7 @@ export function SupportSandbox({
                   <div
                     className="mini-mode-pills"
                     role="group"
-                    aria-label={locale === "zh" ? "切换纪念室或 4 秒样片预览" : "Switch room or 4s film preview"}
+                    aria-label={locale === "zh" ? "切换纪念室或 5 美元合拍样片预览" : "Switch room or $5 film preview"}
                   >
                     <button
                       type="button"
@@ -440,53 +523,57 @@ export function SupportSandbox({
                     </button>
                   </div>
                 </div>
-                <span>
+                <span data-testid={miniRoomMode === "sample-film" && hasDogProfile ? "support-dog-sample-note" : undefined}>
                   {miniRoomMode === "sample-film"
+                    ? hasDogProfile
+                      ? locale === "zh"
+                        ? "当前为原创合成双猫示范；正式 5 美元合拍将按你上传的毛孩实拍专属定制。"
+                        : "Shows our original synthetic dual-cat sample; $5 fulfillment renders your matched pets from your uploaded photos."
+                      : locale === "zh"
+                      ? "5 美元专属合拍包示范（原创合成双猫静音循环，非真实救助动物）"
+                      : "$5 Dual-Pet Film Pack sample (original synthetic clip, muted loop)"
+                    : hasGuardianKeepsake || hasFilmPack
                     ? locale === "zh"
-                      ? "原创合成双猫示范（静音循环，非真实救助动物）"
-                      : "Original synthetic sample clip (muted loop, zero real shelter footage)"
-                    : hasDecor || hasGuardian
-                    ? locale === "zh"
-                      ? `${hasDecor ? "暖阳双宠印记与 4 秒定制已亮" : ""}${
-                          hasDecor && hasGuardian ? " · " : ""
-                        }${hasGuardian ? "暖灯守护光晕已亮" : ""}`
-                      : `${hasDecor ? "Sunbeam, badge & 4s film" : ""}${
-                          hasDecor && hasGuardian ? " · " : ""
-                        }${hasGuardian ? "Golden lamp halo" : ""}`
+                      ? `${hasGuardianKeepsake ? "3美元鎏金火漆铭牌与暖阳已亮" : ""}${
+                          hasGuardianKeepsake && hasFilmPack ? " · " : ""
+                        }${hasFilmPack ? "5美元星火暖灯与4秒合拍已亮" : ""}`
+                      : `${hasGuardianKeepsake ? "$3 Gilded seal & sunbeam" : ""}${
+                          hasGuardianKeepsake && hasFilmPack ? " · " : ""
+                        }${hasFilmPack ? "$5 lamp aura & 4s film" : ""}`
                     : locale === "zh"
-                    ? "免费本地同框 · 点右侧看 4 秒合成样片"
-                    : "Free local keepsake · Tap 4s film to preview"}
+                    ? "免费本地同框 · 点右侧预览 5 美元合拍样片"
+                    : "Free local keepsake · Tap 4s film for $5 preview"}
                 </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Right: Transparent Shelter Payout Ledger (Zero-Compute Free Tier + On-Demand $3 Film Economics) */}
+        {/* Right: Transparent Shelter Payout Ledger (Zero-Compute $2/$3 + On-Demand $5 Film Economics) */}
         <div className="ledger-panel" data-testid="support-transparent-ledger">
           <div className="ledger-head">
             <div>
               <h2 id="ledger-table-heading" className="ledger-title">
                 {locale === "zh"
-                  ? "透明公益账单（免费零开销 + 按需净到账）"
+                  ? "透明公益账单（零服务器开销 + 按需净到账）"
                   : "Transparent shelter payout & sustainable economics"}
               </h2>
               <p className="ledger-sub">
                 {locale === "zh" ? (
                   <>
-                    免费同框纪念室、寻亲明信片与 3–5 秒本地短片均零服务器开销；
-                    <span className="nowrap-token">3 美元</span>守护包按需定制 4 秒合拍短片（单次制作约{" "}
-                    <span className="nowrap-token">0.15–0.35 美元</span>，按均值{" "}
-                    <span className="nowrap-token">0.25 美元</span>计）+ 支付通道费（2.4% +{" "}
-                    <span className="nowrap-token">0.18 美元）</span>，其余全部支持{" "}
+                    免费同框、2 美元花瓣框与 3 美元鎏金守护证书均零服务器开销；仅{" "}
+                    <span className="nowrap-token">5 美元</span>专属合拍包含单次 4 秒短片制作预算（约{" "}
+                    <span className="nowrap-token">0.15–0.35 美元，</span>按均值{" "}
+                    <span className="nowrap-token">0.25 美元计）</span>及支付通道费（2.4% +{" "}
+                    <span className="nowrap-token">0.18 美元），</span>其余净额全部支持{" "}
                     <span className="nowrap-token">{displayBuddyName}</span>。
                   </>
                 ) : (
                   <>
-                    Free local tier ($0 compute): Keepsake Room, postcard &amp; 3–5s local clips. The{" "}
-                    <span className="nowrap-token">$3 Guardian Pack</span> triggers custom 4s film craft only after unlock (
+                    Free local keepsakes, $2 frame, and $3 Gilded Certificate run at $0 compute. Only the{" "}
+                    <span className="nowrap-token">$5 Film Pack</span> deducts on-demand 4s craft (
                     <span className="nowrap-token">$0.15–$0.35</span> est., shown at{" "}
-                    <span className="nowrap-token">$0.25</span> avg) + payment fees (2.4% +{" "}
+                    <span className="nowrap-token">$0.25</span> avg) plus payment rail fees (2.4% +{" "}
                     <span className="nowrap-token">$0.18</span>), routing the rest to{" "}
                     <span className="nowrap-token">{displayBuddyName}</span>.
                   </>
@@ -665,7 +752,7 @@ export function SupportSandbox({
               </strong>
               {locale === "zh"
                 ? "所有守护对象均属经机构核验的合作救助站，绝不流入个人私账户；正式版经持牌支付分账直达救助站子账户，伙伴领养后自动关闭守护入口并公开脱敏拨款回执。当前体验版为无真实扣款的模拟沙盒。"
-                : "Featured buddies belong strictly to verified shelters—never personal accounts. Production checkout uses licensed payment splits straight into each shelter's sub-account, auto-closes pledges upon adoption, and publishes redacted payout receipts. This preview is a no-charge sandbox."}
+                : "Featured buddies belong strictly to verified shelters, never personal accounts. Production checkout uses licensed payment splits straight into each shelter's sub-account, auto-closes pledges upon adoption, and publishes redacted payout receipts. This preview is a no-charge sandbox."}
             </p>
           </div>
         </div>

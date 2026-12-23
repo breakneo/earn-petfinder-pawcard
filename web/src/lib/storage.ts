@@ -16,7 +16,7 @@ export const DEMO_STORAGE_KEY = "pawcard:demo-state:v1";
 /** Skip persisting uploaded photo data URLs larger than ~380 KB so localStorage quota stays safe. */
 export const MAX_PERSISTED_PHOTO_CHARS = 380_000;
 
-const VALID_TIERS = new Set<TierId>(["seasonal_frame", "cozy_decor", "guardian_seal"]);
+const VALID_TIERS = new Set<TierId>(["seasonal_frame", "guardian_seal", "dual_pet_film"]);
 const VALID_SCENES = new Set<RoomSceneKey>([
   "room-sunny-idle",
   "room-rainy-idle",
