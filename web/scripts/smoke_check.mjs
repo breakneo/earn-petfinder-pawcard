@@ -1220,6 +1220,7 @@ async function run() {
         hasCertBtn: document.querySelectorAll('[data-testid="support-open-certificate"]').length === 1,
         hasSeal: document.querySelectorAll('[data-testid="support-preview-seal"]').length === 1,
         hasRoomBadge: document.querySelectorAll('[data-testid="support-preview-room-badge"]').length === 1,
+        hasSunbeamWash: document.querySelectorAll(".mini-sunbeam-wash").length === 1,
         hasLampAura: document.querySelectorAll('[data-testid="support-preview-lamp-aura"]').length > 0,
       };
     });
@@ -1228,6 +1229,7 @@ async function run() {
       !tier3OnlyCheck.hasCertBtn ||
       !tier3OnlyCheck.hasSeal ||
       !tier3OnlyCheck.hasRoomBadge ||
+      !tier3OnlyCheck.hasSunbeamWash ||
       tier3OnlyCheck.hasLampAura
     ) {
       throw new Error(`R11 $3-only gating check failed: ${JSON.stringify(tier3OnlyCheck)}`);
@@ -1272,10 +1274,11 @@ async function run() {
     await page.getByTestId("guardian-cert-close").click();
     await page.waitForTimeout(180);
 
-    // Now unlock $5 (Dual-Pet Film Pack) -> switches preview to 4s sample film + lights lamp aura
+    // Now unlock $5 (Dual-Pet Film Pack) -> switches preview to clean glare-free 4s sample film (ZERO sunbeam/lamp-aura over video!)
     await page.locator('[data-tier-btn="dual_pet_film"]').click();
     await page.waitForTimeout(220);
     const supportOk = await page.evaluate(() => {
+      const miniRoom = document.querySelector('[data-testid="support-mini-room"]');
       const trustText = document.querySelector('[data-testid="shelter-trust-note"]')?.textContent || "";
       const sampleVideo = document.querySelector('[data-testid="support-sample-film-video"]');
       const sampleBadge = document.querySelector('[data-testid="support-sample-film-badge"]')?.textContent?.trim() || "";
@@ -1286,12 +1289,14 @@ async function run() {
         (tr) => tr.textContent || ""
       );
       return {
+        miniRoomMode: miniRoom?.getAttribute("data-mini-room-mode"),
         seal: document.querySelectorAll('[data-testid="support-preview-seal"]').length === 1,
         roomBadge: document.querySelectorAll('[data-testid="support-preview-room-badge"]').length === 1,
         roomBadgeText,
         cardBadgeText,
         tierPills,
-        lampAura: document.querySelectorAll('[data-testid="support-preview-lamp-aura"]').length === 1,
+        sunbeamOverVideo: document.querySelectorAll(".mini-sunbeam-wash").length,
+        lampAuraOverVideo: document.querySelectorAll(".mini-lamp-aura").length,
         ledger: document.querySelectorAll('[data-testid="live-ledger-table"]').length === 1,
         hasDollar445: rows.some((r) => r.includes("$4.45")),
         hasDollar275: rows.some((r) => r.includes("$2.75")),
@@ -1312,6 +1317,7 @@ async function run() {
       };
     });
     if (
+      supportOk.miniRoomMode !== "sample-film" ||
       !supportOk.seal ||
       !supportOk.roomBadge ||
       !/Synthetic dual-cat sample/i.test(supportOk.roomBadgeText) ||
@@ -1319,7 +1325,8 @@ async function run() {
       !supportOk.cardBadgeText.includes("♥") ||
       supportOk.cardBadgeText.includes("&") ||
       !supportOk.tierPills.some((t) => t.includes("89.0%")) ||
-      !supportOk.lampAura ||
+      supportOk.sunbeamOverVideo !== 0 ||
+      supportOk.lampAuraOverVideo !== 0 ||
       !supportOk.ledger ||
       !supportOk.hasDollar445 ||
       !supportOk.hasDollar275 ||
@@ -1328,10 +1335,29 @@ async function run() {
       !/4s muted/i.test(supportOk.sampleBadge) ||
       !supportOk.trustNoteOk
     ) {
-      throw new Error(`R12 Support live preview/P2-R11-01/P2-R11-03/ledger check failed: ${JSON.stringify(supportOk)}`);
+      throw new Error(`R12 Support live preview/glare-free sample-film/ledger check failed: ${JSON.stringify(supportOk)}`);
     }
     await page.screenshot({ path: path.join(SHOTS_DIR, "support-tab-en.png") });
-    r7Checks.push("R11 support-tab: $2 ($1.77) / $3 Guardian Certificate ($2.75) / $5 Dual-Pet Film Pack ($4.45) + 4s sample + transparent ledger verified");
+
+    // Switch preview back to keepsake mode -> verify gentle sunbeam + lamp aura ARE rendered in keepsake mode, then switch back to sample-film
+    await page.getByTestId("support-preview-mode-keepsake").click();
+    await page.waitForTimeout(180);
+    const supportKeepsakeCheck = await page.evaluate(() => ({
+      mode: document.querySelector('[data-testid="support-mini-room"]')?.getAttribute("data-mini-room-mode"),
+      sunbeamCount: document.querySelectorAll(".mini-sunbeam-wash").length,
+      lampAuraCount: document.querySelectorAll(".mini-lamp-aura").length,
+    }));
+    if (
+      supportKeepsakeCheck.mode !== "keepsake" ||
+      supportKeepsakeCheck.sunbeamCount !== 1 ||
+      supportKeepsakeCheck.lampAuraCount !== 1
+    ) {
+      throw new Error(`Support keepsake preview overlay check failed: ${JSON.stringify(supportKeepsakeCheck)}`);
+    }
+    await page.screenshot({ path: path.join(SHOTS_DIR, "support-tab-en-keepsake.png") });
+    await page.getByTestId("support-preview-mode-film").click();
+    await page.waitForTimeout(180);
+    r7Checks.push("R11 support-tab: $2/$3/$5 + glare-free dual-cat 4s sample (0 sunbeam/lamp-aura over video) + keepsake mode overlays + ledger verified");
 
     // Verify neutral name in ZH ("我的毛孩", NEVER "麻薯") + clean ZH keepsake idle dialogue (BUG-R7-03) + R7.2 ZH clean tabs & red heart!
     await page.locator('[role="tab"][data-tab="room"]').click();
@@ -1764,16 +1790,27 @@ async function run() {
     await page.getByTestId("support-preview-mode-film").click();
     await page.waitForTimeout(200);
     const dogFilmCheck = await page.evaluate(() => {
+      const miniRoom = document.querySelector('[data-testid="support-mini-room"]');
       const note = document.querySelector('[data-testid="support-dog-sample-note"]')?.textContent?.trim() || "";
       const badge = document.querySelector('[data-testid="support-preview-room-badge"]')?.textContent?.trim() || "";
       const video = document.querySelector('[data-testid="support-sample-film-video"]');
       return {
+        miniRoomMode: miniRoom?.getAttribute("data-mini-room-mode"),
         note,
         badge,
         species: video?.getAttribute("data-sample-species") || "",
         poster: video?.getAttribute("poster") || "",
+        sunbeamOverVideo: document.querySelectorAll(".mini-sunbeam-wash").length,
+        lampAuraOverVideo: document.querySelectorAll(".mini-lamp-aura").length,
       };
     });
+    if (
+      dogFilmCheck.miniRoomMode !== "sample-film" ||
+      dogFilmCheck.sunbeamOverVideo !== 0 ||
+      dogFilmCheck.lampAuraOverVideo !== 0
+    ) {
+      throw new Error(`Dual-dog sample-film rendered glare overlays over video: ${JSON.stringify(dogFilmCheck)}`);
+    }
     if (/Biscuit|Nutmeg|Maple|Shadow|Clover/i.test(dogFilmCheck.badge)) {
       throw new Error(`R12 P2-R11-01 dog pet name leaked onto sample-film overlay badge: ${JSON.stringify(dogFilmCheck)}`);
     }
@@ -1792,7 +1829,8 @@ async function run() {
     ) {
       throw new Error(`R12 Dog fallback sample disclosure check failed: ${JSON.stringify(dogFilmCheck)}`);
     }
-    r7Checks.push(`R12 dog-sample-check: species=${dogFilmCheck.species}, zero pet-name badge mismatch, honest note verified`);
+    await page.screenshot({ path: path.join(SHOTS_DIR, "support-tab-dog-en.png") });
+    r7Checks.push(`R12 dog-sample-check: species=${dogFilmCheck.species}, zero glare overlays, zero pet-name badge mismatch verified`);
     await page.locator('[role="tab"][data-tab="room"]').click();
     await page.waitForTimeout(360);
     await assertRoomVideoAndHotspots(page, "dd-sunny-idle", 45, 72, "dd-sunny-idle");
@@ -2119,12 +2157,18 @@ async function run() {
               allSixVisible,
               sw: document.documentElement.scrollWidth,
               cw: document.documentElement.clientWidth,
+              miniRoomMode: document.querySelector('[data-testid="support-mini-room"]')?.getAttribute("data-mini-room-mode"),
+              sunbeamOverVideo: document.querySelectorAll(".mini-sunbeam-wash").length,
+              lampAuraOverVideo: document.querySelectorAll(".mini-lamp-aura").length,
             };
           });
           if (
             !unlockedSupportCheck.hasUnlockBar ||
             !unlockedSupportCheck.allSixVisible ||
-            unlockedSupportCheck.sw > unlockedSupportCheck.cw
+            unlockedSupportCheck.sw > unlockedSupportCheck.cw ||
+            unlockedSupportCheck.miniRoomMode !== "sample-film" ||
+            unlockedSupportCheck.sunbeamOverVideo !== 0 ||
+            unlockedSupportCheck.lampAuraOverVideo !== 0
           ) {
             throw new Error(
               `R8 Mobile unlocked Support check failed (${eng.name} ${vp.tag}): ${JSON.stringify(unlockedSupportCheck)}`
@@ -2136,6 +2180,50 @@ async function run() {
               path: path.join(SHOTS_DIR, `mobile-${eng.name}-${vp.tag}-zh-support-unlocked.png`),
               fullPage: true,
             });
+          }
+
+          if (vp.tag === "390x844" && eng.name === "chromium") {
+            // Capture mobile 390px keepsake mode & dual-dog sample-film unlocked screenshots
+            await mPage.getByTestId("support-preview-mode-keepsake").click();
+            await mPage.waitForTimeout(180);
+            const mobileKeepsakeOverlays = await mPage.evaluate(() => ({
+              sunbeam: document.querySelectorAll(".mini-sunbeam-wash").length,
+              lampAura: document.querySelectorAll(".mini-lamp-aura").length,
+            }));
+            if (mobileKeepsakeOverlays.sunbeam !== 1 || mobileKeepsakeOverlays.lampAura !== 1) {
+              throw new Error(`Mobile keepsake mode overlays missing: ${JSON.stringify(mobileKeepsakeOverlays)}`);
+            }
+            await mPage.screenshot({
+              path: path.join(SHOTS_DIR, "mobile-chromium-390x844-zh-support-keepsake-unlocked.png"),
+              fullPage: true,
+            });
+            await mPage.locator('[role="tab"][data-tab="studio"]').click();
+            await mPage.waitForTimeout(160);
+            await mPage.locator('.species-toggle [role="radio"]').nth(1).click();
+            await mPage.waitForTimeout(180);
+            await mPage.locator('[role="tab"][data-tab="support"]').click();
+            await mPage.waitForTimeout(180);
+            await mPage.getByTestId("support-preview-mode-film").click();
+            await mPage.waitForTimeout(220);
+            const mobileDogCheck = await mPage.evaluate(() => ({
+              species: document.querySelector('[data-testid="support-sample-film-video"]')?.getAttribute("data-sample-species"),
+              sunbeam: document.querySelectorAll(".mini-sunbeam-wash").length,
+              lampAura: document.querySelectorAll(".mini-lamp-aura").length,
+            }));
+            if (mobileDogCheck.species !== "dog" || mobileDogCheck.sunbeam !== 0 || mobileDogCheck.lampAura !== 0) {
+              throw new Error(`Mobile dual-dog sample-film check failed: ${JSON.stringify(mobileDogCheck)}`);
+            }
+            await mPage.screenshot({
+              path: path.join(SHOTS_DIR, "mobile-chromium-390x844-zh-support-dog-unlocked.png"),
+              fullPage: true,
+            });
+            // Restore Cat species so subsequent mobile Room audit stays consistent
+            await mPage.locator('[role="tab"][data-tab="studio"]').click();
+            await mPage.waitForTimeout(160);
+            await mPage.locator('.species-toggle [role="radio"]').nth(0).click();
+            await mPage.waitForTimeout(160);
+            await mPage.locator('[role="tab"][data-tab="support"]').click();
+            await mPage.waitForTimeout(180);
           }
 
           // Switch to EN while unlocked and verify BUG-R12-01 zero clipping for `View certificate` / `Open card` / `Open room`!
@@ -2322,13 +2410,30 @@ async function run() {
       await pPage.locator('[data-tier-btn="seasonal_frame"]').click();
       await pPage.locator('[data-tier-btn="dual_pet_film"]').click();
       await pPage.waitForTimeout(180);
-      const fiveIncludesThree = await pPage.evaluate(() => ({
+      const fiveIncludesThreeSample = await pPage.evaluate(() => ({
+        mode: document.querySelector('[data-testid="support-mini-room"]')?.getAttribute("data-mini-room-mode"),
         hasCertBtn: document.querySelectorAll('[data-testid="support-open-certificate"]').length === 1,
         hasSeal: document.querySelectorAll('[data-testid="support-preview-seal"]').length === 1,
+        sunbeamOverVideo: document.querySelectorAll(".mini-sunbeam-wash").length,
+        lampAuraOverVideo: document.querySelectorAll(".mini-lamp-aura").length,
+      }));
+      if (
+        fiveIncludesThreeSample.mode !== "sample-film" ||
+        !fiveIncludesThreeSample.hasCertBtn ||
+        !fiveIncludesThreeSample.hasSeal ||
+        fiveIncludesThreeSample.sunbeamOverVideo !== 0 ||
+        fiveIncludesThreeSample.lampAuraOverVideo !== 0
+      ) {
+        throw new Error(`R11 $5 sample-film glare-free check failed: ${JSON.stringify(fiveIncludesThreeSample)}`);
+      }
+      await pPage.getByTestId("support-preview-mode-keepsake").click();
+      await pPage.waitForTimeout(140);
+      const fiveIncludesThreeKeepsake = await pPage.evaluate(() => ({
+        sunbeam: document.querySelectorAll(".mini-sunbeam-wash").length === 1,
         hasLampAura: document.querySelectorAll('[data-testid="support-preview-lamp-aura"]').length === 1,
       }));
-      if (!fiveIncludesThree.hasCertBtn || !fiveIncludesThree.hasSeal || !fiveIncludesThree.hasLampAura) {
-        throw new Error(`R11 $5 unlock did not include $3 keepsake perks: ${JSON.stringify(fiveIncludesThree)}`);
+      if (!fiveIncludesThreeKeepsake.sunbeam || !fiveIncludesThreeKeepsake.hasLampAura) {
+        throw new Error(`R11 $5 unlock did not include $3/$5 keepsake overlays: ${JSON.stringify(fiveIncludesThreeKeepsake)}`);
       }
       await pPage.locator('[role="tab"][data-tab="room"]').click();
       await pPage.waitForTimeout(180);
