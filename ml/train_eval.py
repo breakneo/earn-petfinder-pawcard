@@ -546,6 +546,101 @@ def fit_composition_weights(paw_rows: Sequence[Dict[str, Any]], l2: float = 2.0)
     }
 
 
+def evaluate_fairness_reranking(
+    rows: Sequence[Dict[str, Any]],
+    oof_probas: Sequence[Sequence[float]],
+    fairness_boost: Dict[str, float],
+    k_values: Sequence[int] = (50, 100, 250),
+) -> Dict[str, Any]:
+    """Compare Top-K exposure of slow-adoption, senior, and health-need pets under 3 ranking policies.
+
+    Policies compared deterministically on identical OOF rows:
+      1. `population_prior`: uniform random exposure (exact empirical population share).
+      2. `photo_completeness_baseline`: standard shelter-gallery heuristic favoring higher photo counts
+         and longer descriptions (zero urgency calibration or fairness boost).
+      3. `pawcard_urgency_fairness`: calibrated slow-adoption urgency `P(class 4) + 0.45 * P(class 3)`
+         multiplied by empirical `fairness_visibility_boost`, matching browser `matcher.ts`.
+    """
+    n = len(rows)
+    if n == 0:
+        return {"n_rows": 0, "policies": {}}
+
+    is_urgent = [1 if int(safe_float(r.get("AdoptionSpeed"), 2)) == 4 else 0 for r in rows]
+    is_senior = [1 if safe_float(r.get("Age"), 12) > 36.0 else 0 for r in rows]
+    is_health = [1 if int(safe_float(r.get("Health"), 1)) >= 2 else 0 for r in rows]
+    is_dark = [1 if int(safe_float(r.get("Color1"), 2)) == 1 else 0 for r in rows]
+
+    pop_urgent = sum(is_urgent) / n
+    pop_senior = sum(is_senior) / n
+    pop_health = sum(is_health) / n
+    pop_dark = sum(is_dark) / n
+
+    # Baseline B: gallery completeness proxy (more photos + longer bio + younger appeal)
+    baseline_scores = []
+    for i, r in enumerate(rows):
+        photo_amt = min(12.0, safe_float(r.get("PhotoAmt"), 1.0)) / 12.0
+        desc_len = math.log1p(len(str(r.get("Description") or ""))) / 6.0
+        age = max(0.0, min(144.0, safe_float(r.get("Age"), 12.0)))
+        youth_bias = max(0.0, 1.0 - age / 72.0)
+        baseline_scores.append((0.45 * photo_amt + 0.25 * desc_len + 0.30 * youth_bias, -i))
+
+    # PawCard: calibrated urgency * empirical fairness boost (mirrors web/src/lib/matcher.ts)
+    senior_boost = float(fairness_boost.get("senior_gt36m", 1.0))
+    dark_boost = float(fairness_boost.get("dark_coat", 1.0))
+    health_boost = float(fairness_boost.get("health_issue", 1.0))
+    pawcard_scores = []
+    for i, p in enumerate(oof_probas):
+        raw_urg = float(p[4]) + 0.45 * float(p[3])
+        if is_senior[i]:
+            raw_urg *= senior_boost
+        if is_dark[i]:
+            raw_urg *= dark_boost
+        if is_health[i]:
+            raw_urg *= health_boost
+        clamped = max(0.18, min(0.98, raw_urg))
+        pawcard_scores.append((clamped, -i))
+
+    order_baseline = sorted(range(n), key=lambda idx: baseline_scores[idx], reverse=True)
+    order_pawcard = sorted(range(n), key=lambda idx: pawcard_scores[idx], reverse=True)
+
+    def summarize_top_k(order: Sequence[int], k: int) -> Dict[str, float]:
+        eff_k = min(n, max(1, k))
+        top = order[:eff_k]
+        u_rate = sum(is_urgent[i] for i in top) / eff_k
+        s_rate = sum(is_senior[i] for i in top) / eff_k
+        h_rate = sum(is_health[i] for i in top) / eff_k
+        d_rate = sum(is_dark[i] for i in top) / eff_k
+        return {
+            "k": eff_k,
+            "urgent_class4_precision": round(u_rate, 4),
+            "urgent_lift_vs_prior": round(u_rate / max(1e-6, pop_urgent), 2),
+            "senior_exposure_share": round(s_rate, 4),
+            "senior_lift_vs_prior": round(s_rate / max(1e-6, pop_senior), 2),
+            "health_exposure_share": round(h_rate, 4),
+            "health_lift_vs_prior": round(h_rate / max(1e-6, pop_health), 2),
+            "dark_coat_exposure_share": round(d_rate, 4),
+        }
+
+    top_k_summary: Dict[str, Any] = {}
+    for k in k_values:
+        eff_k = min(n, max(1, k))
+        top_k_summary[f"top_{eff_k}"] = {
+            "photo_completeness_baseline": summarize_top_k(order_baseline, eff_k),
+            "pawcard_urgency_fairness": summarize_top_k(order_pawcard, eff_k),
+        }
+
+    return {
+        "n_rows": n,
+        "population_prior": {
+            "urgent_class4_rate": round(pop_urgent, 4),
+            "senior_gt36m_share": round(pop_senior, 4),
+            "health_issue_share": round(pop_health, 4),
+            "dark_coat_share": round(pop_dark, 4),
+        },
+        "top_k_comparison": top_k_summary,
+    }
+
+
 def cosine_similarity(vec_a: Sequence[float], vec_b: Sequence[float]) -> float:
     dot = sum(a * b for a, b in zip(vec_a, vec_b))
     na = math.sqrt(sum(a * a for a in vec_a))
@@ -787,6 +882,11 @@ def run_pipeline(
     # Select best calibrated model for fairness audit (preferring linear/boosted by lowest multiclass_brier)
     best_model = min(["linear_multinomial", "boosted_trees"], key=lambda m: benchmark[m]["multiclass_brier"])
     fairness = run_fairness_audit(adoption_rows, oof_store[best_model])
+    reranking_eval = evaluate_fairness_reranking(
+        adoption_rows,
+        oof_store[best_model],
+        fairness["disparity_summary"]["recommended_visibility_boost"],
+    )
 
     # Fit compact pure-JSON browser weights (always linear softmax for <100 KB deterministic browser inference)
     export_linear = PureMultinomialLogistic().fit(X, y)
@@ -825,6 +925,7 @@ def run_pipeline(
         "benchmark_oof": benchmark,
         "selected_model_for_audit": best_model,
         "fairness_audit": fairness,
+        "fairness_reranking_oof": reranking_eval,
         "monte_carlo_unit_economics": monte_carlo,
     }
 

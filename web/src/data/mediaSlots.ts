@@ -363,3 +363,17 @@ export const ROOM_PROP_SLOTS: Record<string, CardPropSlot> = {
     height: 1280,
   },
 };
+
+/**
+ * R10 original synthetic 4s dual-cat sample film (1280x720, 24fps, 4.00s, audio=0, zero watermark).
+ * Used exclusively to demonstrate the $3 on-demand 4s dual-pet film concept and partner landing anchor.
+ */
+export const R10_SYNTHETIC_FILM_SAMPLE = {
+  id: "pawcard-r10-cats-sample",
+  mp4Url: "/media/samples/pawcard-r10-cats-sample.mp4",
+  webmUrl: "/media/samples/pawcard-r10-cats-sample.webm",
+  posterUrl: "/media/samples/pawcard-r10-cats-sample.jpg",
+  width: 1280,
+  height: 720,
+  durationSec: 4,
+} as const;

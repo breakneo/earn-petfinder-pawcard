@@ -156,9 +156,11 @@ function getShortWish(story: string, maxLen: number): string {
   return `${firstClause.slice(0, maxLen - 1)}…`;
 }
 
-function buildPostcardDemoUrl(buddyId: string): string {
-  const cleanSlug = buddyId.replace(/^buddy-/, "").replace(/[^a-z0-9-]/gi, "") || "demo";
-  return `https://github.com/breakneo/earn-petfinder-pawcard#${cleanSlug}`;
+export const POSTCARD_QR_ANCHOR_URL =
+  "https://breakneo.github.io/earn-petfinder-pawcard/#/partner";
+
+function buildPostcardDemoUrl(): string {
+  return POSTCARD_QR_ANCHOR_URL;
 }
 
 function buildShareCaption(opts: {
@@ -610,9 +612,9 @@ export function CozyLivingRoom({
         // Inner photo window
         const pad = 26;
         const photoW = opts.w - pad * 2;
-        const photoH = 446;
+        const photoH = 390;
         const px = x + pad;
-        const py = y + 32;
+        const py = y + 28;
 
         ctx.save();
         drawRoundedRect(ctx, px, py, photoW, photoH, 16);
@@ -697,9 +699,9 @@ export function CozyLivingRoom({
 
       drawPolaroid({
         cx: 540,
-        cy: 392,
-        w: 580,
-        h: 626,
+        cy: 322,
+        w: 552,
+        h: 576,
         tiltDeg: -1.25,
         img: userImg,
         fallbackColor: userPet.palette.secondary,
@@ -712,9 +714,9 @@ export function CozyLivingRoom({
 
       drawPolaroid({
         cx: 1380,
-        cy: 392,
-        w: 580,
-        h: 626,
+        cy: 322,
+        w: 552,
+        h: 576,
         tiltDeg: 1.25,
         img: buddyImg,
         fallbackColor: matchedBuddy.palette.secondary,
@@ -734,7 +736,7 @@ export function CozyLivingRoom({
       ctx.shadowBlur = 22;
       ctx.shadowOffsetY = 8;
       ctx.beginPath();
-      ctx.arc(960, 368, 44, 0, Math.PI * 2);
+      ctx.arc(960, 312, 44, 0, Math.PI * 2);
       ctx.fillStyle = hasDecor ? "#FFF6E0" : "#FFFDF8";
       ctx.fill();
       ctx.shadowColor = "transparent";
@@ -744,19 +746,23 @@ export function CozyLivingRoom({
       ctx.fillStyle = "#D95B38";
       ctx.font = "700 40px 'Plus Jakarta Sans', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("♥", 960, 382);
+      ctx.fillText("♥", 960, 326);
       ctx.textAlign = "left";
       ctx.restore();
 
-      const footerH = 264;
+      const footerH = 276;
       const footerTop = exportH - footerH;
+      const qrCardW = 398;
+      const qrCardH = 424;
+      const qrCardX = exportW - qrCardW - 34;
+      const qrCardY = exportH - qrCardH - 16;
 
-      // $3 Paired Keepsake Badge (cleanly above footer with zero Polaroid or QR overlap)
+      // $3 Paired Keepsake Badge (cleanly above footer & left of enlarged QR card — zero overlap)
       if (hasDecor) {
         const badgeW = 430;
         const badgeH = 66;
-        const bx = exportW - badgeW - 44;
-        const by = footerTop - badgeH - 16;
+        const bx = qrCardX - badgeW - 26;
+        const by = footerTop - badgeH - 18;
         ctx.save();
         drawRoundedRect(ctx, bx, by, badgeW, badgeH, 33);
         ctx.fillStyle = "rgba(251, 247, 236, 0.96)";
@@ -792,14 +798,15 @@ export function CozyLivingRoom({
         ctx.restore();
       }
 
-      // High-contrast 400px-thumbnail-readable postcard footer strip + real scannable local QR code
-      const qrCardSize = 236;
-      const qrCardX = exportW - qrCardSize - 44;
-      const qrCardY = footerTop + Math.round((footerH - qrCardSize) / 2);
-      const textMaxW = qrCardX - 88;
+      // High-contrast 400px-thumbnail-readable postcard footer strip + enlarged ~1.6x scannable QR card
+      const textMaxW = qrCardX - 96;
       const shelterLabel =
         locale === "zh" ? matchedBuddy.shelterRegionZh : matchedBuddy.shelterRegion;
-      const qrUrl = buildPostcardDemoUrl(matchedBuddy.id);
+      const qrUrl = buildPostcardDemoUrl();
+      const postcardDialogueLine =
+        locale === "zh"
+          ? `${displayUserName}：“${dialogue.a.zh}”   ·   ${displayBuddyName}：“${dialogue.b.zh}”`
+          : `${displayUserName}: "${dialogue.a.en}"   ·   ${displayBuddyName}: "${dialogue.b.en}"`;
 
       ctx.fillStyle = "rgba(18, 35, 27, 0.94)";
       ctx.fillRect(0, footerTop, exportW, footerH);
@@ -815,7 +822,7 @@ export function CozyLivingRoom({
       const pillW = Math.min(420, ctx.measureText(waitPillText).width + 44);
       const pillH = 58;
       const pillX = 56;
-      const pillY = footerTop + 26;
+      const pillY = footerTop + 28;
       drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 29);
       ctx.fillStyle = "#C94E2C";
       ctx.fill();
@@ -825,7 +832,7 @@ export function CozyLivingRoom({
       ctx.textAlign = "left";
 
       ctx.fillStyle = "#F7D9B4";
-      ctx.font = "700 38px 'Plus Jakarta Sans', sans-serif";
+      ctx.font = "700 36px 'Plus Jakarta Sans', sans-serif";
       ctx.fillText(
         shelterLabel,
         pillX + pillW + 24,
@@ -841,58 +848,57 @@ export function CozyLivingRoom({
           ? `${userPetNameZh} 的同款流浪伙伴 · ${matchedBuddy.nameZh}`
           : `${userPetNameEn}'s Shelter Twin · ${matchedBuddy.name}`,
         56,
-        footerTop + 142,
+        footerTop + 148,
         textMaxW
       );
 
       // Row 3: Warm social share hook (large bold copy readable at 400px!)
       ctx.fillStyle = "#E8F3EC";
-      ctx.font = "600 32px 'Plus Jakarta Sans', sans-serif";
+      ctx.font = "600 31px 'Plus Jakarta Sans', sans-serif";
       ctx.fillText(
         locale === "zh"
           ? `转发这张同框明信片，帮等待 ${matchedBuddy.waitDays} 天的 ${matchedBuddy.nameZh} 被未来的家人看见 ♥`
           : `Share this postcard so ${matchedBuddy.name} can be seen after ${matchedBuddy.waitDays} days waiting ♥`,
         56,
-        footerTop + 198,
+        footerTop + 204,
         textMaxW
       );
 
-      // Row 4: Quiet dialogue + privacy note
-      ctx.fillStyle = "rgba(251, 251, 247, 0.78)";
+      // Row 4: Quiet dialogue with proper Chinese curly quotes in ZH
+      ctx.fillStyle = "rgba(251, 251, 247, 0.80)";
       ctx.font = "500 21px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText(
-        `${displayUserName}: "${dialogue.a[locale]}"   ·   ${displayBuddyName}: "${dialogue.b[locale]}"`,
-        56,
-        footerTop + 240,
-        textMaxW
-      );
+      ctx.fillText(postcardDialogueLine, 56, footerTop + 248, textMaxW);
 
-      // Crisp white QR code card on right (pixel-snapped ISO/IEC 18004 QR + honest demo label)
+      // Enlarged (~1.6x) crisp white QR code card on right (pixel-snapped 10px modules + 3.4-module pure white quiet zone — decodable down to 400px thumbnails!)
       ctx.save();
-      drawRoundedRect(ctx, qrCardX, qrCardY, qrCardSize, qrCardSize, 18);
+      ctx.shadowColor = "rgba(12, 24, 18, 0.32)";
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 8;
+      drawRoundedRect(ctx, qrCardX, qrCardY, qrCardW, qrCardH, 22);
       ctx.fillStyle = "#FFFFFF";
       ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "rgba(24, 42, 34, 0.16)";
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = hasDecor ? "rgba(217, 147, 38, 0.72)" : "rgba(24, 42, 34, 0.16)";
       ctx.stroke();
 
-      const qrBoxSize = 190;
-      const qrBoxX = qrCardX + Math.round((qrCardSize - qrBoxSize) / 2);
-      const qrBoxY = qrCardY + 10;
+      const qrBoxSize = 370;
+      const qrBoxX = qrCardX + Math.round((qrCardW - qrBoxSize) / 2);
+      const qrBoxY = qrCardY + 12;
       drawQrCodeOnCanvas(ctx, qrUrl, qrBoxX, qrBoxY, qrBoxSize, {
-        quietModules: 3,
+        quietModules: 2,
         darkColor: "#111111",
         lightColor: "#FFFFFF",
       });
 
       ctx.fillStyle = "#182A22";
-      ctx.font = "700 18px 'Plus Jakarta Sans', sans-serif";
+      ctx.font = "700 20px 'Plus Jakarta Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(
-        locale === "zh" ? "扫码看同款演示" : "Scan · Demo Card",
-        qrCardX + qrCardSize / 2,
-        qrCardY + qrCardSize - 14,
-        qrCardSize - 16
+        locale === "zh" ? "扫码看演示锚点（示例）" : "Scan · Illustrative Demo",
+        qrCardX + qrCardW / 2,
+        qrCardY + qrCardH - 16,
+        qrCardW - 24
       );
       ctx.textAlign = "left";
       ctx.restore();
@@ -934,13 +940,17 @@ export function CozyLivingRoom({
         ctx.fill();
       }
 
-      const sampleFooterH = 248;
+      const sampleFooterH = 260;
       const sampleFooterTop = exportH - sampleFooterH;
+      const qrCardW = 398;
+      const qrCardH = 424;
+      const qrCardX = exportW - qrCardW - 34;
+      const qrCardY = exportH - qrCardH - 16;
 
       if (hasDecor) {
         const badgeW = 430;
         const badgeH = 70;
-        const bx = exportW - badgeW - 44;
+        const bx = qrCardX - badgeW - 26;
         const by = sampleFooterTop - badgeH - 18;
         ctx.save();
         drawRoundedRect(ctx, bx, by, badgeW, badgeH, 35);
@@ -977,13 +987,14 @@ export function CozyLivingRoom({
         ctx.restore();
       }
 
-      const qrCardSize = 220;
-      const qrCardX = exportW - qrCardSize - 44;
-      const qrCardY = sampleFooterTop + Math.round((sampleFooterH - qrCardSize) / 2);
-      const textMaxW = qrCardX - 88;
+      const textMaxW = qrCardX - 96;
       const shelterLabel =
         locale === "zh" ? matchedBuddy.shelterRegionZh : matchedBuddy.shelterRegion;
-      const qrUrl = buildPostcardDemoUrl(matchedBuddy.id);
+      const qrUrl = buildPostcardDemoUrl();
+      const sampleDialogueLine =
+        locale === "zh"
+          ? `${displayUserName}：“${dialogue.a.zh}”   ·   ${displayBuddyName}：“${dialogue.b.zh}”`
+          : `${displayUserName}: "${dialogue.a.en}"   ·   ${displayBuddyName}: "${dialogue.b.en}"`;
 
       ctx.fillStyle = "rgba(18, 35, 27, 0.92)";
       ctx.fillRect(0, sampleFooterTop, exportW, sampleFooterH);
@@ -995,17 +1006,17 @@ export function CozyLivingRoom({
       ctx.font = "800 34px 'Plus Jakarta Sans', sans-serif";
       const pillW = Math.min(400, ctx.measureText(waitPillText).width + 40);
       const pillH = 54;
-      drawRoundedRect(ctx, 56, sampleFooterTop + 24, pillW, pillH, 27);
+      drawRoundedRect(ctx, 56, sampleFooterTop + 26, pillW, pillH, 27);
       ctx.fillStyle = "#C94E2C";
       ctx.fill();
       ctx.fillStyle = "#FFFDF8";
       ctx.textAlign = "center";
-      ctx.fillText(waitPillText, 56 + pillW / 2, sampleFooterTop + 62, pillW - 20);
+      ctx.fillText(waitPillText, 56 + pillW / 2, sampleFooterTop + 64, pillW - 20);
       ctx.textAlign = "left";
 
       ctx.fillStyle = "#F7D9B4";
-      ctx.font = "700 36px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText(shelterLabel, 56 + pillW + 22, sampleFooterTop + 62, textMaxW - pillW - 22);
+      ctx.font = "700 35px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(shelterLabel, 56 + pillW + 22, sampleFooterTop + 64, textMaxW - pillW - 22);
 
       ctx.fillStyle = "#FBFBF7";
       ctx.font = "700 42px 'Fraunces', Georgia, serif";
@@ -1014,39 +1025,42 @@ export function CozyLivingRoom({
           ? `爪迹示范短片明信片 · ${userPetNameZh} 与 ${matchedBuddy.nameZh}`
           : `PawCard Sample Film Postcard · ${userPetNameEn} & ${matchedBuddy.name}`,
         56,
-        sampleFooterTop + 136,
+        sampleFooterTop + 142,
         textMaxW
       );
       ctx.fillStyle = "#E8F3EC";
-      ctx.font = "600 28px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText(
-        `${displayUserName}: "${dialogue.a[locale]}"   ·   ${displayBuddyName}: "${dialogue.b[locale]}"`,
-        56,
-        sampleFooterTop + 196,
-        textMaxW
-      );
+      ctx.font = "600 27px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(sampleDialogueLine, 56, sampleFooterTop + 206, textMaxW);
 
       ctx.save();
-      drawRoundedRect(ctx, qrCardX, qrCardY, qrCardSize, qrCardSize, 16);
+      ctx.shadowColor = "rgba(12, 24, 18, 0.32)";
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 8;
+      drawRoundedRect(ctx, qrCardX, qrCardY, qrCardW, qrCardH, 22);
       ctx.fillStyle = "#FFFFFF";
       ctx.fill();
-      const qrBoxSize = 178;
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = hasDecor ? "rgba(217, 147, 38, 0.72)" : "rgba(24, 42, 34, 0.16)";
+      ctx.stroke();
+
+      const qrBoxSize = 370;
       drawQrCodeOnCanvas(
         ctx,
         qrUrl,
-        qrCardX + Math.round((qrCardSize - qrBoxSize) / 2),
-        qrCardY + 8,
+        qrCardX + Math.round((qrCardW - qrBoxSize) / 2),
+        qrCardY + 12,
         qrBoxSize,
-        { quietModules: 3, darkColor: "#111111", lightColor: "#FFFFFF" }
+        { quietModules: 2, darkColor: "#111111", lightColor: "#FFFFFF" }
       );
       ctx.fillStyle = "#182A22";
-      ctx.font = "700 17px 'Plus Jakarta Sans', sans-serif";
+      ctx.font = "700 20px 'Plus Jakarta Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(
-        locale === "zh" ? "扫码看同款演示" : "Scan · Demo Card",
-        qrCardX + qrCardSize / 2,
-        qrCardY + qrCardSize - 12,
-        qrCardSize - 16
+        locale === "zh" ? "扫码看演示锚点（示例）" : "Scan · Illustrative Demo",
+        qrCardX + qrCardW / 2,
+        qrCardY + qrCardH - 16,
+        qrCardW - 24
       );
       ctx.textAlign = "left";
       ctx.restore();

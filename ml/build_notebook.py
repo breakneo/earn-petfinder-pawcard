@@ -50,8 +50,9 @@ def build_notebook(output_path: Path = Path("ml/notebooks/pawcard_training_eval.
 3. Benchmarks **Dummy Prior** vs **Multinomial Logistic** vs **LightGBM / HistGradientBoosting** on **QWK**, **Macro-AUC**, and **Brier calibration score**.
 4. Audits **subgroup adoption disparity** across senior age (`>36m`), dark coat (`Color1=1`), large size, and health issues to compute fair visibility boosts for overlooked shelter pets.
 5. Fits the 12-flag **Pawpularity composition weights** for client-side plain-language photo tips.
-6. Runs a **1,500-trial Monte Carlo fundraising & anti-fraud simulation** (`$2/$3/$5` PawCard vs `$10` direct donate button) at `$0.05–$0.35 / 1,000 MAU`.
-7. Exports `/kaggle/working/pawcard_weights.json` (`< 100 KB`) for drop-in use in the zero-backend browser app.
+6. Runs an **offline Top-K fairness reranking evaluation** (`photo_completeness_baseline` vs `pawcard_urgency_fairness`) on identical OOF rows.
+7. Runs a **1,500-trial Monte Carlo fundraising & anti-fraud simulation** (`$2/$3/$5` PawCard vs `$10` direct donate button) at `$0.05–$0.35 / 1,000 MAU`.
+8. Exports `/kaggle/working/pawcard_weights.json` (`< 100 KB`) and `/kaggle/working/eval_report.json` for drop-in use in the zero-backend browser app.
 """
         ),
         _code_cell(
@@ -288,6 +289,56 @@ artifact = {
 out_path = Path("/kaggle/working/pawcard_weights.json") if Path("/kaggle/working").exists() else Path("pawcard_weights.json")
 out_path.write_text(json.dumps(artifact, indent=2) + "\\n", encoding="utf-8")
 print(f"Exported browser weights to {out_path} ({out_path.stat().st_size} bytes, < 100 KB OK)")
+
+# 5. Offline Top-K Long-Wait Fairness Reranking Evaluation (Baseline vs PawCard)
+age_arr = df_adopt["Age"].fillna(12).clip(0, 144).to_numpy(dtype=float)
+is_urg = (y == 4).astype(int)
+is_sen = (age_arr > 36).astype(int)
+is_hlt = (df_adopt["Health"].fillna(1).to_numpy() >= 2).astype(int)
+is_drk = (df_adopt["Color1"].fillna(2).to_numpy() == 1).astype(int)
+
+photo_norm = df_adopt["PhotoAmt"].fillna(1).clip(0, 12).to_numpy(dtype=float) / 12.0
+desc_norm = np.log1p(df_adopt["Description"].fillna("").astype(str).str.len().to_numpy(dtype=float)) / 6.0
+youth_norm = np.clip(1.0 - age_arr / 72.0, 0.0, 1.0)
+baseline_score = 0.45 * photo_norm + 0.25 * desc_norm + 0.30 * youth_norm
+
+boost_cfg = artifact["fairness_visibility_boost"]
+raw_urg = best_oof[:, 4] + 0.45 * best_oof[:, 3]
+pawcard_score = np.clip(
+    raw_urg
+    * np.where(is_sen == 1, boost_cfg["senior_gt36m"], 1.0)
+    * np.where(is_drk == 1, boost_cfg["dark_coat"], 1.0)
+    * np.where(is_hlt == 1, boost_cfg["health_issue"], 1.0),
+    0.18,
+    0.98,
+)
+
+def summarize_rank(scores, k):
+    top = np.argsort(-scores)[:min(len(scores), k)]
+    return {
+        "urgent_class4_precision": round(float(np.mean(is_urg[top])), 4),
+        "urgent_lift_vs_prior": round(float(np.mean(is_urg[top]) / max(1e-6, np.mean(is_urg))), 2),
+        "senior_exposure_share": round(float(np.mean(is_sen[top])), 4),
+        "senior_lift_vs_prior": round(float(np.mean(is_sen[top]) / max(1e-6, np.mean(is_sen))), 2),
+        "health_exposure_share": round(float(np.mean(is_hlt[top])), 4),
+        "health_lift_vs_prior": round(float(np.mean(is_hlt[top]) / max(1e-6, np.mean(is_hlt))), 2),
+    }
+
+rerank_report = {
+    "population_prior": {
+        "urgent_class4_rate": round(float(np.mean(is_urg)), 4),
+        "senior_gt36m_share": round(float(np.mean(is_sen)), 4),
+        "health_issue_share": round(float(np.mean(is_hlt)), 4),
+    },
+    "top_k_comparison": {
+        f"top_{k}": {
+            "photo_completeness_baseline": summarize_rank(baseline_score, k),
+            "pawcard_urgency_fairness": summarize_rank(pawcard_score, k),
+        }
+        for k in (50, 100, 250)
+    },
+}
+print("Offline Top-K Fairness Reranking:", json.dumps(rerank_report, indent=2))
 """
         ),
     ]

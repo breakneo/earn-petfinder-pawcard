@@ -23,6 +23,7 @@ from ml.train_eval import (
     binary_roc_auc,
     compute_dhash_64,
     cosine_similarity,
+    evaluate_fairness_reranking,
     group_kfold_indices,
     hamming_distance_64,
     macro_ovr_auc,
@@ -124,6 +125,32 @@ class TestPawCardMLPipeline(unittest.TestCase):
         # Ensure offline synthetic unit tests never clobber production/real web weights
         if before_web_bytes is not None:
             self.assertEqual(web_weights.read_bytes(), before_web_bytes)
+
+    def test_fairness_reranking_evaluator_lifts_vulnerable_exposure(self) -> None:
+        rows, _ = generate_synthetic_adoption_rows(n_rows=300, n_rescuers=20, seed=17)
+        # Calibrated-like OOF probabilities giving higher class-4 prob to actual class-4 & senior/health rows
+        probas = []
+        for r in rows:
+            is_slow = int(r["AdoptionSpeed"]) == 4
+            p4 = 0.62 if is_slow else 0.14
+            p3 = 0.18 if is_slow else 0.20
+            rem = (1.0 - p4 - p3) / 3.0
+            probas.append([rem, rem, rem, p3, p4])
+        boosts = {"senior_gt36m": 1.121, "dark_coat": 1.002, "health_issue": 1.25}
+        res = evaluate_fairness_reranking(rows, probas, boosts, k_values=(50, 100))
+        top50 = res["top_k_comparison"]["top_50"]
+        self.assertGreater(
+            top50["pawcard_urgency_fairness"]["urgent_class4_precision"],
+            top50["photo_completeness_baseline"]["urgent_class4_precision"],
+        )
+        self.assertGreater(
+            top50["pawcard_urgency_fairness"]["senior_exposure_share"],
+            top50["photo_completeness_baseline"]["senior_exposure_share"],
+        )
+        self.assertGreater(
+            top50["pawcard_urgency_fairness"]["health_exposure_share"],
+            top50["photo_completeness_baseline"]["health_exposure_share"],
+        )
 
     def test_notebook_builder_produces_valid_ipynb(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -10,6 +10,8 @@
 ## Repository Layout
 
 - [`docs/PRD.md`](docs/PRD.md) — Product requirements, core fundraising loop, `$0.05–$0.35 / 1,000 MAU` unit economics, 5-judge mapping, and `<= 3:00` demo video storyboard.
+- [`docs/WRITEUP_DRAFT.md`](docs/WRITEUP_DRAFT.md) & [`docs/ML_FAIRNESS_APPENDIX.md`](docs/ML_FAIRNESS_APPENDIX.md) — Competition writeup (`< 1,500` words) and reproducible offline ML evaluation & long-wait fairness gain appendix (`real_kaggle_starter`, `n=14,993` / `9,912`).
+- [`docs/SHELTER_PARTNER_ROUTE_SPEC.md`](docs/SHELTER_PARTNER_ROUTE_SPEC.md) & [`docs/shelter-partnership-authorization-draft.md`](docs/shelter-partnership-authorization-draft.md) — Public-safe `#/partner-demo` / `#/shelter-card` landing route specification and unsent bilingual shelter authorization outreach draft (awaiting owner approval; never auto-sent).
 - [`docs/SUBMISSION_CHECKLIST.md`](docs/SUBMISSION_CHECKLIST.md) — Deliverables checklist, `<= 1,500`-word Kaggle Writeup budget, open-source plan, and Superteam Earn Proof of Work draft.
 - [`ml/`](ml/) — Leakage-safe `GroupKFold(RescuerID)` training/evaluation pipeline (`train_eval.py`), schema-aligned synthetic smoke fixtures (`synthetic_data.py`), Kaggle Notebook generator (`build_notebook.py` → `ml/notebooks/pawcard_training_eval.ipynb`), lightweight exported browser weights (`ml/artifacts/pawcard_weights.json`), and unit tests (`ml/tests/test_pipeline.py`).
 - [`docs/ULTRA_MEDIA_MANIFEST.md`](docs/ULTRA_MEDIA_MANIFEST.md) — Photorealistic media asset manifest mapping all 12 original pet characters (portraits + 3–4s seamless loops), 2 living room backdrops, and 6 transparent prop overlays under `web/public/media/`.
